@@ -1,0 +1,48 @@
+name: CI
+
+# Headless repo checks: the Python unit tests and the repo-hygiene checks
+# (signoff/repo_hygiene.py: Python and JSON syntax, unfilled scaffold
+# placeholders, the README status fence). No PDK, ngspice, xschem or klt is
+# installed here, so this runs in well under a minute on every PR.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+    # No `labeled`: every Loom label write on a PR would re-run this workflow
+    # against an unchanged tree, and with the concurrency group below each
+    # re-run would cancel the previous one.
+  merge_group:
+    types: [checks_requested]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # Superseded PR runs are cancelled; a run on main or in the merge queue is
+  # left to finish, since its result is the record for that commit.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Repo checks (headless, no PDK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Unit tests
+        run: |
+          for dir in sim/tests verification/tests views/tests; do
+            if [ -d "$dir" ]; then
+              python3 -m unittest discover -s "$dir" -p 'test_*.py' -v
+            fi
+          done
+
+      - name: Repo hygiene
+        run: python3 signoff/repo_hygiene.py
