@@ -47,7 +47,7 @@ never called measured (`CLAUDE.md`).
 ### 0.1 Corner sets
 
 Process corners are the `.lib` sections of `sky130.lib.spice` at the pinned
-PDK. `klt pdk corners --pdk sky130A` reports `tt` as the only complete bundle;
+PDK. `klt pdk corners --pdk sky130A` reports `tt` as the only complete bundle among the single-family names (the combined `<mos>_<rc>` and `*_mm` sections also report complete);
 `ss`, `ff`, `sf`, `fs` skew the MOS family and leave resistor/capacitor
 typical; `ll`, `hh`, `hl`, `lh` skew resistor/capacitor and leave MOS typical;
 the combined sections `<mos>_<rc>` (e.g. `ss_hh`) skew both.
@@ -71,8 +71,7 @@ the sibling canaries all grade to 125 °C.
 Every row on a **C-full** grade is also graded **with the external-part
 tolerances** of §0.2 at their worst combination for that row, not at nominal.
 
-### 0.2 External parts (the parts every efficiency, ripple, transient and
-stability number assumes)
+### 0.2 External parts (the parts every efficiency, ripple, transient and stability number assumes)
 
 Two sets, one per tier. The inductor is modelled as L in series with DCR and a
 parallel winding capacitance; the capacitor as C in series with ESR and ESL.
@@ -117,8 +116,7 @@ wire is 25 µm gold, 2 mm long: R = ρL/A = 2.44·10⁻⁸ × 2·10⁻³ / 4.91�
 Re-ground these numbers when a package is chosen; until then, every
 efficiency figure carries them as an assumption.
 
-### 0.4 How a switching-converter number is graded (run length, step, steady
-state)
+### 0.4 How a switching-converter number is graded (run length, step, steady state)
 
 `CLAUDE.md` requires the run length, step and steady-state method next to every
 number. They are fixed here once; a result record must restate them.
@@ -216,7 +214,7 @@ larger power stage drive the layout before the target closes).
 | `RON` | Power-stage on-resistance | n/b | exp: 0.11 Ω each (HS and LS) | n/b | As target `RON`; double the target-tier width for half the resistance | C-full (reported) | n/a |
 | `EFF` | Peak conversion efficiency | 90 % | exp: 90 % | n/b | As target `EFF` at VIN 3.3 V → VOUT 1.8 V, 100 mA, 4 MHz, P-S. The expectation sits **at** the bound (decision record §4): the stretch efficiency row needs the upper half of every allocation | C-typ | P-S, §0.3 |
 | `EFF-LOAD` | Efficiency at full load, all corners | rep | rep | n/b | As target `EFF-LOAD` at 500 mA; reported at {50, 250, 500 mA} | C-full | P-S, §0.3 |
-| `VRIP` | Output voltage ripple (CCM) | n/b | exp: 1.4 mV p-p | 10 mV p-p | As target `VRIP`. Analytic worst case: ΔIL 0.445 A, f 3.4 MHz, Ceff 5 µF, ESR 10 mΩ → 3.3 + 4.5 = 7.8 mV | C-full × load {100 mA, 500 mA} | P-S |
+| `VRIP` | Output voltage ripple (CCM) | n/b | exp: 1.4 mV p-p | 10 mV p-p | As target `VRIP`. Analytic worst case: ΔIL 0.445 A, f 3.4 MHz, Ceff 5 µF, ESR 10 mΩ → 3.27 + 4.45 = 7.7 mV | C-full × load {100 mA, 500 mA} | P-S |
 | `VRIP-PFM` | Output voltage ripple (PFM) | n/b | exp: 25 mV p-p | 27 mV p-p (1.5 % of VOUT) | As target `VRIP-PFM` | C-full × loads {0, 1, 10 mA} and the boundary | P-S |
 | `IQ` | Quiescent current (no-load, PFM) | n/b | exp: 15 µA | 25 µA | As target `IQ` | C-full at VIN 3.3 V and 5.0 V | P-S |
 | `IQ-SD` | Shutdown current | n/b | exp: 0.2 µA | 0.5 µA at 27 °C; 5 µA at 125 °C | As target `IQ-SD` | C-full | P-S |
