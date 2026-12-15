@@ -1,0 +1,245 @@
+# Target specification — sky130-buck
+
+- **Status: proposed** — ratified on merge of the pull request that carries
+  [`decision-records/DR-0001-target-spec.md`](decision-records/DR-0001-target-spec.md)
+  (issue #1); until that merge every row below is a proposal. Ratifying a row
+  sets it as a **design-to target**, never as "met": as of this ratification
+  this repo has no schematic, no simulation and no layout, and no row below is
+  supported by a result.
+- **Date**: 2026-12-15
+- **PDK pin used for every PDK fact here**: `sky130A`, open_pdks
+  `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`; PDK facts were read with
+  `klt 0.10.6.dev29+gbc7d44747585` (`klt pdk corners|em-limits|stackup`) and
+  ngspice 47, and the SkyWater device documentation (cited in the decision
+  record).
+- **Changing a number** here needs a new decision record. Agents do not relax a
+  row to make a result pass (`CLAUDE.md`).
+
+The README's DRAFT table was the starting point. Every value that differs from
+it, and every row it did not have, is explained in the decision record (§2
+"Departures from the README draft").
+
+## How to read this document
+
+**Two tiers, each fully specified.** Target and stretch are separate tables
+with every row filled in. A row that is identical across tiers says so by
+repeating the value, never by "same as target". The stretch tier is one
+operating point (500 mA, 4 MHz, external parts P-S); it is not opened until the
+target tier closes.
+
+**Cell conventions.**
+
+| Cell | Meaning |
+|---|---|
+| a number | a bound or a defined value |
+| `n/b` | deliberately **no bound** on that side |
+| `exp: x` | a first-order analytic expectation from the arithmetic in the decision record. It is **not** a result, not graded, and not evidence |
+| `rep` | reported at every grading point, no pass/fail bound ratified yet (the decision record's residual register names what sets it) |
+
+**Directions.** For a "max-type" row the max cell is the bound; for a
+"min-type" row the min cell is the bound; for a range row both are.
+
+**Nothing is claimed.** Every value is a requirement. A simulated number is
+never called measured (`CLAUDE.md`).
+
+## 0. Grading conventions used by every row
+
+### 0.1 Corner sets
+
+Process corners are the `.lib` sections of `sky130.lib.spice` at the pinned
+PDK. `klt pdk corners --pdk sky130A` reports `tt` as the only complete bundle;
+`ss`, `ff`, `sf`, `fs` skew the MOS family and leave resistor/capacitor
+typical; `ll`, `hh`, `hl`, `lh` skew resistor/capacitor and leave MOS typical;
+the combined sections `<mos>_<rc>` (e.g. `ss_hh`) skew both.
+
+| Set | Process | Temperature | Input supply | Points |
+|---|---|---|---|---|
+| **C-full** (default) | `tt`, `ss`, `ff`, `sf`, `fs` | −40, 27, 125 °C | VIN 3.0, 3.3, 5.0, 5.5 V | 5 × 3 × 4 = **60** |
+| **C-rc** | `tt`, `ss`, `ff` × `ll`, `hh`, `hl`, `lh` | −40, 27, 125 °C | VIN 3.0, 5.5 V | 3 × 4 × 3 × 2 = **72** |
+| **C-typ** | `tt` | 27 °C | VIN named in the row | 1 |
+| **C-ex** | the extremes of C-full that bind the row, named per row | | | stated in row |
+
+C-full is the PDK-corner × supply × −40…125 °C set that `CLAUDE.md` and the
+issue ask for. The supply points are the two ends of the input range and the
+two nominal rails. C-rc is for rows whose circuit depends on a resistor or a
+capacitor value (oscillator frequency, soft-start ramp, compensation poles and
+zeros, metal routing resistance); it is added to C-full for those rows, not
+substituted for it. 125 °C is the top of the range: the PDK's resistor and
+metal corner files and the SkyWater device models are characterised there, and
+the sibling canaries all grade to 125 °C.
+
+Every row on a **C-full** grade is also graded **with the external-part
+tolerances** of §0.2 at their worst combination for that row, not at nominal.
+
+### 0.2 External parts (the parts every efficiency, ripple, transient and
+stability number assumes)
+
+Two sets, one per tier. The inductor is modelled as L in series with DCR and a
+parallel winding capacitance; the capacitor as C in series with ESR and ESL.
+
+| Set | Used by | Inductor L (tolerance) | DCR typ / max | Isat (L −30 %) | Output capacitor C nominal / **effective at 1.8 V DC bias, −40…125 °C** | ESR typ / max | ESL |
+|---|---|---|---|---|---|---|---|
+| **P-T** | target | 2.2 µH (±20 %) | 100 / 180 mΩ | ≥ 1.5 A | 10 µF / **≥ 5 µF** (typ 8 µF, max 12 µF) | 3 / 10 mΩ | 1 nH |
+| **P-S** | stretch | 1.0 µH (±20 %) | 60 / 100 mΩ | ≥ 2.5 A | 10 µF / **≥ 5 µF** (typ 8 µF, max 12 µF) | 3 / 10 mΩ | 1 nH |
+
+- Winding capacitance: 3 pF (both sets). The output and input capacitors are
+  Class-II ceramics, X7R dielectric (−55…125 °C), 0805, rated ≥ 10 V,
+  capacitance tolerance ±10 % **before** DC-bias and temperature derating,
+  which is why the effective-capacitance figures are the ones the loop and
+  ripple rows use.
+- **Input capacitor** (both sets): 4.7 µF X7R 10 V 0805 at the VIN pad, ESR
+  and ESL as for the output capacitor.
+- **Control-rail capacitor** (both sets): 1 µF X7R 10 V 0603 at the VDDC pin,
+  ESR ≤ 20 mΩ, ESL 1 nH (row `DEV`).
+- **Excluded from every efficiency number**: inductor core and AC (skin /
+  proximity) loss, and capacitor dielectric loss beyond ESR. They are not
+  modelled here, so an efficiency figure in this spec is "efficiency excluding
+  inductor core loss", and is stated that way wherever it is quoted.
+- The load is an ideal current sink with the edge rate named in each row. A
+  resistive load is named where a row needs one (soft start).
+- These parameters are the fixture. The named reference parts (decision record
+  §4) are where they were derived from; a bench that assumes different
+  external parts grades a different design point and must say so.
+
+### 0.3 Package model (both tiers)
+
+Assumed, not taken from a package datasheet (none is chosen): each power net
+(VIN, SW, GND) reaches the die through **N parallel bond wires** to a pad. One
+wire is 25 µm gold, 2 mm long: R = ρL/A = 2.44·10⁻⁸ × 2·10⁻³ / 4.91·10⁻¹⁰ ≈
+0.10 Ω, L ≈ 2 nH (≈ 1 nH/mm rule of thumb), pad capacitance 0.5 pF.
+
+| Quantity | min | typ | max |
+|---|---|---|---|
+| R per wire | 0.075 Ω | 0.10 Ω | 0.125 Ω |
+| L per wire | 1.5 nH | 2.0 nH | 2.5 nH |
+| Wires per power net | target 2, stretch 4 | | |
+
+Re-ground these numbers when a package is chosen; until then, every
+efficiency figure carries them as an assumption.
+
+### 0.4 How a switching-converter number is graded (run length, step, steady
+state)
+
+`CLAUDE.md` requires the run length, step and steady-state method next to every
+number. They are fixed here once; a result record must restate them.
+
+| Item | Rule |
+|---|---|
+| Analysis | ngspice `.tran`. ngspice has no periodic steady-state analysis, so steady state is reached by running, not solved for |
+| Max time step | **T/200** (2.5 ns at 2 MHz, 2.9 ns at 1.7 MHz, 1.25 ns at 4 MHz); `.tran … uic` off. Switching-edge windows (gate and SW transitions, dead time) use ≤ 100 ps, because the shoot-through and ringing rows are only meaningful if the edge is resolved |
+| Start-up run | from `VIN = 0` (power-on) and from VIN applied with EN low (enable), through the soft-start time of the tier, then ≥ 200 further switching cycles |
+| Steady-state test (PWM) | the run is "settled" when two **consecutive 20-cycle windows** differ by **< 0.1 %** in mean VOUT **and** < 1 % in peak inductor current. The record states the window start. Measurements use the **last 20 cycles of a settled run** |
+| Ripple and efficiency (PWM) | averaged over ≥ 20 settled cycles (efficiency: whole cycles only, ending on a cycle boundary) |
+| PFM rows | at loads in the PFM region: IQ averaged over ≥ 1 ms and ≥ 100 bursts; PFM ripple over ≥ 20 bursts; the record states the burst count |
+| Load step | step applied after settling; run ≥ 100 switching cycles after the step, or until VOUT is back inside the recovery band for 20 consecutive cycles, whichever is longer |
+| Line step | as the load step, at the loads named in the row |
+| Loop gain | **both** of: (a) an AC loop-gain from an **averaged** (state-space / behavioural switch) model, and (b) a switched `.tran` load step. They are cross-checked (row `LOOP`). Neither alone closes the stability row |
+| Post-layout | the same rows re-run on the RC-extracted netlist with the extracted power path (pad to switch), per `CLAUDE.md` |
+
+### 0.5 Statistical matrix
+
+sky130 ships per-instance mismatch (`mc_mm_switch`, the `*_mm` sections) and a
+global process Monte Carlo (`mc_pr_switch`, the `mc` section).
+
+| Kind | Library section | Samples N | Cells | Rows |
+|---|---|---|---|---|
+| Local mismatch | `<mos>_mm`, `mc_mm_switch = 1` | ≥ 300 per cell | {`tt`, `ss`, `ff`} × {−40, 27, 125 °C} × VIN 3.3 V = 9 | `VACC`, `TRIM-F`, `OCP`, `DT`, `LOOP` |
+| Global process | `mc`, `mc_pr_switch = 1` | ≥ 300 | 27 °C, VIN 3.3 V | `VACC`, `TRIM-F`, `OCP` |
+
+- Seeds are recorded; a same-seed run with the switch at 0 must give zero
+  spread (a negative control). A row's bound must hold at **mean ± 3σ** in
+  every cell; σ and the yield inside the bound are reported.
+- A 3σ bound from N = 300 is itself an estimate: the record reports the
+  sample count and never quotes a bound tighter than the sample supports.
+- The reference's own mismatch and process spread (decision record §5) is
+  part of `VACC` and is counted here, not assumed away.
+
+## 1. Target tier
+
+VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
+§0.3 with 2 wires per power net.
+
+| ID | Parameter | Min | Typ | Max | Grading condition | Corner set | External parts |
+|---|---|---|---|---|---|---|---|
+| `VIN` | Input voltage (operating) | 3.0 V | 3.3 V, 5.0 V (two nominal rails) | 5.5 V | DC at the VIN pad, source side of the bond-wire model; all other rows hold across this range. This is the ratified row: the README prose said 3.3–5.0 V and is reconciled to it (decision record §2) | C-full (it *is* the line axis) | P-T |
+| `VABS` | Device terminal absolute maximum (PDK model-validity envelope) | −1.0 V (SW valley) | n/b | 6.5 V (SW peak); 5.5 V (\|VGS\|, \|VBS\| of any `*_g5v0d10v5`); 1.95 V (every terminal-to-terminal voltage of any `*_01v8` device) | Peak of **SW** and of every power-device Vgs / Vds in the switched `.tran` with the edge window of §0.4, including bond-wire ringing. The 5 V devices are model-valid to \|VDS\| = 11.0 V and \|VGS\| = \|VBS\| = 5.5 V; the core devices to 1.95 V (SkyWater device details, decision record §3). **Design targets inside the envelope**: SW peak ≤ VIN,max + 1.0 V; \|VGS\| ≤ 5.0 V at every VIN; no `*_01v8` terminal on VIN, SW, a power-device gate, or any node above 1.95 V | C-full, loads 0, 50 mA, 250 mA | P-T, §0.3 |
+| `DEV` | Power-stage and device flavors | HS `sky130_fd_pr__pfet_g5v0d10v5`; LS `sky130_fd_pr__nfet_g5v0d10v5`; every device touching VIN, SW or a power gate is `*_g5v0d10v5`; controller `*_01v8` on an internal 1.8 V rail | — | — | High-side PMOS (gate swings between VIN and VIN − VDRV, no bootstrap), low-side NMOS, both 5 V-rated. Two internal rails: **VDDC = 1.8 V ± 5 %** (1.71–1.89 V) for the controller, from a regulator whose pass device is `pfet_g5v0d10v5`, decoupled by the §0.2 control-rail capacitor at a VDDC pin; and **VDRV**, a VIN-derived gate-drive rail clamped to ≤ 5.0 V at every VIN (decision record §3), for the power-gate drivers, which the 1.8 V logic drives through `*_g5v0d10v5` level shifters. Rationale in decision record §3 and §5 | n/a (design choice) | control-rail capacitor, §0.2 |
+| `VOUT` | Regulated output voltage | 1.0 V (lowest divider-set value) | 1.800 V | 2.5 V (highest divider-set value) | Divider-set by two external resistors from VOUT to FB to GND; graded at 1.0, 1.8 and 2.5 V unless the row names 1.8 V. Internal reference 0.600 V at FB (decision record §5) | C-full | P-T |
+| `VACC` | Output voltage accuracy (DC) | −3 % of the set value | 0 | +3 % of the set value | Mean VOUT (settled, §0.4) over line, load (0–250 mA), temperature, both modes (PWM and PFM), **untrimmed**. Budget: reference ±2.0 % + FB-divider ratio ±0.4 % + error-amplifier offset ±0.3 % + finite loop gain, line and load regulation ±0.3 % = ±3 % (linear sum, decision record §5). Statistical per §0.5 | C-full × load {0, 1, 10, 50, 100, 250 mA}; MC §0.5 | P-T |
+| `IOUT` | Load current | 0 | 125 mA (mid-point, for efficiency reporting) | 250 mA | DC, with VOUT inside `VACC` | C-full | P-T |
+| `MODE` | Light-load behaviour | PFM pulse-skipping below the zero-current boundary | boundary = ΔIL/2 (exp: 60–200 mA with VIN and L) | PWM (continuous conduction) above | **Pulse-frequency modulation with zero-current detection**: the converter skips pulses once the inductor valley current would fall below zero; fixed-frequency PWM above that load. VOUT stays inside ±5 % of the set value during a 0 → 250 mA → 0 load sweep at 100 mA/ms through both boundaries (no limit cycle, no latch at the mode boundary). Forced continuous conduction is rejected (decision record §6) | C-full | P-T |
+| `FSW` | Switching frequency | 1.7 MHz | 2.0 MHz | 2.3 MHz | Fundamental of the SW node in PWM, measured over ≥ 100 settled cycles at loads ≥ `MODE` boundary. ±15 % is over PVT **with the `TRIM-F` trim applied**. Budget: temperature ±8 % + supply pushing ±4 % + trim quantisation ±2 % + residual mismatch ±1 % (decision record §5) | C-full **and** C-rc | P-T |
+| `TRIM-F` | Frequency trim | range ≥ ±30 % of 2.0 MHz; ≥ 31 steps | one-time, at 27 °C | resolution ≤ 2 % per step | One-time trim that removes the process spread of the oscillator at 27 °C. The untrimmed 27 °C spread (process Monte Carlo, §0.5) is reported and must fit inside the trim range. No trim interface is opened for other rows | MC §0.5 (global process) | n/a |
+| `ILRIP` | Inductor ripple (derived) | 0.119 A p-p | 0.186 A p-p | 0.456 A p-p | **Not a design bound** — the consequence of `VIN`, `VOUT`, `FSW` and the P-T tolerances: ΔIL = VOUT(1 − VOUT/VIN)/(L·f). Min at VIN 3.0 V / L +20 % / f 2.3 MHz; typ at VIN 3.3 V / 2.2 µH / 2.0 MHz; max at VOUT 2.5 V, VIN 5.5 V / L −20 % / f 1.7 MHz (0.405 A p-p at VOUT 1.8 V). Graded as a check that the build matches the arithmetic | C-ex: the combinations named | P-T |
+| `RON` | Power-stage on-resistance | n/b | exp: 0.22 Ω each (HS and LS) | n/b | HS and LS on-resistance at VIN 3.3 V, tt / 27 °C, gate drive per `DEV`, **post-layout including the extracted power-path metal routing resistance**. Reported at every C-full point. Expectation from the device screening and the sizing of decision record §4 | C-full (reported) | n/a (on-die) |
+| `EFF` | Peak conversion efficiency | 86 % | exp: 93 % | n/b | η = POUT / PIN at **VIN 3.3 V → VOUT 1.8 V, IOUT 100 mA** (the README's grading point), PWM, PIN at the VIN pad **source side** of the bond-wire model (wire loss included). Includes: on-die conduction (extracted power path), gate drive, controller, reference and control-rail quiescent, dead-time body-diode loss, inductor DCR, capacitor ESR. **Excludes** inductor core/AC loss (§0.2). Post-layout, extracted | C-typ (tt, 27 °C, VIN 3.3 V) | P-T, §0.3 |
+| `EFF-LOAD` | Efficiency at full load, all corners | rep | rep | n/b | Same definition as `EFF` at IOUT 250 mA, and reported at {10, 50, 100, 250 mA}. **No floor is ratified**: a floor needs switch sizing and extracted routing resistance this issue does not have (decision record §8) | C-full | P-T, §0.3 |
+| `VRIP` | Output voltage ripple (CCM) | n/b | exp: 2.0 mV p-p | 20 mV p-p | Peak-to-peak of VOUT at the capacitor terminals, PWM, settled, after a 20 MHz first-order low-pass (removes switching-edge spikes, keeps the ΔIL/(8fC) and ESR terms), ≥ 20 settled cycles. Analytic worst case with P-T at Ceff 5 µF, f 1.7 MHz, ESR 10 mΩ, ΔIL 0.405 A is 10.0 mV | C-full × load {50 mA, 250 mA}; binds at VIN max, hot, `ss` | P-T |
+| `VRIP-PFM` | Output voltage ripple (PFM) | n/b | exp: 25 mV p-p | 54 mV p-p (3 % of VOUT) | Peak-to-peak of VOUT in PFM, 20 MHz low-pass, ≥ 20 bursts, no averaging across bursts. Binds at the `MODE` boundary load | C-full × loads {0, 1, 10 mA} and the boundary | P-T |
+| `IQ` | Quiescent current (no-load, PFM) | n/b | exp: 35 µA | 60 µA | Average VIN current with the load sink at 0 A, EN high, in PFM, averaged per §0.4. Includes every internal consumer: reference, control-rail regulator, error amplifier, oscillator and comparators at their PFM duty, feedback divider, PFM burst energy. Budget in decision record §5 | C-full at VIN 3.3 V and 5.0 V | P-T |
+| `IQ-SD` | Shutdown current | n/b | exp: 0.3 µA | 1 µA at 27 °C; 10 µA at 125 °C | VIN current with EN low, output discharged, at VIN 3.0 V and 5.5 V | C-full | P-T |
+| `TRAN` | Load-step transient | n/b | exp: 27 mV | 180 mV (10 % of VOUT) deviation; recovery to ±36 mV (2 %) in **50 µs** | Step 25 → 225 mA (10 % → 90 %) and back, 1 A/µs, applied after settling; deviation is the larger of the undershoot and the overshoot; recovery time to the last exit from the ±2 % band. `exp` = ΔI/(2π·fc·Ceff) at fc 150 kHz, Ceff 8 µF | C-full | P-T |
+| `TRAN-LINE` | Line-step transient | n/b | n/b | 90 mV (5 % of VOUT) deviation; recovery to ±36 mV (2 %) in **100 µs** | VIN step 3.0 → 3.6 V and 4.5 → 5.5 V, 1 V/µs, both directions, at loads 100 mA and 250 mA, applied after settling. Deviation and recovery as `TRAN` | C-typ at the named VIN points; `ss` and `ff` at −40 and 125 °C | P-T, C_in |
+| `LOOP` | Control architecture and stability | Phase margin ≥ 45°, gain margin ≥ 10 dB | PM 60°, GM 15 dB | crossover fc 200 kHz (min 100 kHz) | **Voltage-mode PWM, type-III compensation** in PWM. Evidence required (all three): (a) loop-gain from an averaged model, (b) the switched load step `TRAN`, and (c) the **cross-check** — the switched step's peak deviation and recovery time agree with the averaged model's small-signal prediction within **±30 %**. Margins hold at the P-T tolerance corners (L ±20 %, Ceff 5–12 µF, ESR 3–10 mΩ) and at VOUT {1.0, 1.8, 2.5 V}. PFM has no small-signal loop: it is graded by `VRIP-PFM`, `VACC` and `MODE` | C-full × tolerance corners × the VOUT set; C-rc; MC §0.5 | P-T |
+| `DT` | Dead time and shoot-through | 3 ns | 10 ns | 20 ns; shoot-through charge ≤ 0.5 nC per edge | Between one power device's \|VGS\| falling below 0.5 V and the other's rising above 0.5 V (below the lowest \|Vth\| of the corner set, decision record §3), at the power-device gates, in the 100 ps edge window. **Zero overlap**: at no instant may both \|VGS\| exceed 0.5 V. Shoot-through charge is the VIN-supply charge that flows while both devices conduct, per edge; at 250 mA the bound is ≈ 0.75 % of POUT. Body-diode conduction at the max: 0.75 V × 0.25 A × 2 × 20 ns × 2 MHz = 15 mW | C-full × load {0, 50 mA, 250 mA}; MC §0.5 | P-T |
+| `SS` | Soft start | 100 µs | 500 µs | 1 ms | VOUT from 0 to 90 % of the set value, monotonic, overshoot above the regulation point ≤ 3 % (54 mV), into 0 load **and** a 7.2 Ω resistive load (250 mA at 1.8 V), from both start-up conditions of §0.4. Peak inductor current during start below the `OCP` minimum trip. Analog ramp on the reference — no counter (decision record §6) | C-full **and** C-rc | P-T |
+| `OCP` | Cycle-by-cycle overcurrent limit (peak inductor current trip) | 0.55 A | 0.9 A | 1.4 A | Load current ramped in the switched `.tran` until the limit engages; the trip is the peak inductor current of the first limited cycle. **Min bound**: no trip at 250 mA at VOUT 2.5 V, f min, L −20 %, VIN max (peak = 0.25 + 0.228 = 0.478 A) — 15 % margin. **Max bound**: the trip inherits the sense device's PVT window (≈ 2.5 : 1, decision record §4), so this is a **die-protection threshold, not a precision limit**. No latch: regulation resumes when the load returns. VOUT shorted to GND for 1 ms at VIN max: inductor current ≤ the max trip every cycle, recovery when the short is removed | C-full; MC §0.5 | P-T |
+| `UVLO` | Undervoltage lockout | 2.4 V rising; hysteresis ≥ 100 mV | 2.6 V rising, 2.4 V falling | 2.8 V rising | VIN ramped up and down at 1 V/ms; thresholds at the FB divider's and reference's operating point. Max rising threshold leaves 200 mV below `VIN` min | C-full | P-T |
+| `TSD` | Thermal shutdown | not provided (n/b) | n/b | n/b | Stretch only (§2). Target tier: no sense structure is required; the design must not preclude one | n/a | n/a |
+| `AREA` | Area | n/b | n/b | **0.65 mm²** | As-drawn bounding-box area of the DRC-clean, LVS-matched top-level macro: power switches, gate drive, controller, reference and control-rail regulator included; bond pads and sealring excluded. Measured from the committed GDS (`klt economy`); post-layout. Expectation from decision record §4 | n/a | n/a |
+| `AREA-EFF` | Layout efficiency | utilization ≥ 0.40; dead margins ≤ 20 µm on any edge; largest empty region ≤ 15 % of the bbox | | bbox tightness = 1.0 | `klt economy --area-eff-min-utilization 0.40 --area-eff-max-dead-margin-um 20 --area-eff-max-empty-region-fraction 0.15 --area-eff-require-bbox-tightness` on the final GDS, plus an `economy-review` verdict recorded beside it (decision record §5) | n/a | n/a |
+| `EM` | Electromigration strap and via budget | per-layer DC limits of decision record §5 (the PDK tech-LEF limits at the pin, × 0.8 design margin), at the per-net currents named there | | | Widths are **net of slot width**; via counts per cut level; the budget is checked post-layout with `klt power` against a limit file carrying these numbers — not against the tool's own tech-LEF data. The li1 and licon limits are **not** reported by the tool at the pin and are an open item of decision record §8 | n/a (a 125 °C budget) | n/a |
+| `PKG` | Package model | R 0.075 / 0.10 / 0.125 Ω per wire; L 1.5 / 2.0 / 2.5 nH per wire | | | §0.3, 2 wires per power net | n/a | n/a |
+| `PVT` | PVT corner set | C-full: 60 points; C-rc: 72 points where a row names it | | | §0.1; every recorded result is graded on it unless its row names a narrower set | n/a | n/a |
+| `MC` | Statistical corner matrix | local mismatch N ≥ 300 in 9 cells; global process N ≥ 300; bounds at mean ± 3σ | | | §0.5 | n/a | n/a |
+| `SIGNOFF` | Signoff | DRC clean, LVS clean, EM-checked, post-layout re-verified | | | DRC with the full sky130 rule deck (density rules included); LVS match; EM against `EM` (once its li1/licon item closes); every row above re-run on the RC-extracted netlist | n/a | n/a |
+
+## 2. Stretch tier
+
+VIN 3.0–5.5 V, VOUT 1.8 V (divider-set 1.0–2.5 V, graded as in the target
+tier), 0–500 mA, 4 MHz, external parts **P-S**, 4 wires per power net. Stretch
+rows are not opened until the target tier closes (`CLAUDE.md`: do not let the
+larger power stage drive the layout before the target closes).
+
+| ID | Parameter | Min | Typ | Max | Grading condition | Corner set | External parts |
+|---|---|---|---|---|---|---|---|
+| `VIN` | Input voltage (operating) | 3.0 V | 3.3 V, 5.0 V | 5.5 V | As target `VIN` | C-full | P-S |
+| `VABS` | Device terminal absolute maximum | −1.0 V (SW valley) | n/b | 6.5 V; 5.5 V; 1.95 V | As target `VABS` | C-full, loads 0, 100 mA, 500 mA | P-S, §0.3 |
+| `DEV` | Power-stage and device flavors | as target `DEV` | — | — | Same device flavors, same VDDC rail, re-sized | n/a | control-rail capacitor, §0.2 |
+| `VOUT` | Regulated output voltage | 1.0 V | 1.800 V | 2.5 V | As target `VOUT` | C-full | P-S |
+| `VACC` | Output voltage accuracy (DC) | −2 % of the set value | 0 | +2 % of the set value | As target `VACC`, **with the reference trimmed** (reference ±0.5 % + divider ±0.4 % + amplifier ±0.3 % + loop ±0.3 % = ±1.5 %, decision record §5). The reference trim is the sibling bandgap's stretch row; opening it here needs its own record | C-full × load {0, 10, 50, 250, 500 mA}; MC §0.5 | P-S |
+| `IOUT` | Load current | 0 | 250 mA | 500 mA | DC; load edge rate for transient rows 2 A/µs | C-full | P-S |
+| `MODE` | Light-load behaviour | PFM with zero-current detection | boundary = ΔIL/2 (exp: 65–220 mA with VIN and L) | PWM above | As target `MODE`; sweep 0 → 500 mA → 0 | C-full | P-S |
+| `FSW` | Switching frequency | 3.4 MHz | 4.0 MHz | 4.6 MHz | As target `FSW` (±15 % with `TRIM-F` applied) | C-full **and** C-rc | P-S |
+| `TRIM-F` | Frequency trim | range ≥ ±30 % of 4.0 MHz; ≥ 31 steps | one-time, at 27 °C | resolution ≤ 2 % per step | As target `TRIM-F` | MC §0.5 | n/a |
+| `ILRIP` | Inductor ripple (derived) | 0.130 A p-p | 0.205 A p-p | 0.501 A p-p | ΔIL = VOUT(1 − VOUT/VIN)/(L·f) with P-S and 4 MHz: min at VIN 3.0 V / 1.2 µH / 4.6 MHz; typ at VIN 3.3 V / 1.0 µH / 4.0 MHz; max at VOUT 2.5 V, VIN 5.5 V / 0.8 µH / 3.4 MHz (0.445 A p-p at VOUT 1.8 V) | C-ex | P-S |
+| `RON` | Power-stage on-resistance | n/b | exp: 0.11 Ω each (HS and LS) | n/b | As target `RON`; double the target-tier width for half the resistance | C-full (reported) | n/a |
+| `EFF` | Peak conversion efficiency | 90 % | exp: 90 % | n/b | As target `EFF` at VIN 3.3 V → VOUT 1.8 V, 100 mA, 4 MHz, P-S. The expectation sits **at** the bound (decision record §4): the stretch efficiency row needs the upper half of every allocation | C-typ | P-S, §0.3 |
+| `EFF-LOAD` | Efficiency at full load, all corners | rep | rep | n/b | As target `EFF-LOAD` at 500 mA; reported at {50, 250, 500 mA} | C-full | P-S, §0.3 |
+| `VRIP` | Output voltage ripple (CCM) | n/b | exp: 1.4 mV p-p | 10 mV p-p | As target `VRIP`. Analytic worst case: ΔIL 0.445 A, f 3.4 MHz, Ceff 5 µF, ESR 10 mΩ → 3.3 + 4.5 = 7.8 mV | C-full × load {100 mA, 500 mA} | P-S |
+| `VRIP-PFM` | Output voltage ripple (PFM) | n/b | exp: 25 mV p-p | 27 mV p-p (1.5 % of VOUT) | As target `VRIP-PFM` | C-full × loads {0, 1, 10 mA} and the boundary | P-S |
+| `IQ` | Quiescent current (no-load, PFM) | n/b | exp: 15 µA | 25 µA | As target `IQ` | C-full at VIN 3.3 V and 5.0 V | P-S |
+| `IQ-SD` | Shutdown current | n/b | exp: 0.2 µA | 0.5 µA at 27 °C; 5 µA at 125 °C | As target `IQ-SD` | C-full | P-S |
+| `TRAN` | Load-step transient | n/b | exp: 20 mV | 90 mV (5 % of VOUT) deviation; recovery to ±18 mV (1 %) in **25 µs** | Step 50 → 450 mA (10 % → 90 %) and back, 2 A/µs. `exp` = 0.4/(2π × 400 kHz × 8 µF) at the top of the `LOOP` band | C-full | P-S |
+| `TRAN-LINE` | Line-step transient | n/b | n/b | 90 mV (5 % of VOUT) deviation; recovery to ±36 mV (2 %) in **100 µs** | As target `TRAN-LINE` at loads 250 mA and 500 mA | As target `TRAN-LINE` | P-S, C_in |
+| `LOOP` | Control architecture and stability | PM ≥ 45°, GM ≥ 10 dB | PM 60°, GM 15 dB | crossover fc 400 kHz (min 200 kHz) | As target `LOOP` with P-S tolerance corners | C-full × tolerance corners × the VOUT set; C-rc; MC §0.5 | P-S |
+| `DT` | Dead time and shoot-through | 2 ns | 5 ns | 10 ns; shoot-through charge ≤ 1.0 nC per edge | As target `DT`. Body-diode conduction at the max: 0.75 V × 0.5 A × 2 × 10 ns × 4 MHz = 30 mW | C-full × load {0, 100 mA, 500 mA}; MC §0.5 | P-S |
+| `SS` | Soft start | 50 µs | 250 µs | 500 µs | As target `SS`; resistive load 3.6 Ω (500 mA at 1.8 V) and 0 load; overshoot ≤ 3 % | C-full **and** C-rc | P-S |
+| `OCP` | Cycle-by-cycle overcurrent limit | 0.9 A | 1.4 A | 2.2 A | As target `OCP` (≈ 2.5 : 1 window). Min bound: no trip at 500 mA at VOUT 2.5 V, f min, L −20 %, VIN max (peak = 0.50 + 0.25 = 0.75 A) — 20 % margin | C-full; MC §0.5 | P-S |
+| `UVLO` | Undervoltage lockout | 2.4 V rising; hysteresis ≥ 100 mV | 2.6 V rising, 2.4 V falling | 2.8 V rising | As target `UVLO` | C-full | P-S |
+| `TSD` | Thermal shutdown | 140 °C trip | 150 °C trip, 135 °C release | 160 °C trip; hysteresis 10–25 °C | Junction temperature at the power array. The trip sits above 125 °C so it cannot false-trip within the specified range | C-full, T swept −40 … 150 °C | P-S |
+| `AREA` | Area | n/b | n/b | **0.40 mm²** | As target `AREA` | n/a | n/a |
+| `AREA-EFF` | Layout efficiency | utilization ≥ 0.50; dead margins ≤ 10 µm on any edge; largest empty region ≤ 8 % of the bbox | | bbox tightness = 1.0 | As target `AREA-EFF` with these bounds | n/a | n/a |
+| `EM` | Electromigration strap and via budget | as target `EM` limits (× 0.8); per-net currents at 500 mA in decision record §5 | | | Same per-µm and per-cut limits as target `EM` | n/a | n/a |
+| `PKG` | Package model | as target `PKG` | | | §0.3, 4 wires per net | n/a | n/a |
+| `PVT` | PVT corner set | C-full: 60 points; C-rc: 72 points | | | §0.1 | n/a | n/a |
+| `MC` | Statistical corner matrix | as target `MC` | | | §0.5 | n/a | n/a |
+| `SIGNOFF` | Signoff | as target `SIGNOFF` | | | As target `SIGNOFF` | n/a | n/a |
+
+## 3. Rows that have no evidence and must not be read as met
+
+Every `exp` cell, every `rep` cell, and every "Min/Max" cell above is a
+requirement or an arithmetic expectation. The only data this spec cites are
+PDK documents, public datasheets and the sibling repos' own recorded numbers,
+each named where used. The decision record's §8 residual register lists what
+is still open.

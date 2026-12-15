@@ -1,0 +1,646 @@
+# DR-0001 — Ratify the target specification
+
+**Status: proposed** — to be ratified on merge of the pull request that
+carries this record (issue #1), once its status line is set to RATIFIED in
+that PR before any review is requested (`CLAUDE.md`). Ratification fixes what
+this block's **target** numbers are; it is not a claim that any row is met.
+
+- **Date**: 2026-12-15
+- **Ratifies**: [`../target-spec.md`](../target-spec.md)
+- **Supersedes**: the README's DRAFT target table. No number in that table is
+  changed (§2).
+- **Author**: Builder agent (drafted per #1).
+- **Claims made**: none. This record sets targets, a method, and a set of
+  adopt-or-keep decisions. It runs no schematic, simulation or layout. The
+  only tool runs behind it are PDK document reads, three `klt pdk` queries and
+  five single-device DC screening probes (appendix), each described where it
+  is used. No screening number sets a spec row.
+
+## 1. Decision
+
+The target spec is ratified as written, with these load-bearing choices, each
+argued below:
+
+1. **Power devices**: high-side `sky130_fd_pr__pfet_g5v0d10v5`, low-side
+   `sky130_fd_pr__nfet_g5v0d10v5`; the gate-drive rail is clamped to ≤ 5.0 V
+   at every VIN; no bootstrap (§3).
+2. **Domains**: a 1.8 V controller (`*_01v8`) on an internal rail, 5 V
+   devices on every node that touches VIN, SW or a power gate (§3, §5).
+3. **Control**: voltage-mode PWM with type-III compensation above a
+   zero-current boundary, PFM pulse-skipping below it; stability shown by an
+   averaged-model loop gain **and** a switched load step, cross-checked (§6).
+4. **External parts**: two fixed sets P-T / P-S (spec §0.2), and every
+   efficiency number excludes inductor core loss (§4.3).
+5. **Electromigration**: budgeted from the PDK's tech-LEF DC limits with a
+   0.8 design factor, **before any layout** (§5.4).
+6. **Reuse**: the gf180-buck *method* is adopted wholesale; of the sky130
+   siblings, the LDO, bandgap and op-amp are adopted *at the interface* with a
+   named delta each, and the comparator is kept as a reference only (§8).
+
+## 2. Departures from the README draft
+
+No number in the README's table moved. Two things did:
+
+- **The input range.** The README prose said "3.3 V–5.0 V" and the table said
+  "3.0 V – 5.5 V". The table is ratified (row `VIN`) and the prose is
+  corrected to it: the table is the row the harness, the corner set and the
+  sibling decisions were written against, and 3.0 V is the binding end for
+  the gate drive (§3) and the control rail, so it must be inside the range
+  rather than assumed.
+- **"±15 % across PVT"** is kept, and the `TRIM-F` row says how it is met:
+  a one-time frequency trim. An untrimmed RC oscillator on this PDK cannot
+  hold ±15 % over process (§5.3).
+
+What this record adds, each as a row the draft did not have:
+
+| Added row | Why it was needed |
+|---|---|
+| `VABS` terminal maximum, `DEV` device flavors and rails | The issue asks for explicit gate-oxide and drain-source limits including switch-node ringing, and for the 5 V / 1.8 V device split |
+| `VACC` output accuracy | "DC line/load/temperature accuracy" |
+| `MODE` light-load behaviour | "forced-CCM vs PFM pulse-skipping" is a decision, not a default (§6) |
+| `TRIM-F` frequency trim | What makes `FSW` ±15 % reachable |
+| `ILRIP` inductor ripple | Derived; the number the current limit and the external-part ratings need |
+| `RON` on-resistance | The row that carries "efficiency claims must include extracted metal routing resistance" |
+| `EFF-LOAD` efficiency at full load | The README's efficiency row is graded at one point; corner behaviour is `rep` until sizing evidence sets a floor (§9) |
+| `VRIP-PFM` PFM ripple | PFM ripple is a different quantity from the CCM row the README has |
+| `IQ-SD`, `UVLO`, `TSD` | Every buck has them; `TSD` is stretch only |
+| `TRAN`, `TRAN-LINE` | "load-step transient recovery" and the line-step bench `CLAUDE.md` names |
+| `LOOP` stability margins, `DT` dead time, `SS` soft start, `OCP` trip window | The issue asks for them with trip points |
+| `AREA-EFF` | The issue names both area rows |
+| `EM`, `PKG`, `PVT`, `MC`, `SIGNOFF` | Required by the issue and `CLAUDE.md` |
+
+The README's stretch column is taken as the stretch tier, specified row by row
+rather than by reference to the target.
+
+## 3. PDK device facts and the switch devices
+
+### 3.1 What the PDK documents
+
+SkyWater's device details page (read 2026-12-15) gives, per device, the
+operating voltages **where the SPICE models are valid**. This spec takes those
+as the terminal ceilings (`VABS`) and adds design targets inside them.
+
+| Device | \|VDS\| | \|VGS\| | \|VBS\| | Used as |
+|---|---|---|---|---|
+| `sky130_fd_pr__nfet_g5v0d10v5` | 11.0 V | 5.5 V | 5.5 V | low-side switch, level shifters, gate drivers |
+| `sky130_fd_pr__pfet_g5v0d10v5` | 11.0 V | 5.5 V | 5.5 V | high-side switch, control-rail pass device |
+| `sky130_fd_pr__nfet_01v8` | 1.95 V | 1.95 V | 1.95 V (source-to-bulk +0.3 V) | controller |
+| `sky130_fd_pr__pfet_01v8` | 1.95 V | 1.95 V | 1.95 V | controller |
+
+Two consequences are pinned in `VABS`:
+
+- The gate-drive rail must never put more than 5.5 V on a power-device gate,
+  and the design target is 5.0 V (the voltage the device is named for) at
+  **every** VIN, including VIN = 5.5 V. Driving the gates from VIN directly
+  would sit on the 5.5 V ceiling with no margin, so `DEV` names a clamped rail
+  **VDRV ≤ 5.0 V**.
+- No `*_01v8` terminal may see VIN, SW or a power gate. That is a structural
+  rule the schematic can be checked against, not a number to simulate.
+
+Threshold voltages from the model cards at the pin (first bin, W = 10 µm,
+L = 0.5 µm): NFET 5 V 0.786–0.792 V (`ss`–`ff`), PFET 5 V 0.979–1.043 V. The
+`DT` overlap threshold of 0.5 V sits below every corner's \|Vth\| at 27 °C and
+stays below the hot-corner threshold even at a drift of −1 mV/°C to 125 °C; a
+device at \|VGS\| = 0.5 V is in subthreshold at every corner.
+
+### 3.2 High-side PMOS, low-side NMOS, no bootstrap
+
+**High-side: `pfet_g5v0d10v5`. Low-side: `nfet_g5v0d10v5`.**
+
+The alternative, an NMOS high-side switch, was rejected for the reason
+gf180-buck rejected it, which sky130 only narrows: its gate must be driven
+above VIN, to VIN + VGS. With VIN = 5.5 V and any useful VGS that node sits at
+10–10.5 V, and the bootstrap-referenced level shifter holds it across a
+`g5v0d10v5` device whose drain ceiling is 11.0 V — before switch-node
+ringing. A bootstrap clamped low enough to be safe leaves too little VGS for
+the thick-oxide device at VIN = 3.0 V. It would also add an external bootstrap
+capacitor: a usefully large one (≥ 100 × the 60 pF gate capacitance of §4.1)
+cannot be integrated at this PDK's MIM density. A PMOS high-side switch is
+driven between VIN and VIN − VDRV, needs no capacitor, and keeps every drain
+voltage in the design at ≤ VIN plus ringing.
+
+The price is area. The appendix screening at `tt`, 27 °C, \|VGS\| = 5.0 V gives
+**1.64 Ω·mm for the NMOS and 4.71 Ω·mm for the PMOS** (a 2.9× penalty); at the
+binding gate drive, VIN = 3.0 V, 2.20 and 7.10 Ω·mm (3.2×). This is the largest
+single driver of the power-stage width in §4.1 and the reason `EFF-LOAD` is
+the row most likely to be revisited.
+
+The public comparison (§7) supports the choice: the one same-class part whose
+power-stage topology its datasheet shows, TPS62840, is a PMOS-high-side,
+NMOS-low-side design whose on-resistance is specified as a function of VIN.
+
+### 3.3 Corner naming
+
+`tt`, `ss`, `ff`, `sf`, `fs` bind directly to the identically named `.lib`
+sections of `sky130.lib.spice` at the pin; `ll`, `hh`, `hl`, `lh` and the
+combined `<mos>_<rc>` sections skew resistors and capacitors; `*_mm` enables
+per-instance mismatch; `mc` is the global process Monte Carlo. The
+`sky130.lib.spice` at this pin (`f6eeac7d`) is byte-identical, comments
+aside, to the one `sky130-ldo` DR-004 ratified against (`c6d73a35`), so its
+corner-name binding carries over unchanged. sky130-ldo DR-003's naming
+caveat carries over too: **the corner letters do not predict severity** for
+the 5 V devices, so no row infers its binding corner from a name; it is
+measured.
+
+## 4. Arithmetic
+
+All of this is arithmetic on the spec's own numbers and the appendix
+screening. It is an expectation, labelled `exp` in the spec, never a result.
+
+### 4.1 Switch width, gate charge and area
+
+Feasibility sizing only (this is not the design): HS W = 30 mm, LS W = 10 mm,
+both at L = 0.5 µm, gate drive = VIN.
+
+| Quantity | HS PMOS, 30 mm | LS NMOS, 10 mm |
+|---|---|---|
+| R_on at `tt` / 27 °C, VGS = 3.3 V | 6.72 kΩ·µm / 30 mm = **0.22 Ω** | 2.20 kΩ·µm / 10 mm = **0.22 Ω** |
+| R_on at `ss` / 125 °C, VGS = 3.0 V (binding) | 10.44 kΩ·µm / 30 mm = **0.35 Ω** | 3.48 kΩ·µm / 10 mm = **0.35 Ω** |
+| Gate capacitance (W·L·C_ox, C_ox = 2.97 fF/µm² from tox = 11.6 nm, plus ≈ 30 % overlap) | ≈ 60 pF | ≈ 20 pF |
+| Gate charge at 3.3 V | ≈ 200 pC | ≈ 66 pC |
+| Driver peak current for a 5 ns edge | ≈ 40 mA | ≈ 13 mA |
+| Diffusion array area (≈ 2.5 µm² per µm of width with shared source/drain stripes, met1/met2 strapping and vias) | ≈ 0.075 mm² | ≈ 0.025 mm² |
+
+The area figure is an estimate, not a layout result. The rest of the block at
+the same level of estimate: controller and MIM capacitors (compensation,
+soft-start, ramp; ≈ 80 pF at ≈ 500 µm²/pF) ≈ 0.15–0.25 mm², reference ≈
+0.08 mm² (the sibling's drawn area), control-rail regulator ≈ 0.02 mm² (a
+1 mm pass device for ≤ 10 mA). Total ≈ **0.35–0.45 mm²** against `AREA` 0.65
+mm²: the target has margin, the stretch (0.40 mm²) does not.
+
+**Metal routing resistance is a first-order term here.** Sheet resistances at
+the pin (`klt pdk stackup`): met1/met2 0.125 Ω/sq, met3/met4 0.047 Ω/sq,
+met5 0.0285 Ω/sq, li1 12.8 Ω/sq. A met3 strap 200 µm long at the 46 µm
+electromigration minimum of §5.4 is 0.2 Ω — as much as the switch itself, and
+12.5 mW at 250 mA. Staying under 0.1 Ω needs ≥ 94 µm of width, twice the
+electromigration minimum, and li1 must not be in the path. That is why `RON`
+is reported with the extracted power path and why `EFF` is graded
+post-layout only.
+
+### 4.2 Inductor ripple and the current limit (`ILRIP`, `OCP`)
+
+ΔIL = VOUT(1 − VOUT/VIN)/(L·f). Target tier, P-T:
+
+| Case | VIN | L | f | ΔIL |
+|---|---|---|---|---|
+| min | 3.0 V | 2.64 µH | 2.3 MHz | 0.119 A |
+| typ | 3.3 V | 2.2 µH | 2.0 MHz | 0.186 A |
+| max, VOUT 1.8 V | 5.5 V | 1.76 µH | 1.7 MHz | **0.405 A** |
+| max, VOUT 2.5 V | 5.5 V | 1.76 µH | 1.7 MHz | **0.456 A** |
+
+Peak inductor current at 250 mA and the worst ripple is 0.25 + 0.228 = **0.478 A**.
+`OCP`'s minimum trip is 0.55 A (15 % above it). The sense device's
+on-resistance window sets the maximum: at VGS = 3.0 V the appendix screening
+spans 1.55 kΩ·µm (`ff`, −40 °C) to 3.48 kΩ·µm (`ss`, 125 °C), 2.25 : 1, and a
+sense comparator's offset widens it, so `OCP`'s maximum is taken at ≈ 2.5 : 1
+= 1.4 A. The trip is a **die-protection threshold, not a precision limit**; a
+precision limit would need a ratioed sense FET and its own record. The
+inductor's saturation rating in §0.2 (≥ 1.5 A) is chosen against the
+*maximum* trip, following the TPS62840 datasheet's conservative guidance.
+
+### 4.3 Efficiency (`EFF`, `EFF-LOAD`)
+
+At the grading point (3.3 V → 1.8 V, 100 mA, `tt` / 27 °C, P-T) Pout = 180 mW;
+the 86 % target allows total loss Pout/0.86 − Pout = **29.3 mW**. The budget
+with the §4.1 sizing (D = 0.545, I_L,rms² = 0.1² + 0.186²/12 = 0.0129 A²):
+
+| Item | Arithmetic | Loss |
+|---|---|---|
+| HS conduction | 0.0129 A² × 0.22 Ω × 0.545 | 1.5 mW |
+| LS conduction | 0.0129 A² × 0.22 Ω × 0.455 | 1.3 mW |
+| Inductor DCR | 0.0129 A² × 0.100 Ω | 1.3 mW |
+| Dead-time body diode, 10 ns | 0.75 V × 0.1 A × 2 × 10 ns × 2 MHz | 3.0 mW |
+| HS switching, 10 ns | 0.5 × 3.3 V × 0.1 A × 10 ns × 2 MHz | 3.3 mW |
+| Gate drive | (200 + 66) pC × 3.3 V × 2 MHz, + 15 % driver overhead | 2.0 mW |
+| Controller, reference, regulator | 0.3 mA × 3.3 V | 1.0 mW |
+| Bond wires (§0.3, 2 per net) | VIN, SW, GND terms | 1.0 mW |
+| **Total** | | **≈ 14.4 mW** |
+| **Expectation** | 180 / (180 + 14.4) | **≈ 92.6 %** |
+
+The margin to the 86 % bound is ≈ 6.6 points at the grading point, which the
+hot/slow corner roughly halves (every conduction term 1.6×, the dead-time term
+unchanged). At 250 mA the same budget totals ≈ 39 mW on 450 mW, ≈ 92 %. Two
+terms are new relative to a thin-oxide design and are the ones to watch:
+**dead time** (6 mW per 20 ns at 250 mA, 1.3 % of Pout) and **switching
+loss**, set by the 200 pC gate charge of a 30 mm thick-oxide device. The
+stretch efficiency (90 % at 4 MHz) doubles both switching terms and the gate
+drive and lands *at* the bound: it needs the upper half of every allocation.
+
+Whether ≈ 14 mW is achieved is **not** established: it needs the sizing, the
+gate charge of the real fingers, the VDRV clamp (§9) and the extracted power
+path. `EFF-LOAD` therefore has no floor, and §9 names what sets one.
+
+### 4.4 Ripple and transient (`VRIP`, `TRAN`)
+
+Output ripple p-p ≈ ΔIL/(8·f·Ceff) + ΔIL·ESR (ESL term: 1 nH × 2.1 A/µs =
+2 µV, negligible). At the worst P-T case (ΔIL 0.405 A, f 1.7 MHz, Ceff 5 µF,
+ESR 10 mΩ) that is 6.0 + 4.1 = **10.0 mV**, a factor 2 under the 20 mV bound;
+at typical parts 1.5 + 0.6 = 2.0 mV. Ripple is not the hard row. The 20 MHz
+first-order filter in `VRIP` removes switching-edge spikes while keeping both
+terms.
+
+The load-step first-order expectation ΔV ≈ ΔI/(2π·fc·Ceff) = 0.2/(2π × 150 kHz
+× 8 µF) = **27 mV** against a 180 mV bound (5 % of VOUT would be 90 mV, still
+3×); the energy-limited overshoot on unloading is √(1.8² + 2.2 µH × (0.25² −
+0.05²)/8 µF) − 1.8 ≈ 5 mV. The transient rows are deliberately loose: this
+is the block's first loop, and the loop-gain cross-check in §6 is what binds.
+
+## 5. Internal allocations
+
+These are budgets the design must fit, not rows the customer sees. They are
+recorded here so a later record changes them with its reason.
+
+### 5.1 Reference and accuracy (`VACC`)
+
+The feedback tap is **0.600 V**, not the bandgap's 1.20 V: `VOUT`'s lowest
+divider-set value is 1.0 V, and an output cannot be divided *up* to a 1.2 V
+reference. 0.6 V is the bandgap output over a matched on-chip 2:1
+`res_high_po` divider, so VOUT = 0.6 V × (1 + R1/R2) (1.0 V → 0.667, 1.8 V →
+2.0, 2.5 V → 3.17). The error amplifier must then include 0.6 V in its input
+common-mode range (§8, the op-amp delta).
+
+| Term (linear sum) | Target | Stretch |
+|---|---|---|
+| Reference | ±2.0 % (untrimmed, 3σ; the bandgap sibling's ratified target) | ±0.5 % (1-point trim; its stretch row) |
+| FB divider ratio (external 1 % resistors, ratio-matched; on-chip 2:1 mismatch) | ±0.4 % | ±0.4 % |
+| Error-amplifier input offset (3σ ≤ 1.8 mV referred to the 0.6 V tap, i.e. σ ≤ 0.6 mV) | ±0.3 % | ±0.3 % |
+| Finite loop gain, line and load regulation | ±0.3 % | ±0.3 % |
+| **Total** | **±3.0 %** | **±1.5 %** (bound ±2 %) |
+
+A linear sum is used because the terms are not shown to be independent
+(root-sum-square would give 2.1 %). Every term but the reference is an
+allocation; the reference term is the one with a sibling behind it, and §8
+says what that is worth.
+
+### 5.2 Quiescent current (`IQ`)
+
+60 µA × 3.3 V = 198 µW is the whole no-load power. Allocations (target /
+stretch), each the maximum over C-full:
+
+| Consumer | Target | Stretch |
+|---|---|---|
+| Reference incl. 0.6 V buffer | 15 µA | 6 µA |
+| Control-rail regulator (VDDC) | 8 µA | 4 µA |
+| Error amplifier and compensation buffer | 12 µA | 5 µA |
+| Oscillator and ramp at their PFM duty | 5 µA | 2 µA |
+| PFM and PWM comparators | 8 µA | 3 µA |
+| Bias, UVLO, leakage | 5 µA | 2 µA |
+| FB divider (≥ 600 kΩ total) | 3 µA | 1.5 µA |
+| PFM burst energy at no load | 2 µA | 1 µA |
+| **Total** | **58 µA** | **24.5 µA** |
+| **Bound** | **60 µA** | **25 µA** |
+
+The typical expectation (≈ 60 % of the allocations) is 35 µA / 15 µA. The
+reference and the regulator are the two consumers the siblings cannot supply
+inside these numbers (§8).
+
+### 5.3 Frequency (`FSW`, `TRIM-F`)
+
+The PDK's resistor and capacitor corner files at the pin spread poly
+resistance −8.7 % / +11 % around typical and the metal sheets ±11–18 %; the
+MIM capacitor's spread is not published in those files and is taken as ±15 %
+by assumption. An RC oscillator built from them therefore
+spreads ±20–30 % over process before any trim, which is why ±15 % *across
+PVT* needs `TRIM-F`. The residual budget, each an allocation:
+
+| Term | Share |
+|---|---|
+| Temperature, −40…125 °C | ±8 % |
+| Supply pushing, 3.0–5.5 V | ±4 % |
+| Trim quantisation (5 bits over ±30 %) | ±2 % |
+| Residual mismatch after trim | ±1 % |
+| **Total** | **±15 %** |
+
+No sky130 oscillator evidence exists in the sibling set (gf180-buck's
+oscillator decision is a gf180 sibling's, `gf180-rcosc`), so the temperature
+term is the one to test first (§9).
+
+### 5.4 Electromigration budget (`EM`)
+
+Source: `klt pdk em-limits --pdk sky130A` at the pin, which reads the PDK's
+tech LEFs (DC current density). The limits are per unit width at the LEF's
+reference conditions; this record budgets them at 125 °C with a **0.8 design
+factor** (this record's choice, not the PDK's: it absorbs slot width, edge
+crowding at via arrays, and the difference between a drawn and an effective
+width; it is stricter than the source, not a relaxation).
+
+| Layer | LEF DC limit | × 0.8 |
+|---|---|---|
+| met1, met2 | 2.8 mA/µm | **2.24 mA/µm** |
+| met3, met4 | 6.8 mA/µm | **5.44 mA/µm** |
+| met5 | 10.17 mA/µm | **8.14 mA/µm** |
+| mcon | 0.36 mA/cut | **0.288 mA/cut** |
+| via | 0.29 mA/cut | **0.232 mA/cut** |
+| via2, via3 | 0.48 mA/cut | **0.384 mA/cut** |
+| via4 | 2.49 mA/cut | **1.99 mA/cut** |
+| li1 | not shipped | **open item (§9)** |
+| licon | not shipped | **open item (§9)** |
+
+**Which current.** The time-average current per net, with the duty bounded at
+0.85 (VOUT 2.5 V at VIN 3.0 V, plus loss allowance) for the two switch paths:
+
+| Net | Current |
+|---|---|
+| SW → inductor → VOUT | IOUT (the whole inductor current) |
+| VIN → high-side switch | 0.85 × IOUT |
+| Low-side switch → GND | 0.85 × IOUT |
+
+Forced continuous conduction would let the inductor current reverse at light
+load; the average still does not exceed IOUT, so the unidirectional budget at
+IOUT is the conservative choice. Width = current / (limit × 0.8), **net of
+slot width**; cuts = ⌈current / (per-cut limit × 0.8)⌉ per level.
+
+| Net | IOUT | met1/met2 | met3/met4 | met5 | mcon | via | via2/via3 | via4 |
+|---|---|---|---|---|---|---|---|---|
+| **Target, 250 mA** | | | | | | | | |
+| SW, VOUT | 0.250 A | 112 µm | 46 µm | 31 µm | 869 | 1 078 | 652 | 126 |
+| VIN → HS | 0.2125 A | 95 µm | 40 µm | 27 µm | 738 | 916 | 554 | 107 |
+| LS → GND | 0.2125 A | 95 µm | 40 µm | 27 µm | 738 | 916 | 554 | 107 |
+| **Stretch, 500 mA** | | | | | | | | |
+| SW, VOUT | 0.500 A | 224 µm | 92 µm | 62 µm | 1 737 | 2 156 | 1 303 | 252 |
+| VIN → HS, LS → GND | 0.425 A | 190 µm | 79 µm | 53 µm | 1 476 | 1 832 | 1 107 | 214 |
+
+What this means for the layout, stated now so the layout does not rediscover
+it:
+
+1. Current must be collected as a distributed strap over the whole device
+   array and taken to met3–met5, not routed as one wire (§4.1).
+2. Via arrays must be drawn over the whole array, or the per-cut limit is
+   violated locally though the global count passes.
+3. `klt power` consumes a caller-written limit file: the numbers above go
+   into it, not the tool's own tech-LEF data. `klt pdk em-limits` is the
+   source of the metal numbers, and it reports li1 and licon as *not shipped*;
+   those two layers are unavoidable in a FET's source/drain path and their
+   limits must be pinned from the foundry documentation before the power
+   stage's layout is signed off (§9). Until then the EM leg of `SIGNOFF` is
+   unmet by construction.
+
+### 5.5 Layout efficiency (`AREA-EFF`)
+
+The convention's typical utilisation is 0.30–0.50 for isolation-heavy analog
+blocks and 0.40–0.65 for mixed-signal integration, with no named floor for
+either, and it asks that a floor be set from evidence rather than by default.
+A buck is power-FET arrays (dense) around a controller (isolation-heavy), so
+its floor is taken between the two: **≥ 0.40**, with 0.50 as stretch. The hard
+bounds on unambiguous waste are set where the convention's own calibration
+case (a bandgap with ~41 µm dead margins) would fail and a compact array
+would pass: dead margins ≤ 20 µm (stretch 10 µm), largest empty region ≤ 15 %
+of the bbox (stretch 8 %), bbox tightness exactly 1.0. The `economy-review`
+verdict is recorded beside the numbers, as the convention's judgment layer.
+
+## 6. Control architecture and stability method
+
+**Voltage-mode PWM, type-III compensation, above a zero-current boundary; PFM
+pulse-skipping below it.**
+
+- *Why voltage mode.* Peak-current-mode control needs an inductor-current
+  sense with better than a 2.25 : 1 PVT window (§4.2), i.e. a ratioed sense
+  FET. On sky130 the high-side source is the switching node, so a high-side
+  sense signal rides on SW and needs a high-voltage level shifter before it is
+  a control signal; a low-side-only sense sees the current for only part of
+  the cycle; and at VOUT 2.5 V and VIN 3.0 V the duty ratio is 0.83, above the
+  0.5 at which peak-current-mode loops need slope compensation across corners.
+  Each is another circuit to verify across 60 corners. Voltage mode needs no
+  current sense in the loop, and its averaged model is the textbook one
+  (Erickson & Maksimović, *Fundamentals of Power Electronics*, 3rd ed., 2020),
+  which is the cross-check `LOOP` rests on. The cycle-by-cycle limit (`OCP`)
+  is a separate, slower comparator on the low-side switch's on-state voltage,
+  where a 2.25 : 1 window is acceptable.
+- *Why PFM, not forced continuous conduction.* Forced PWM at no load would
+  switch 266 pC of gate charge at 2 MHz: ≈ 1.8 mW of gate drive alone, nine
+  times the whole `IQ` budget (198 µW), and ≈ 3 mW more of switching loss at
+  the ±93 mA ripple current the inductor would then carry — twenty-four times
+  the budget in all. The README's Iq row is a no-load row, so the question is
+  settled by arithmetic. The cost is a second
+  operating regime: PFM is graded by its own rows (`VRIP-PFM`, `MODE`, and
+  `VACC` in both modes) and the mode boundary is the zero-current point, the
+  same boundary the TLV62568 datasheet describes (zero-current detection), so
+  no new threshold is invented.
+- *Compensation.* Type III (two poles, two zeros) places the zero pair near
+  the LC resonance. For P-T: f₀ = 1/(2π√(L·C)) = 37.9 kHz at nominal, 28–54
+  kHz across the tolerance corners; crossover is bounded to 100–200 kHz
+  (`LOOP`), i.e. f/20 – f/8.5 over the frequency tolerance.
+- *No digital partition.* The PWM latch, dead-time non-overlap, gate-drive
+  stages and PFM logic are analog-style cells, and soft start is an **analog
+  reference ramp, not a counter**. The manifest `kind` that issue #2 sets
+  therefore stays `analog`; a later record that introduces a counter or
+  divider must say so and #2's manifest changes with it.
+
+**Stability evidence, all three required (spec `LOOP`):** (a) AC loop gain
+from an **averaged** model; (b) the switched load step `TRAN`; (c) a
+cross-check: the switched step's peak deviation and recovery time within
+**±30 %** of the averaged model's prediction. ±30 % is a chosen tolerance:
+tight enough that a wrong averaged model fails it, loose enough to survive the
+switching-ripple content a small-signal model omits. Margins (PM ≥ 45°, GM ≥
+10 dB) are held at the external-part tolerance corners and at the three
+graded output voltages, not only at nominal.
+
+**Run length, step, steady state** are fixed once in the spec §0.4 and
+restated in every result record.
+
+## 7. Public datasheet and literature comparison
+
+Two same-class commercial regulators, read from their public documentation on
+2026-12-15, position the rows. Nothing is copied from them; the comparison
+shows where a 130 nm open-PDK design with 5 V thick-oxide switches can and
+cannot sit.
+
+| | TPS62840 (TI, SLVSEC6D) | TLV62568 (TI, SLVSD89B) | **This spec (target)** |
+|---|---|---|---|
+| VIN | 1.8–6.5 V | 2.5–5.5 V | 3.0–5.5 V |
+| IOUT | 750 mA | 1 A | 250 mA (stretch 500 mA) |
+| VOUT | 0.8–3.6 V, set by VSET | 0.6–5.5 V, external divider | 1.8 V, divider-set 1.0–2.5 V |
+| Switching frequency | 1.8 MHz | 1.5 MHz | 2.0 MHz ± 15 % |
+| Quiescent current | 60 nA (power-save) | 35 µA (not switching) | ≤ 60 µA (stretch ≤ 25 µA) |
+| Efficiency headline | 80 % at 1 µA load, 3.6 → 1.8 V | up to 95 % | ≥ 86 % at 3.3 → 1.8 V, 100 mA (stretch ≥ 90 %) |
+| Output accuracy | ±1.5 % (PWM, VOUT ≥ 1.8 V) | not extracted here | ±3 % (stretch ±2 %) |
+| Power stage | PMOS high-side 430 mΩ, NMOS low-side 170 mΩ typ at VIN 3.6 V | 150 mΩ / 100 mΩ | PMOS high-side, NMOS low-side, 5 V devices |
+| Current limit | 1.0 / 1.2 / 1.4 A (high-side) | not extracted here | 0.55 / 0.9 / 1.4 A |
+| Soft start | 120 µs | not extracted here | 100 µs – 1 ms |
+| UVLO | 1.72–1.8 V rising, 1.45–1.75 V falling | 2.3–2.45 V falling, 100 mV hysteresis | 2.4–2.8 V rising, ≥ 100 mV hysteresis |
+| Thermal shutdown | 160 °C, 5 °C hysteresis | 150 °C rising / 130 °C falling | not provided (stretch 150 °C) |
+| External parts | 2.2 µH, 10 µF out, 4.7 µF in | 2.2 µH, 10 µF out, 4.7 µF in (10 V X7R 0805) | 2.2 µH, 10 µF out, 4.7 µF in, 1 µF control rail |
+| Light-load mode | PFM/PWM auto-transition or forced PWM | power-save at light load | PFM with zero-current detection |
+
+Reading of the comparison:
+
+- **Frequency and external parts** are in line with the class: 2 MHz with a
+  2.2 µH inductor and a 10 µF X7R output capacitor is what both parts use.
+  The P-T fixture (spec §0.2) was derived from that: 2.2 µH ± 20 %, a 10 µF
+  X7R 0805 ≥ 10 V part (Murata's GRM21B 10 µF X5R data sheet shows ±10 %
+  tolerance and an 85 °C ceiling for X5R, which is why X7R is required for
+  −40…125 °C), effective capacitance ≥ 5 µF after DC-bias and temperature
+  derating. The DCR, ESR and ESL figures are the fixture's chosen envelope
+  for this part class, not quoted from one data sheet; the fixture parameters
+  are what is binding.
+- **Quiescent current** is the widest gap: 60 µA against 60 nA. The reference
+  and regulator alone on this PDK draw tens of µA (§8); a 60 nA number is not
+  a target this process can be held to, and 60 µA is what the sibling blocks
+  make plausible.
+- **Accuracy**: ±3 % against ±1.5 %. The gap is the untrimmed reference term
+  (§5.1); the stretch row needs the trimmed reference.
+- **Efficiency**: 86 % at 100 mA is modest against "up to 95 %", and §4.3
+  shows the expectation nearer 93 %; the bound is left where the README put it
+  because it is the first loop and the thick-oxide switching terms are
+  unmeasured.
+- **On-resistance**: 0.22 Ω expected at 3.3 V against 430 mΩ / 170 mΩ for a
+  750 mA part in a 1.5 × 2 mm package. A 130 nm 5 V device is larger per ohm;
+  the die area row (0.65 mm² for 250 mA) is where that is paid.
+
+The ripple-current and output-ripple equations, the averaged buck model and
+the compensation method are those of Erickson & Maksimović (3rd ed., 2020),
+chapters on the buck converter, converter transfer functions and controller
+design; the device limits are the SkyWater documentation of §3.1. No other
+source sets a number.
+
+## 8. Adopt-or-keep: siblings
+
+Each sibling was read on its `main` on 2026-12-15 (commit pinned below). What
+was read is stated per row; none is modified by this issue. "Adopted" means
+**taken by pinned reference**, not re-designed here; where a delta remains, it
+is named and becomes the input to a later record rather than being resolved
+by sizing a second copy.
+
+**The common delta — supply domain.** The controller siblings are 1.8 V
+designs (`sky130-opamp`, `sky130-comparator`); the reference and the LDO are
+3.3 V designs. This block's rails are 1.8 V (VDDC), a clamped VIN-derived
+gate-drive rail, and VIN itself 3.0–5.5 V. Nothing in the sibling set runs
+from a 5.5 V rail, and nothing can supply a 3.3 V rail at VIN = 3.0 V. So the
+LDO and the bandgap are "adopted at the interface", and the reference's
+supply domain is the largest open item in this record (§9).
+
+| Sibling (pin) | What it provides | Decision | What it covers | What it does **not** cover / delta |
+|---|---|---|---|---|
+| `gf180-buck` (`0aff28c2`) | `spec/target-spec.md` and DR 0001: ID'd rows with grading condition, corner set and external-parts columns; external-part sets; the C-full/C-typ/C-ex scheme; the switching-converter grading method (run length, step, settled-window test); averaged-model + switched-step + ±30 % stability evidence; the EM budget method with a 0.8 factor; the residual register; and, per `CLAUDE.md`, the testbench suite and grader | **Adopted** (methodology and grader reuse) | the structure of the spec, every method in spec §0, the stability evidence, the EM method, the harness to copy in #3 | its **numbers** (6 V devices, 30 kÅ MetalTop, a three-tier structure with a 3.3 V / 1 MHz fallback); its forced-PWM light-load choice (§6); its oscillator decision (a gf180 sibling); its P-T inductor and package figures (re-derived here) |
+| `sky130-ldo` (`b57e6a8e`) | 3.3 V → 1.8 V LDO: `pfet_g5v0d10v5` pass device, core-device error amplifier, Iq < 30 µA, C_out window 0.33–4.7 µF; DR-003's 15-corner `R_on·W` characterization of the 5 V PFET; DR-004's corner-name binding; the PDK corner wiring `CLAUDE.md` names | **Adopted at the interface** for the VDDC regulator; **adopted as data** for the HS PFET | the pass-device flavor; the regulator topology and its C_out window; the PFET `R_on·W` table (cross-checked by the appendix screening within 6 %); the corner-name binding | **Not adopted as an instance**: a 50 mA / 5 mm pass device and a routed core of 0.4468 mm² (69 % of this block's whole area budget) for a ≤ 10 mA load; its Iq < 30 µA alone is half of this block's; its ratified input is 2.97–3.63 V and this block's 5.5 V is outside it (the pass device stands 3.7 V there, inside 11.0 V, but PSRR and stability are not ratified there); its stability row is an open gap at 0 mA, while this block's rail never unloads |
+| `sky130-bandgap` (`061407ee`) | 1.20 V reference: ±2 % untrimmed (3σ, MC N ≥ 300 + corners), TC < 50 ppm/°C, Iq < 50 µA, 1-point trim ≥ ±5 % (stretch ±0.5 %), supply 3.3 V ±10 %, area < 0.08 mm² | **Adopted at the interface** as the reference | the accuracy and trim **targets**, taken as the reference term of `VACC` (target and stretch); the statistical convention of spec §0.5 | **Kept, not adopted as an instance**: its ratified supply is 3.3 V ±10 %, which this block cannot supply at VIN = 3.0 V — the 1.8 V Banba variant is its *unopened stretch row*; its Iq < 50 µA nearly consumes this block's 60 µA; its 1.20 V output needs the 0.6 V tap of §5.1; and at the pin its implementation does not meet its own rows (post-layout output 1.002–1.007 V against 1.176–1.224 V; TC 142–159 ppm/°C against < 50) |
+| `sky130-opamp` (`52f90413`) | Two-stage Miller op-amp on 1.8 V core devices: GBW ≈ 16 MHz and PM ≥ 60° met at every corner of its 45-point grid, slew ≈ 20 V/µs | **Adopted at the interface** as the error amplifier's starting topology | the topology and its verified gain/phase behaviour | **Not adopted as an instance**: input-referred offset 3σ ≈ 25 mV against this block's 1.8 mV (3σ) allocation (§5.1); Iq 65 µA against the whole-block 60 µA; input common-mode window 0.72–1.17 V against the 0.600 V FB tap; load 2 pF against a type-III RC network |
+| `sky130-comparator` (`546f66d2`) | Clocked StrongARM latch with a static preamp: decision ≤ 1.5 ns at 50 mV overdrive, offset 3σ ≈ 7 mV post-layout, kickback rows; the `*_mm` mismatch method | **Kept as a reference — not adopted** | its mismatch-Monte-Carlo method (per-instance AGAUSS, same-seed disabled control) is adopted for spec §0.5; its offset figures show what sky130 matching gives at these sizes | a clocked 1.5 ns comparator with ≈ 50 µA static current is the wrong cell for continuous-time 2 MHz comparators that must fit ≈ 10 µA each (PWM, PFM, OCP) |
+
+Nothing in any sibling repo is modified by this issue; adoption is **by
+reference and gated on the common delta**.
+
+## 9. Residual register (what this record leaves open, by name)
+
+Nothing below is a soft target: each is an open question with the evidence
+that closes it.
+
+1. **The reference has no ratified home at 1.8 V.** The sibling bandgap is a
+   3.3 V design and its 1.8 V variant is an unopened stretch row; this block
+   cannot make 3.3 V at VIN = 3.0 V. Closes with: a decision record that
+   either builds the 1.8 V reference in this repo or opens the sibling's
+   stretch row there — including its supply, its 0.6 V tap, and its share of
+   `IQ` and `AREA`.
+2. **The VDRV clamp** (≤ 5.0 V at every VIN, §3.1) is undemonstrated: sky130
+   ships no Zener device in `sky130_fd_pr`. Closes with: a clamp or divider
+   design record with its own PVT spread, and its effect on `RON` at VIN 3.0 V.
+3. **`EFF` and `AREA` closure** need switch sizing with real fingers, the gate
+   charge of those fingers, the VDRV clamp, and the extracted power path
+   (§4.1). If the budget of §4.3 is not met, the response is a new record that
+   changes `EFF` *with its reason*, never a silent relaxation.
+4. **`EFF-LOAD` has no floor.** Needs the sizing above and the 125 °C `R_on`
+   rise (1.6× in the screening).
+5. **`FSW` ±15 % rests on allocations** (§5.3); no sky130 oscillator evidence
+   exists in the sibling set. Closes with: an oscillator characterization
+   over C-rc and the §0.5 Monte Carlo, and the `TRIM-F` interface it needs.
+6. **li1 and licon electromigration limits** are not reported by the tool at
+   the pin (§5.4). Closes with: the foundry documentation's figures, pinned
+   by a record, before the power-stage layout is signed off. Until then the
+   EM leg of `SIGNOFF` is unmet by construction.
+7. **`VABS`'s 6.5 V switch-node peak** needs the pad-to-switch inductance and
+   the dead-time and edge-rate choices before it can be called achievable;
+   no sky130 switch-node ringing data exists.
+8. **`DT`'s 3–20 ns window** sits on gate nodes charged by 40 mA drivers that
+   are not designed, with delays that spread over C-full and mismatch; the
+   shoot-through charge bound is unmeasured.
+9. **`IQ` in PFM** depends on a PFM controller that does not exist: the burst
+   energy and the oscillator duty are allocations (§5.2).
+10. **`VDDC`'s stability** with the 1 µF external capacitor over the
+    controller's load range, and its behaviour at VIN 5.5 V (outside the
+    sibling's ratified input).
+11. **The package model** (spec §0.3) is an assumption; it moves ≈ 1 mW per
+    100 mA in §4.3.
+12. **The external fixture's DCR, ESR, ESL** are a chosen envelope for the
+    part class, not one part's data-sheet columns (§7); #3 fixes them in
+    `sim/common/` and should cite the parts it assumes.
+13. **Stretch tier not opened**: the 500 mA / 4 MHz stage may not drive the
+    layout until the target closes (`CLAUDE.md`).
+
+## 10. Acceptance cross-check
+
+| Issue #1 acceptance item | Where |
+|---|---|
+| `spec/target-spec.md` defines every committed parameter row, test condition, external component/load model, and PVT + statistical corner matrix, including `AREA` and `AREA-EFF` | spec §1–§2 (32 rows each, columns *Grading condition*, *Corner set*, *External parts*), §0.1 corner sets, §0.2 external parts and load model, §0.5 statistical matrix; rows `AREA`, `AREA-EFF` |
+| `DR-0001` records the public datasheet/literature comparison, topology selection, PDK device/metal choices, sibling adopt-or-keep decisions, with `Status: RATIFIED` | §7, §3 and §6, §3.1 and §5.4, §8; status line above |
+| README table matches the spec row-for-row and drops its `DRAFT` marker upon ratification | `README.md`: the same 32 IDs in the same order; heading no longer says DRAFT |
+| Public-repo hygiene: zero private references | every citation is to this organisation's public repos, SkyWater's public documentation, TI's public datasheets or a published textbook; no host, path, credential or private repo is named |
+
+## Appendix: device screening
+
+**These are screening numbers, not evidence.** They exist so §3 and §4 cite
+something checkable instead of asserting device behaviour from memory. They
+are not a `sim/` record, they cover three of five process corners, and no spec
+row is set from them.
+
+- PDK: `sky130A`, open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`.
+  Simulator: ngspice 47.
+- Method: DC transfer characteristic, single device, W = 10 µm, `nf` = 1,
+  L = 0.50 µm (the `lmin` bin floor of both devices), bulk tied to source,
+  \|VDS\| = 50 mV (deep triode), R_on = \|VDS\| / \|I_D\|, reported as
+  R_on·W in Ω·µm at each gate voltage. One single-corner run per device and
+  corner (`tt`, `ss`, `ff`), the three temperatures inside each run. The same
+  method as sky130-ldo DR-003's appendix.
+- Known optimism: a 10 µm-wide, single-finger device is not how 30 mm of
+  switch is drawn (narrow-width effects, contact resistance, metal IR drop,
+  self-heating), and the gate is an ideal source.
+
+`sky130_fd_pr__nfet_g5v0d10v5`, R_on·W [Ω·µm]:
+
+| Corner | T | 2.5 V | 3.0 V | 3.5 V | 4.0 V | 4.5 V | 5.0 V |
+|---|---|---|---|---|---|---|---|
+| `tt` | −40 °C | 2 025 | 1 740 | 1 572 | 1 463 | 1 389 | 1 337 |
+| `tt` | 27 °C | 2 585 | 2 203 | 1 972 | 1 821 | 1 715 | 1 639 |
+| `tt` | 125 °C | 3 532 | 3 000 | 2 668 | 2 442 | 2 280 | 2 160 |
+| `ss` | −40 °C | 2 336 | 1 991 | 1 795 | 1 671 | 1 590 | 1 534 |
+| `ss` | 27 °C | 3 003 | 2 544 | 2 276 | 2 105 | 1 989 | 1 909 |
+| `ss` | 125 °C | 4 110 | 3 480 | 3 098 | 2 846 | 2 670 | 2 544 |
+| `ff` | −40 °C | 1 786 | 1 547 | 1 401 | 1 305 | 1 237 | 1 188 |
+| `ff` | 27 °C | 2 262 | 1 938 | 1 738 | 1 602 | 1 505 | 1 434 |
+| `ff` | 125 °C | 3 077 | 2 624 | 2 332 | 2 129 | 1 979 | 1 864 |
+
+`sky130_fd_pr__pfet_g5v0d10v5`, R_on·W [Ω·µm] (source at 5.5 V):
+
+| Corner | T | 2.5 V | 3.0 V | 3.5 V | 4.0 V | 4.5 V | 5.0 V |
+|---|---|---|---|---|---|---|---|
+| `tt` | −40 °C | 7 102 | 5 720 | 4 926 | 4 413 | 4 056 | 3 796 |
+| `tt` | 27 °C | 8 710 | 7 104 | 6 141 | 5 502 | 5 047 | 4 709 |
+| `tt` | 125 °C | 10 799 | 8 965 | 7 805 | 7 004 | 6 416 | 5 966 |
+| `ss` | −40 °C | 8 365 | 6 631 | 5 657 | 5 038 | 4 612 | 4 304 |
+| `ss` | 27 °C | 10 257 | 8 259 | 7 086 | 6 318 | 5 778 | 5 380 |
+| `ss` | 125 °C | 12 691 | 10 437 | 9 037 | 8 083 | 7 392 | 6 868 |
+
+Cross-check against sky130-ldo DR-003 (PDK `c6d73a35`, VSG = 3.30 V, L = 0.50 µm):
+this screening interpolated to 3.3 V gives 6.72 kΩ·µm at `tt` / 27 °C (DR-003:
+6.88, −2 %) and 9.60 kΩ·µm at `ss` / 125 °C (DR-003: 9.07, +6 %).
+
+Deck (NMOS shown; the PMOS deck moves the source to 5.5 V, the drain to
+5.45 V, and sweeps the gate from 0.5 V to 3.0 V so that VSG runs 5.0 → 2.5 V;
+the `.lib` line selects the corner):
+
+```spice
+.lib <PDK_ROOT>/sky130A/libs.tech/ngspice/sky130.lib.spice tt
+.temp 27
+Vds d 0 50m
+Vg g 0 2.5
+X1 d g 0 0 sky130_fd_pr__nfet_g5v0d10v5 W=10 L=0.5 nf=1 ad=10.5 as=10.5 pd=11.0 ps=11.0 nrd=1 nrs=1
+.dc Vg 2.5 5.0 0.5
+.control
+foreach t -40 27 125
+  option temp=$t
+  run
+  echo "TEMP=$t"
+  print i(Vds) v(g)
+end
+.endc
+.end
+```
