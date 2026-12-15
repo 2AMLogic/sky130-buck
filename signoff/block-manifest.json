@@ -1,0 +1,6 @@
+{
+  "block": "sky130-buck",
+  "kind": "analog",
+  "pdk": "sky130",
+  "evidence": {}
+}
