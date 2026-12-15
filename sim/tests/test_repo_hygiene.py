@@ -188,6 +188,13 @@ class ReadmeFenceTest(TempRepoTest):
         self.assertEqual(len(errors), 1)
         self.assertIn("immediately followed", errors[0])
 
+    def test_fence_hidden_in_a_multiline_html_comment_is_not_counted(self):
+        text = "# block\n\n<!--\n" + readme().split("## Status\n\n", 1)[1] + "-->\n"
+        self.track("README.md", text)
+        errors = self.errors(repo_hygiene.check_readme_fence)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("found 0", errors[0])
+
     def test_missing_area_line_is_caught(self):
         self.track("README.md", f"# block\n\n```\n{repo_hygiene.STAGE_KEY} spec\n```\n")
         errors = self.errors(repo_hygiene.check_readme_fence)
@@ -200,13 +207,29 @@ class ReadmeFenceTest(TempRepoTest):
         self.assertEqual(len(self.errors(repo_hygiene.check_readme_fence)), 1)
 
     def test_area_is_a_measurement_with_units_or_the_literal(self):
-        for area in ("1.059 mm²", "0.084136mm2", "1.2e-1 mm²", "not yet measured"):
+        for area in (
+            "1.059 mm²",
+            "0.084136mm2",
+            "1.2e-1 mm²",
+            "3.4 µm²",
+            "3.4 μm2",
+            "3.4 um²",
+            "not yet measured",
+        ):
             with self.subTest(area):
                 self.track("README.md", readme(area=area))
                 self.assertEqual(self.errors(repo_hygiene.check_readme_fence), [])
 
     def test_area_without_units_or_with_a_hedge_is_caught(self):
-        for area in ("", "0.65", "TBD", "<= 0.65 mm²", "0.084 mm² (target)"):
+        for area in (
+            "",
+            "0.65",
+            "TBD",
+            "<= 0.65 mm²",
+            "0.084 mm² (target)",
+            "6.5e-1",
+            "0.65 volts",
+        ):
             with self.subTest(area):
                 self.track("README.md", readme(area=area))
                 errors = self.errors(repo_hygiene.check_readme_fence)
@@ -253,6 +276,14 @@ class JsonSyntaxTest(TempRepoTest):
     def test_vendored_json_is_not_read(self):
         self.track(".claude/bad.json", b"{")
         self.assertEqual(self.errors(repo_hygiene.check_json_syntax), [])
+
+    def test_non_finite_constants_are_caught(self):
+        for const in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(const):
+                self.track("flow/result.json", f'{{"measurement": {const}}}'.encode())
+                errors = self.errors(repo_hygiene.check_json_syntax)
+                self.assertEqual(len(errors), 1)
+                self.assertIn("flow/result.json: ", errors[0])
 
     def test_non_standard_json_is_caught(self):
         for data in (b"\xef\xbb\xbf{}", b"{} {}", b"", b'{"a": "\xff"}'):

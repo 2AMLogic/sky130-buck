@@ -53,7 +53,7 @@ DESIGN_STAGE_RUNGS = (
 )
 AREA_UNMEASURED = "not yet measured"
 
-_AREA_MEASURED = re.compile(r"\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\s*[A-Za-zµμ]\S*")
+_AREA_MEASURED = re.compile(r"\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\s*(?:mm|[µμu]m)[²2]")
 _SCAFFOLD_PLACEHOLDER = re.compile(rb"<!--[ \t]*FILL:")
 _MARKDOWN_FENCE = "```"
 
@@ -92,6 +92,10 @@ def json_targets(files: Iterable[str]) -> list[str]:
     return sorted(targets)
 
 
+def _reject_constant(token: str) -> None:
+    raise ValueError(f"non-standard JSON constant {token}")
+
+
 def check_json_syntax(root: Path, files: Iterable[str]) -> list[str]:
     """Every in-scope JSON file parses, and each required one is still tracked."""
     tracked = set(files)
@@ -103,7 +107,7 @@ def check_json_syntax(root: Path, files: Iterable[str]) -> list[str]:
     for name in json_targets(tracked):
         try:
             with open(root / name, encoding="utf-8") as stream:
-                json.load(stream)
+                json.load(stream, parse_constant=_reject_constant)
         except (OSError, ValueError, RecursionError) as err:
             errors.append(f"{name}: {err}")
     return errors
@@ -131,7 +135,14 @@ def check_fill_markers(root: Path, files: Iterable[str]) -> list[str]:
 def _fenced_blocks(text: str) -> list[list[str]]:
     blocks: list[list[str]] = []
     open_block: list[str] | None = None
+    in_comment = False
     for line in text.splitlines():
+        if in_comment:
+            in_comment = "-->" not in line
+            continue
+        if open_block is None and line.lstrip().startswith("<!--"):
+            in_comment = "-->" not in line
+            continue
         if line.lstrip().startswith(_MARKDOWN_FENCE):
             if open_block is None:
                 open_block = []
