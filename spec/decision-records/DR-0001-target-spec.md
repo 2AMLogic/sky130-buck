@@ -1,9 +1,8 @@
 # DR-0001 — Ratify the target specification
 
-**Status: proposed** — to be ratified on merge of the pull request that
-carries this record (issue #1), once its status line is set to RATIFIED in
-that PR before any review is requested (`CLAUDE.md`). Ratification fixes what
-this block's **target** numbers are; it is not a claim that any row is met.
+**Status: RATIFIED** on merge of the pull request that carries this record
+(issue #1); before that merge it is a proposal. Ratification fixes what this
+block's **target** numbers are; it is not a claim that any row is met.
 
 - **Date**: 2026-12-15
 - **Ratifies**: [`../target-spec.md`](../target-spec.md)
@@ -218,13 +217,14 @@ with the §4.1 sizing (D = 0.545, I_L,rms² = 0.1² + 0.186²/12 = 0.0129 A²):
 | **Expectation** | 180 / (180 + 14.4) | **≈ 92.6 %** |
 
 The margin to the 86 % bound is ≈ 6.6 points at the grading point, which the
-hot/slow corner roughly halves (every conduction term 1.6×, the dead-time term
-unchanged). At 250 mA the same budget totals ≈ 39 mW on 450 mW, ≈ 92 %. Two
-terms are new relative to a thin-oxide design and are the ones to watch:
-**dead time** (6 mW per 20 ns at 250 mA, 1.3 % of Pout) and **switching
-loss**, set by the 200 pC gate charge of a 30 mm thick-oxide device. The
-stretch efficiency (90 % at 4 MHz) doubles both switching terms and the gate
-drive and lands *at* the bound: it needs the upper half of every allocation.
+hot/slow corner trims by about a point (the conduction terms rise ≈ 1.6×; the
+dead-time and switching terms do not move). At 250 mA the same budget totals
+≈ 39 mW on 450 mW, ≈ 92 %. Two terms are new relative to a thin-oxide design
+and are the ones to watch: **dead time** (7.5 mW per 10 ns at 250 mA, 1.7 % of
+Pout) and **switching loss**, set by the 200 pC gate charge of a 30 mm
+thick-oxide device. The stretch efficiency (90 % at 4 MHz) doubles both
+switching terms and the gate drive and lands *at* the bound: it needs the
+upper half of every allocation.
 
 Whether ≈ 14 mW is achieved is **not** established: it needs the sizing, the
 gate charge of the real fingers, the VDRV clamp (§9) and the extracted power
@@ -345,9 +345,10 @@ width; it is stricter than the source, not a relaxation).
 | VIN → high-side switch | 0.85 × IOUT |
 | Low-side switch → GND | 0.85 × IOUT |
 
-Forced continuous conduction would let the inductor current reverse at light
-load; the average still does not exceed IOUT, so the unidirectional budget at
-IOUT is the conservative choice. Width = current / (limit × 0.8), **net of
+This spec's PFM boundary never reverses the inductor current; a later record
+could add a forced-CCM mode that does, and the time average still would not
+exceed IOUT, so the unidirectional budget at IOUT is the conservative choice
+either way. Width = current / (limit × 0.8), **net of
 slot width**; cuts = ⌈current / (per-cut limit × 0.8)⌉ per level.
 
 | Net | IOUT | met1/met2 | met3/met4 | met5 | mcon | via | via2/via3 | via4 |
@@ -538,8 +539,8 @@ that closes it.
    charge of those fingers, the VDRV clamp, and the extracted power path
    (§4.1). If the budget of §4.3 is not met, the response is a new record that
    changes `EFF` *with its reason*, never a silent relaxation.
-4. **`EFF-LOAD` has no floor.** Needs the sizing above and the 125 °C `R_on`
-   rise (1.6× in the screening).
+4. **`EFF-LOAD` has no floor.** Needs the sizing above and the hot/slow
+   `R_on` rise (1.6× in the screening: `ss` / 125 °C over `tt` / 27 °C).
 5. **`FSW` ±15 % rests on allocations** (§5.3); no sky130 oscillator evidence
    exists in the sibling set. Closes with: an oscillator characterization
    over C-rc and the §0.5 Monte Carlo, and the `TRIM-F` interface it needs.
