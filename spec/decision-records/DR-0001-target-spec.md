@@ -109,14 +109,16 @@ device at \|VGS\| = 0.5 V is in subthreshold at every corner.
 The alternative, an NMOS high-side switch, was rejected for the reason
 gf180-buck rejected it, which sky130 only narrows: its gate must be driven
 above VIN, to VIN + VGS. With VIN = 5.5 V and any useful VGS that node sits at
-10–10.5 V, and the bootstrap-referenced level shifter holds it across a
-`g5v0d10v5` device whose drain ceiling is 11.0 V — before switch-node
-ringing. A bootstrap clamped low enough to be safe leaves too little VGS for
-the thick-oxide device at VIN = 3.0 V. It would also add an external bootstrap
-capacitor: a usefully large one (≥ 100 × the 60 pF gate capacitance of §4.1)
-cannot be integrated at this PDK's MIM density. A PMOS high-side switch is
-driven between VIN and VIN − VDRV, needs no capacitor, and keeps every drain
-voltage in the design at ≤ VIN plus ringing.
+10–10.5 V, and the bootstrap-referenced level shifter must hold it across a
+`g5v0d10v5` device whose drain ceiling is 11.0 V — 0.5–1 V of margin before
+switch-node ringing. Clamping the bootstrap lower to buy margin starves the
+high-side device exactly where its on-resistance already binds, at VIN = 3.0 V,
+where the capacitor can only charge to VIN. It would also add an external
+bootstrap capacitor: a usefully large one (≥ 100 × the 60 pF gate capacitance
+of §4.1, i.e. ≥ 6 nF) cannot be integrated at this PDK's ≈ 2 fF/µm² MIM
+density. A PMOS high-side switch is driven between VIN and VIN − VDRV, needs
+no capacitor, and keeps every drain voltage in the design at ≤ VIN plus
+ringing.
 
 The price is area. The appendix screening at `tt`, 27 °C, \|VGS\| = 5.0 V gives
 **1.64 Ω·mm for the NMOS and 4.71 Ω·mm for the PMOS** (a 2.9× penalty); at the
@@ -153,7 +155,7 @@ both at L = 0.5 µm, gate drive = VIN.
 
 | Quantity | HS PMOS, 30 mm | LS NMOS, 10 mm |
 |---|---|---|
-| R_on at `tt` / 27 °C, VGS = 3.3 V | 6.72 kΩ·µm / 30 mm = **0.22 Ω** | 2.20 kΩ·µm / 10 mm = **0.22 Ω** |
+| R_on at `tt` / 27 °C, VGS = 3.3 V | 6.53 kΩ·µm / 30 mm = **0.22 Ω** | 2.20 kΩ·µm / 10 mm = **0.22 Ω** |
 | R_on at `ss` / 125 °C, VGS = 3.0 V (binding) | 10.44 kΩ·µm / 30 mm = **0.35 Ω** | 3.48 kΩ·µm / 10 mm = **0.35 Ω** |
 | Gate capacitance (W·L·C_ox, C_ox = 2.97 fF/µm² from tox = 11.6 nm, plus ≈ 30 % overlap) | ≈ 60 pF | ≈ 20 pF |
 | Gate charge at 3.3 V | ≈ 200 pC | ≈ 66 pC |
@@ -297,9 +299,9 @@ inside these numbers (§8).
 ### 5.3 Frequency (`FSW`, `TRIM-F`)
 
 The PDK's resistor and capacitor corner files at the pin spread poly
-resistance −8.7 % / +11 % around typical and the metal sheets ±11–18 %; the
-MIM capacitor's spread is not published in those files and is taken as ±15 %
-by assumption. An RC oscillator built from them therefore
+resistance −8.7 % / +11 % around typical, the metal sheets ±11–18 %, and the
+MIM capacitor's areal capacitance −11 % / +12 % (2.00 fF/µm² typical). An RC
+oscillator built from them therefore
 spreads ±20–30 % over process before any trim, which is why ±15 % *across
 PVT* needs `TRIM-F`. The residual budget, each an allocation:
 
@@ -621,8 +623,8 @@ row is set from them.
 | `ss` | 125 °C | 12 691 | 10 437 | 9 037 | 8 083 | 7 392 | 6 868 |
 
 Cross-check against sky130-ldo DR-003 (PDK `c6d73a35`, VSG = 3.30 V, L = 0.50 µm):
-this screening interpolated to 3.3 V gives 6.72 kΩ·µm at `tt` / 27 °C (DR-003:
-6.88, −2 %) and 9.60 kΩ·µm at `ss` / 125 °C (DR-003: 9.07, +6 %).
+this screening interpolated to 3.3 V gives 6.53 kΩ·µm at `tt` / 27 °C (DR-003:
+6.88, −5 %) and 9.60 kΩ·µm at `ss` / 125 °C (DR-003: 9.07, +6 %).
 
 Deck (NMOS shown; the PMOS deck moves the source to 5.5 V, the drain to
 5.45 V, and sweeps the gate from 0.5 V to 3.0 V so that VSG runs 5.0 → 2.5 V;
