@@ -62,7 +62,7 @@ integrator reads first. A ratified row is a design-to target, never "met".
 | Parameter | Target | Stretch |
 |---|---|---|
 | `VIN` Input voltage | 3.0 V – 5.5 V (5 V-rated `sky130_fd_pr` devices in the power stage and level shifters) | — |
-| `VABS` Device terminal maximum | SW −1.0 V to +6.5 V; \|VGS\| and \|VBS\| ≤ 5.5 V on 5 V devices; ≤ 1.95 V on 1.8 V devices | same |
+| `VABS` Device terminal maximum | SW −1.0 V to +6.5 V; signed VDS/VGS/VBS within each 5 V device's model-valid range (reverse conduction graded separately); ≤ 1.95 V on 1.8 V devices | same |
 | `DEV` Power-stage devices | HS `pfet_g5v0d10v5`, LS `nfet_g5v0d10v5`; 1.8 V controller on an internal rail; gate-drive rail ≤ 5.0 V | same devices, re-sized |
 | `VOUT` Regulated output | 1.8 V nominal (divider-set 1.0 V – 2.5 V) | — |
 | `VACC` Output voltage accuracy | ±3 % over line, load and temperature, both modes (untrimmed) | ±2 % (trimmed reference) |
@@ -70,7 +70,7 @@ integrator reads first. A ratified row is a design-to target, never "met".
 | `MODE` Light-load behaviour | PFM pulse-skipping with zero-current detection; PWM above | same |
 | `FSW` Switching frequency | 2.0 MHz ± 15 % across PVT (with frequency trim) | 4.0 MHz ± 15 % |
 | `TRIM-F` Frequency trim | one-time, ≥ ±30 % range, ≤ 2 % per step | same |
-| `ILRIP` Inductor ripple (derived) | 0.12 – 0.46 A p-p | 0.13 – 0.50 A p-p |
+| `ILRIP` Inductor ripple (derived) | 0.07 – 0.46 A p-p | 0.075 – 0.50 A p-p |
 | `RON` Power-stage on-resistance | reported, post-layout with extracted metal (expected ≈ 0.22 Ω each at 3.3 V) | reported |
 | `EFF` Peak conversion efficiency | ≥ 86 % at 3.3 V → 1.8 V, 100 mA (specified external L/C, extracted metal routing resistance) | ≥ 90 % |
 | `EFF-LOAD` Efficiency at full load, all corners | reported (no floor ratified) | reported |
@@ -85,7 +85,7 @@ integrator reads first. A ratified row is a design-to target, never "met".
 | `SS` Soft start | 100 µs – 1 ms, monotonic, overshoot ≤ 3 % | 50 µs – 500 µs |
 | `OCP` Cycle-by-cycle current limit | 0.55 – 1.4 A peak inductor current | 0.9 – 2.2 A |
 | `UVLO` Undervoltage lockout | 2.4 – 2.8 V rising, ≥ 100 mV hysteresis | same |
-| `TSD` Thermal shutdown | not provided | 150 °C trip, 10 – 25 °C hysteresis |
+| `TSD` Thermal shutdown | not provided on die (integrator supplies protection; `OCP` bounds dissipation) | 150 °C trip, 10 – 25 °C hysteresis |
 | `AREA` Area (macro incl. power switches) | ≤ 0.65 mm² | ≤ 0.40 mm² |
 | `AREA-EFF` Layout efficiency | utilization ≥ 0.40; dead margins ≤ 20 µm; largest empty region ≤ 15 %; tight bbox | ≥ 0.50; ≤ 10 µm; ≤ 8 % |
 | `EM` Electromigration budget | PDK DC limits × 0.8 at 250 mA (widths and via counts in DR-0001 §5.4) | same limits at 500 mA |

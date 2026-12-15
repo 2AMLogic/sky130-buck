@@ -62,7 +62,7 @@ What this record adds, each as a row the draft did not have:
 | `RON` on-resistance | The row that carries "efficiency claims must include extracted metal routing resistance" |
 | `EFF-LOAD` efficiency at full load | The README's efficiency row is graded at one point; corner behaviour is `rep` until sizing evidence sets a floor (§9) |
 | `VRIP-PFM` PFM ripple | PFM ripple is a different quantity from the CCM row the README has |
-| `IQ-SD`, `UVLO`, `TSD` | Every buck has them; `TSD` is stretch only |
+| `IQ-SD`, `UVLO`, `TSD` | Every buck has them; `TSD` is stretch only. Both public peers carry on-die thermal shutdown, so the target tier's omission is a **named gap against the market**, mitigated by `OCP` bounding the worst-case dissipation and by the integrator-supplied protection stated in the target `TSD` row; the stretch trip is observed by an up/down junction-temperature sweep to 175 °C |
 | `TRAN`, `TRAN-LINE` | "load-step transient recovery" and the line-step bench `CLAUDE.md` names |
 | `LOOP` stability margins, `DT` dead time, `SS` soft start, `OCP` trip window | The issue asks for them with trip points |
 | `AREA-EFF` | The issue names both area rows |
@@ -85,6 +85,14 @@ as the terminal ceilings (`VABS`) and adds design targets inside them.
 | `sky130_fd_pr__pfet_g5v0d10v5` | 11.0 V | 5.5 V | 5.5 V | high-side switch, control-rail pass device |
 | `sky130_fd_pr__nfet_01v8` | 1.95 V | 1.95 V | 1.95 V (source-to-bulk +0.3 V) | controller |
 | `sky130_fd_pr__pfet_01v8` | 1.95 V | 1.95 V | 1.95 V | controller |
+
+The ranges are **signed** and per device: NMOS VDS 0 … +11 V, PMOS VDS −11 … 0 V,
+VGS and VBS ±5.5 V (1.8 V PMOS VBS −0.1 … +1.95 V). `VABS` is therefore graded
+as signed terminal pairs at each device's pins. SW below ground (−1 V with the
+LS source at ground) makes the NMOS VDS negative, outside its model-valid
+window; that is reverse (body-diode) conduction and is graded as its own
+criterion (SW ≥ −1.0 V, duration ≤ dead time, current ≤ the inductor current),
+with the model-validity caveat stated in the result record.
 
 Two consequences are pinned in `VABS`:
 
@@ -184,7 +192,8 @@ post-layout only.
 
 | Case | VIN | L | f | ΔIL |
 |---|---|---|---|---|
-| min | 3.0 V | 2.64 µH | 2.3 MHz | 0.119 A |
+| min, VOUT 2.5 V | 3.0 V | 2.64 µH | 2.3 MHz | **0.069 A** (68.6 mA) |
+| min, VOUT 1.8 V | 3.0 V | 2.64 µH | 2.3 MHz | 0.119 A |
 | typ | 3.3 V | 2.2 µH | 2.0 MHz | 0.186 A |
 | max, VOUT 1.8 V | 5.5 V | 1.76 µH | 1.7 MHz | **0.405 A** |
 | max, VOUT 2.5 V | 5.5 V | 1.76 µH | 1.7 MHz | **0.456 A** |
@@ -196,8 +205,8 @@ spans 1.55 kΩ·µm (`ff`, −40 °C) to 3.48 kΩ·µm (`ss`, 125 °C), 2.25 : 1
 sense comparator's offset widens it, so `OCP`'s maximum is taken at ≈ 2.5 : 1
 = 1.4 A. The trip is a **die-protection threshold, not a precision limit**; a
 precision limit would need a ratioed sense FET and its own record. The
-inductor's saturation rating in §0.2 (≥ 1.5 A) is chosen against the
-*maximum* trip, following the TPS62840 datasheet's conservative guidance.
+inductor's saturation rating in §0.2 (≥ 2.0 A target, ≥ 3.0 A stretch) is chosen against the
+first-pulse peak under a short (maximum trip plus (VIN − VOUT)/L × a 50 ns detection delay: 1.56 A / 2.54 A), with margin, following the TPS62840 datasheet's conservative guidance. The low-side sensor sees current only after the high-side pulse, so the next pulse is inhibited until the low-side current falls below the trip (valley check).
 
 ### 4.3 Efficiency (`EFF`, `EFF-LOAD`)
 
@@ -212,7 +221,7 @@ with the §4.1 sizing (D = 0.545, I_L,rms² = 0.1² + 0.186²/12 = 0.0129 A²):
 | Inductor DCR | 0.0129 A² × 0.100 Ω | 1.3 mW |
 | Dead-time body diode, 10 ns | 0.75 V × 0.1 A × 2 × 10 ns × 2 MHz | 3.0 mW |
 | HS switching, 10 ns | 0.5 × 3.3 V × 0.1 A × 10 ns × 2 MHz | 3.3 mW |
-| Gate drive | (200 + 66) pC × 3.3 V × 2 MHz, + 15 % driver overhead | 2.0 mW |
+| Gate drive | (200 + 66) pC × 3.3 V × 2 MHz = 1.756 mW, + 15 % driver overhead | 2.0 mW |
 | Controller, reference, regulator | 0.3 mA × 3.3 V | 1.0 mW |
 | Bond wires (§0.3, 2 per net) | VIN, SW, GND terms | 1.0 mW |
 | **Total** | | **≈ 14.4 mW** |
@@ -225,8 +234,14 @@ dead-time and switching terms do not move). At 250 mA the same budget totals
 and are the ones to watch: **dead time** (7.5 mW per 10 ns at 250 mA, 1.7 % of
 Pout) and **switching loss**, set by the 200 pC gate charge of a 30 mm
 thick-oxide device. The stretch efficiency (90 % at 4 MHz) doubles both
-switching terms and the gate drive and lands *at* the bound: it needs the
-upper half of every allocation.
+switching terms and **quadruples** the gate drive (width × 2 and f × 2 at a
+fixed swing, Qg·V·f): 1.756 → **7.02 mW** (8.1 mW with the 15 % overhead) in
+continuous PWM at 3.3 V. Recomputed stretch budget at 100 mA, 4 MHz, PWM:
+conduction 1.5 mW, DCR 0.8, dead time 5 ns 3.0, HS switching 3.3, gate drive
+8.1, controller 1.0, wires 0.5 = **18.2 mW**, η = 180/198.2 ≈ **90.8 %**, 0.8
+points over the bound. At nominal the 100 mA point is in PFM
+(ΔIL/2 = 102 mA), where the gate-drive and switching terms scale with the
+pulse rate and are lower; it is graded in the mode it is in (`EFF`).
 
 Whether ≈ 14 mW is achieved is **not** established: it needs the sizing, the
 gate charge of the real fingers, the VDRV clamp (§9) and the extracted power
@@ -234,10 +249,10 @@ path. `EFF-LOAD` therefore has no floor, and §9 names what sets one.
 
 ### 4.4 Ripple and transient (`VRIP`, `TRAN`)
 
-Output ripple p-p ≈ ΔIL/(8·f·Ceff) + ΔIL·ESR (ESL term: 1 nH × 2.1 A/µs =
-2 µV, negligible). At the worst P-T case (ΔIL 0.405 A, f 1.7 MHz, Ceff 5 µF,
-ESR 10 mΩ) that is 6.0 + 4.1 = **10.0 mV**, a factor 2 under the 20 mV bound;
-at typical parts 1.5 + 0.6 = 2.0 mV. Ripple is not the hard row. The 20 MHz
+Output ripple p-p ≈ ΔIL/(8·f·Ceff) + ΔIL·ESR + ESL·dI/dt (ESL term: 1 nH × 2.1 A/µs =
+**2.1 mV** before the 20 MHz filter, reported before and after it). At the worst P-T case (ΔIL 0.405 A, f 1.7 MHz, Ceff 5 µF,
+ESR 10 mΩ) that is 6.0 + 4.1 + 2.1 = **12.2 mV** unfiltered, a factor 1.6 under the 20 mV bound (stretch worst case at 1.8 V: 7.7 + 2.1 = 9.8 mV against 10 mV; at VOUT 2.5 V it is 10.8 mV, reported not graded);
+at typical parts 1.5 + 0.6 = 2.0 mV (plus ESL). Ripple is not the hard row. The 20 MHz
 first-order filter in `VRIP` removes switching-edge spikes while keeping both
 terms.
 
@@ -338,13 +353,19 @@ width; it is stricter than the source, not a relaxation).
 | li1 | not shipped | **open item (§9)** |
 | licon | not shipped | **open item (§9)** |
 
-**Which current.** The time-average current per net, with the duty bounded at
-0.85 (VOUT 2.5 V at VIN 3.0 V, plus loss allowance) for the two switch paths:
+**Which current.** The time-average current per net. The high-side duty is
+bounded from the **loaded** operating point, not the ideal ratio: at VIN 3.0 V,
+VOUT 2.5 V, full load, max inductor DCR and hot switches,
+D = (VOUT + IOUT × (DCR + R_HS + wires))/VIN. Target: (2.5 + 0.25 × (0.18 +
+0.35 + 0.19))/3 = 0.893 (0.8775 before wires); stretch: (2.5 + 0.5 × (0.10 +
+0.175 + 0.094))/3 = 0.895. The bound is **0.90** for both tiers. The low-side
+path keeps 0.85 (its worst case is the low-VOUT, high-VIN corner, where
+(1 − D) is at most ≈ 0.82):
 
 | Net | Current |
 |---|---|
 | SW → inductor → VOUT | IOUT (the whole inductor current) |
-| VIN → high-side switch | 0.85 × IOUT |
+| VIN → high-side switch | 0.90 × IOUT |
 | Low-side switch → GND | 0.85 × IOUT |
 
 This spec's PFM boundary never reverses the inductor current; a later record
@@ -357,11 +378,12 @@ slot width**; cuts = ⌈current / (per-cut limit × 0.8)⌉ per level.
 |---|---|---|---|---|---|---|---|---|
 | **Target, 250 mA** | | | | | | | | |
 | SW, VOUT | 0.250 A | 112 µm | 46 µm | 31 µm | 869 | 1 078 | 652 | 126 |
-| VIN → HS | 0.2125 A | 95 µm | 40 µm | 27 µm | 738 | 916 | 554 | 107 |
+| VIN → HS | 0.225 A | 101 µm | 42 µm | 28 µm | 782 | 970 | 586 | 113 |
 | LS → GND | 0.2125 A | 95 µm | 40 µm | 27 µm | 738 | 916 | 554 | 107 |
 | **Stretch, 500 mA** | | | | | | | | |
 | SW, VOUT | 0.500 A | 224 µm | 92 µm | 62 µm | 1 737 | 2 156 | 1 303 | 252 |
-| VIN → HS, LS → GND | 0.425 A | 190 µm | 79 µm | 53 µm | 1 476 | 1 832 | 1 107 | 214 |
+| VIN → HS | 0.450 A | 201 µm | 83 µm | 56 µm | 1 563 | 1 940 | 1 172 | 226 |
+| LS → GND | 0.425 A | 190 µm | 79 µm | 53 µm | 1 476 | 1 832 | 1 107 | 214 |
 
 What this means for the layout, stated now so the layout does not rediscover
 it:
@@ -430,8 +452,8 @@ pulse-skipping below it.**
   divider must say so and #2's manifest changes with it.
 
 **Stability evidence, all three required (spec `LOOP`):** (a) AC loop gain
-from an **averaged** model; (b) the switched load step `TRAN`; (c) a
-cross-check: the switched step's peak deviation and recovery time within
+from an **averaged** model; (b) a small switched load step wholly inside CCM (±10 % of IOUT,max around 0.75 × IOUT,max, both ends ≥ 1.2 × the corner's boundary), because the large `TRAN` step crosses the PFM/PWM boundary and is graded separately; (c) a
+cross-check: the small step's peak deviation and recovery time within
 **±30 %** of the averaged model's prediction. ±30 % is a chosen tolerance:
 tight enough that a wrong averaged model fails it, loose enough to survive the
 switching-ripple content a small-signal model omits. Margins (PM ≥ 45°, GM ≥
