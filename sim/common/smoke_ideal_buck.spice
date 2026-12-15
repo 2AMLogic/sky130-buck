@@ -86,8 +86,9 @@ Bgh2 gh2 0 V = v(pv)*(1 - v(ph))
 Bgl2 gl2 0 V = v(pv)*v(pl)
 Xhs2 pv gh2 sw2 pv sky130_fd_pr__pfet_g5v0d10v5 w={w_probe} l={l_probe}
 Xls2 sw2 gl2 0 0 sky130_fd_pr__nfet_g5v0d10v5 w={w_probe} l={l_probe}
-* Resistive divider load: each device carries a known current when on (its
-* on-resistance is the drop), and during the dead time the node rests at
-* half the rail instead of through a body diode.
+* Resistive divider load, both legs always present: the conducting device is
+* shunted by one leg, so the harness de-embeds Ron = Rpar*r/(r - Rpar) from
+* the node level. During the dead time the node rests at half the rail
+* instead of through a body diode.
 Rn pv sw2 {r_probe}
 Rp sw2 0 {r_probe}

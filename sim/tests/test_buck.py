@@ -87,7 +87,10 @@ def smoke_columns(
     )
     rail = min(vin, p["v_probe_max"])
     r = p["r_probe"]
-    hs_level, ls_level = rail * r / (r + ron_hs), rail * ron_ls / (r + ron_ls)
+    # The committed deck keeps both divider legs (Rn pv-sw2, Rp sw2-0) loaded
+    # at all times, so the conducting device is shunted by one r_probe leg.
+    par_hs, par_ls = ron_hs * r / (ron_hs + r), ron_ls * r / (ron_ls + r)
+    hs_level, ls_level = rail * r / (r + par_hs), rail * par_ls / (par_ls + r)
     t_ls_off, t_hs_on = p["t_edge"] / 2 + overlap_s, p["t_dead"] + p["t_edge"] / 2
     t_hs_off = duty * t_per + p["t_dead"] + p["t_edge"] / 2
     t_ls_on = duty * t_per + 2 * p["t_dead"] + p["t_edge"] / 2
@@ -313,6 +316,17 @@ class LimitsTest(unittest.TestCase):
                 buck.load_limits(Path(tmp) / "missing.json")
         with self.assertRaises(buck.LimitsError):
             buck.smoke_limits({"other": {"a": {"max": 1}}})
+
+
+class ProbeRonTest(unittest.TestCase):
+    def test_deembeds_the_shunt_leg(self):
+        # 242.06 ohm device || 1 kohm leg = 194.9 ohm seen at the node.
+        r_par = 242.06 * 1000.0 / (242.06 + 1000.0)
+        self.assertAlmostEqual(buck.probe_ron(1000.0, r_par), 242.06, delta=1e-6)
+
+    def test_no_value_when_the_parallel_value_leaves_no_device(self):
+        for r_par in (0.0, -1.0, 1000.0, 1500.0):
+            self.assertIsNone(buck.probe_ron(1000.0, r_par))
 
 
 class MeasurePointTest(unittest.TestCase):

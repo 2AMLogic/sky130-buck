@@ -501,6 +501,16 @@ def smoke_limits(limits: dict) -> dict[str, dict[str, float]]:
     return rows
 
 
+def probe_ron(r_probe: float, r_par: float) -> float | None:
+    """De-embed the divider shunt: the conducting probe device sits in
+    parallel with one ``r_probe`` leg, so ``r_par = Ron || r_probe`` and
+    ``Ron = r_par * r_probe / (r_probe - r_par)``. ``r_par`` at or above
+    ``r_probe`` (or not positive) leaves no on-resistance to report."""
+    if not (0 < r_par < r_probe):
+        return None
+    return r_par * r_probe / (r_probe - r_par)
+
+
 def measure_point(
     data: dict[str, list[float]],
     params: dict[str, float],
@@ -580,11 +590,15 @@ def measure_point(
     r_probe = params["r_probe"]
     hs_level = stressmeas.on_level(sw2_w, [v > PROBE_THRESHOLDS_V["hs"] for v in hs_on_w])
     ls_level = stressmeas.on_level(sw2_w, [v > PROBE_THRESHOLDS_V["ls"] for v in ls_on_w])
+    # The deck loads the probe node with both divider legs at all times, so
+    # the conducting device is shunted by one r_probe leg. HS on: the node is
+    # rail * r / (r + Rpar); LS on: rail * Rpar / (Rpar + r); Rpar = Ron || r.
     m["ron_hs_probe_ohm"] = (
-        r_probe * (rail - hs_level) / hs_level if hs_level is not None and hs_level > 0 else None
+        probe_ron(r_probe, r_probe * (rail - hs_level) / hs_level)
+        if hs_level is not None and hs_level > 0 else None
     )
     m["ron_ls_probe_ohm"] = (
-        r_probe * ls_level / (rail - ls_level)
+        probe_ron(r_probe, r_probe * ls_level / (rail - ls_level))
         if ls_level is not None and 0 < ls_level < rail else None
     )
     return _result(point, m, limits, detail, status="ok", reason=None)
