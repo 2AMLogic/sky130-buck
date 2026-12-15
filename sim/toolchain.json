@@ -1,0 +1,17 @@
+{
+  "_comment": [
+    "Toolchain pin for sim/, checked -- not merely recorded -- before any simulated",
+    "point (harness/toolchain.py; drift refuses the run with exit 3 unless",
+    "--allow-toolchain-drift is passed). A result taken against a different PDK",
+    "revision or an older ngspice is not comparable with the existing evidence.",
+    "",
+    "pdk_version is the first line of <PDK>/SOURCES, which is what harness/pdk.py",
+    "reports as the install version; an install that records no marker reads as",
+    "'unknown' and is refused. Same open_pdks build as the sibling sky130 canaries",
+    "(2AMLogic/sky130-ldo, sky130-bandgap): f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7.",
+    "ngspice_min_major is a floor: newer is allowed and recorded. 47 is the release",
+    "those canaries declare and the one the smoke bench was first run on."
+  ],
+  "pdk_version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+  "ngspice_min_major": 47
+}

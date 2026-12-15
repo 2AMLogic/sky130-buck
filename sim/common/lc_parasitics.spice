@@ -1,0 +1,40 @@
+* sky130-buck shared external-passive and package-parasitic fixture.
+*
+* An include deck, not a testbench fragment: three parameterised subcircuits
+* that every switching testbench of this block instantiates, so the external
+* inductor, the external output capacitor and the package bond wires are
+* modelled once and identically everywhere. The harness injects this file
+* ahead of a testbench fragment through its extra_subckts hook
+* (harness/buck.py lc_fixture); a fragment may not .include it itself
+* (harness/testbench.py).
+*
+* Ported from 2AMLogic/gf180-buck sim/lib/bench_harness.spice and
+* sim/buck-ideal/buck.spice, re-cast as subcircuits. Node order is given per
+* subckt. Every value is a parameter; the defaults are the bench assumptions
+* of that canary's P-T tier and are NOT spec rows (issue #1 ratifies the
+* target spec), so a testbench states the values it relies on explicitly.
+*
+* Not modelled, deliberately:
+*   - winding capacitance of the inductor: against the 1 nH wires and the
+*     0.5 nH ESL it is an under-damped ~GHz ring that only adds edge spikes
+*     to Vout and forces tiny time steps for no benefit at this block's
+*     switching frequency;
+*   - pad capacitance: same reason.
+* Die-side input decoupling is likewise a bench assumption of the including
+* testbench (an ext_cap instance), not part of the package.
+
+.subckt ext_ind p n params: l=3.3u dcr=100m
+Lind p m {l}
+Rdcr m n {dcr}
+.ends ext_ind
+
+.subckt ext_cap p n params: c=6u esr=5m esl=0.5n
+Ccap p m {c}
+Resr m k {esr}
+Lesl k n {esl}
+.ends ext_cap
+
+.subckt bond_wire pad die params: l=2n r=100m
+Lwire pad m {l}
+Rwire m die {r}
+.ends bond_wire

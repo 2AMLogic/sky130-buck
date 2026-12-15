@@ -1,0 +1,41 @@
+{
+  "_comment": [
+    "Thresholds the harness grades against, read at run time (harness/buck.py",
+    "load_limits) so the ratified limits replace these values without a code",
+    "change (issue #1 owns the target spec).",
+    "",
+    "PROVISIONAL: nothing here is a ratified spec limit. Every section except",
+    "terminal_model_validity_v is a set of limit rows {check: {min?, max?}} in SI",
+    "units, bounds inclusive. A measurement without a row is reported, not",
+    "graded; a row whose measurement is missing fails its point.",
+    "",
+    "smoke_ideal_buck: harness-liveness bounds for the ideal-switch smoke bench",
+    "(sim/common/smoke_ideal_buck.spice), wide enough to pass any working",
+    "measurement pipeline and tight enough to fail a broken one. The dead-time",
+    "window brackets the bench's commanded 3 ns; the overlap row is the",
+    "break-before-make rule (zero).",
+    "",
+    "terminal_model_validity_v: {model: {vgs, vgd, vds}} peak |terminal voltage| in",
+    "volts, one row per device model the switch-node assertion is measured on. The",
+    "values are the PDK model-validity ranges of the 5 V devices as read in",
+    "2AMLogic/sky130-io-ring spec/review-2026-10.md (sources W1 and L1):",
+    "nfet_g5v0d10v5 VDS 0 to 11.0 V, VGS 0 to 5.5 V, VBS 0 to -5.5 V, pfet_g5v0d10v5",
+    "mirrored. Model validity is not an absolute-maximum rating: the PDK",
+    "publishes none, and no stress limit is invented here. A device model",
+    "absent from this section has no limit and cannot pass."
+  ],
+  "smoke_ideal_buck": {
+    "vout_rel_err": {"max": 0.02},
+    "efficiency": {"min": 0.90},
+    "fsw_rel_err": {"max": 0.005},
+    "ripple_pp_v": {"max": 0.05},
+    "dead_time_min_s": {"min": 2e-9},
+    "dead_time_max_s": {"max": 6e-9},
+    "gate_overlap_s": {"max": 0.0},
+    "probe_overlap_s": {"max": 0.0}
+  },
+  "terminal_model_validity_v": {
+    "sky130_fd_pr__pfet_g5v0d10v5": {"vgs": 5.5, "vgd": 5.5, "vds": 11.0},
+    "sky130_fd_pr__nfet_g5v0d10v5": {"vgs": 5.5, "vgd": 5.5, "vds": 11.0}
+  }
+}
