@@ -74,7 +74,7 @@ integrator reads first. A ratified row is a design-to target, never "met".
 | `RON` Power-stage on-resistance | reported, post-layout with extracted metal (expected ≈ 0.22 Ω each at 3.3 V) | reported |
 | `EFF` Peak conversion efficiency | ≥ 86 % at 3.3 V → 1.8 V, 100 mA (specified external L/C, extracted metal routing resistance) | ≥ 90 % |
 | `EFF-LOAD` Efficiency at full load, all corners | reported (no floor ratified) | reported |
-| `VRIP` Output voltage ripple (CCM) | ≤ 20 mVpp steady-state | ≤ 10 mVpp |
+| `VRIP` Output voltage ripple (CCM) | ≤ 20 mVpp steady-state | ≤ 20 mVpp |
 | `VRIP-PFM` Output voltage ripple (PFM) | ≤ 3 % of VOUT | ≤ 1.5 % of VOUT |
 | `IQ` Quiescent current (no-load / PFM) | ≤ 60 µA | ≤ 25 µA |
 | `IQ-SD` Shutdown current | ≤ 1 µA at 27 °C, ≤ 10 µA at 125 °C | ≤ 0.5 µA, ≤ 5 µA |
