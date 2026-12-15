@@ -84,7 +84,7 @@ Vph ph 0 PULSE(0 1 {t_dead} {t_edge} {t_edge} {pwh} {tper})
 Vpl pl 0 PULSE(1 0 0 {t_edge} {t_edge} {pwl} {tper})
 Bgh2 gh2 0 V = v(pv)*(1 - v(ph))
 Bgl2 gl2 0 V = v(pv)*v(pl)
-Xhs2 pv gh2 sw2 pv sky130_fd_pr__pfet_g5v0d10v5 w={w_probe} l={l_probe}
+Xhs2 sw2 gh2 pv pv sky130_fd_pr__pfet_g5v0d10v5 w={w_probe} l={l_probe}
 Xls2 sw2 gl2 0 0 sky130_fd_pr__nfet_g5v0d10v5 w={w_probe} l={l_probe}
 * Resistive divider load, both legs always present: the conducting device is
 * shunted by one leg, so the harness de-embeds Ron = Rpar*r/(r - Rpar) from

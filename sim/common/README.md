@@ -47,7 +47,10 @@ row and NOT a power-stage device choice. Ported from `gf180-buck`'s
   `sky130_fd_pr__nfet_g5v0d10v5` on a rail of at most `v_probe_max`, with
   ideal gate drives and a resistive divider load (both legs always present,
   so the conducting device is shunted by one leg and the harness de-embeds
-  its on-resistance from the node level), sized arbitrarily. It
+  its on-resistance from the node level), sized arbitrarily. The pins follow
+  the models' `d g s b` order: the PMOS has its source on the probe rail
+  `pv` and its drain on the switch node `sw2`, which is what the terminal
+  measurements assume (`tests/test_buck.py` checks the deck's pins). It
   loads the pinned models at every corner, so corner switching has a visible
   effect on its on-resistance, and its terminal voltages are what the
   terminal overvoltage assertion is measured on (CLAUDE.md's

@@ -100,6 +100,24 @@ class DeadTimeTest(unittest.TestCase):
         self.assertAlmostEqual(r["max_s"], PER - 3e-9, delta=1e-12)
         self.assertGreater(r["max_s"], 6e-9)
 
+    def test_overlap_between_saved_samples_is_counted(self):
+        # Linear 1 ns ramps saved only at their ends: HS on-voltage 1.8 -> 0.6
+        # crosses 0.9 V at 0.75 ns, LS 0.6 -> 1.8 at 0.25 ns, so both are on
+        # from 0.25 to 0.75 ns although no saved sample has both on.
+        t = [0.0, 1e-9, 2e-9]
+        hs, ls = [1.8, 0.6, 0.6], [0.6, 1.8, 1.8]
+        r = sm.dead_time(t, hs, ls, 0.9, 0.9, 0.0, 2e-9)
+        self.assertAlmostEqual(r["overlap_s"], 0.5e-9, delta=1e-15)
+
+    def test_overlap_follows_each_devices_own_threshold(self):
+        t = [0.0, 1e-9]
+        # HS 1.8 -> 0.0 is above 1.5 until 1/6 ns; LS 0 -> 1.8 above 0.9 from 0.5 ns: no overlap.
+        r = sm.dead_time(t, [1.8, 0.0], [0.0, 1.8], 1.5, 0.9, 0.0, 1e-9)
+        self.assertEqual(r["overlap_s"], 0.0)
+        # With LS above 0.18 from 0.1 ns the two overlap from 0.1 to 1/6 ns.
+        r = sm.dead_time(t, [1.8, 0.0], [0.0, 1.8], 1.5, 0.18, 0.0, 1e-9)
+        self.assertAlmostEqual(r["overlap_s"], 1e-9 / 6 - 0.1e-9, delta=1e-15)
+
     def test_threshold_moves_the_answer(self):
         lo = self.measure(*gate_waveforms(3e-9, 3e-9), vth=0.5)
         hi = self.measure(*gate_waveforms(3e-9, 3e-9), vth=4.5)
@@ -115,6 +133,25 @@ class DeadTimeTest(unittest.TestCase):
         self.assertIsNone(r["min_s"])
         self.assertIsNone(r["max_s"])
         self.assertEqual(r["overlap_s"], 0.0)
+
+
+class TerminalMappingTest(unittest.TestCase):
+    def test_terminals_are_named_by_source_drain_gate_with_distinct_values(self):
+        # A PMOS high side: source on the 3.3 V rail, drain at the switch
+        # node (0.5 V), gate low. Vgs, Vgd and Vds all differ, so a swapped
+        # source/drain or gate/drain pair shows up as the wrong number.
+        t = [0.0, 1.0]
+        peaks = sm.terminal_peaks(t, [3.3, 3.3], [0.5, 0.5], [0.0, 0.0])
+        self.assertAlmostEqual(peaks["vgs"]["signed_v"], -3.3)
+        self.assertAlmostEqual(peaks["vgd"]["signed_v"], -0.5)
+        self.assertAlmostEqual(peaks["vds"]["signed_v"], -2.8)
+        swapped = sm.terminal_peaks(t, [0.5, 0.5], [3.3, 3.3], [0.0, 0.0])
+        self.assertAlmostEqual(swapped["vgs"]["abs_v"], 0.5)
+        self.assertAlmostEqual(swapped["vgd"]["abs_v"], 3.3)
+
+    def test_a_non_finite_sample_is_refused_not_dropped_from_the_peak(self):
+        with self.assertRaisesRegex(ValueError, "non-finite"):
+            sm.terminal_peaks([0.0, 1.0, 2.0], [0.0] * 3, [1.0, float("nan"), 1.0], [0.0] * 3)
 
 
 class OnLevelTest(unittest.TestCase):

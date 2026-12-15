@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from bisect import bisect_right
 
-from .buckmeas import crossings
+from .buckmeas import crossings, lerp_crossing, require_finite
 
 TERMINALS = ("vgs", "vgd", "vds")
 DEVICE_KINDS = ("nmos", "pmos")
@@ -38,6 +38,20 @@ def gate_drive(gate: list[float], source: list[float], kind: str) -> list[float]
     if kind == "pmos":
         return [s - g for g, s in zip(gate, source)]
     raise ValueError(f"unknown device kind {kind!r}; expected one of {DEVICE_KINDS}")
+
+
+def _above_interval(
+    t0: float, t1: float, y0: float, y1: float, level: float
+) -> tuple[float, float] | None:
+    """Sub-interval of the segment ``[t0, t1]`` on which the linear signal
+    from ``y0`` to ``y1`` is above ``level`` (the crossing time interpolated
+    as in :func:`harness.buckmeas.crossings`), or None when it never is."""
+    if y0 > level and y1 > level:
+        return t0, t1
+    if y0 <= level and y1 <= level:
+        return None
+    tc = lerp_crossing(t0, t1, y0, y1, level)
+    return (t0, tc) if y0 > level else (tc, t1)
 
 
 def dead_time(
@@ -57,9 +71,12 @@ def dead_time(
     other way round. Shoot-through (the other device still on at a turn-on)
     never shows as a negative dead time: the pair becomes the next cycle's
     transition, a dead time of nearly a period, which an upper bound on the
-    dead time catches. ``overlap_s`` sums every sample interval with both
-    devices on at either end sample, an upper bound quantised to the saved
-    step; any non-zero value breaks the zero-overlap rule. ``min_s`` /
+    dead time catches. ``overlap_s`` is the time both devices are above their
+    thresholds at once: within every saved interval each on-voltage is taken
+    as linear and its above-threshold span is bounded by the same
+    interpolated crossing as the edge timing, so an overlap that begins and
+    ends between two saved samples is still counted; any non-zero value
+    breaks the zero-overlap rule. ``min_s`` /
     ``max_s`` cover both lists and are None without a single complete pair
     (a window edge cuts a transition, which is then not counted).
     """
@@ -82,10 +99,10 @@ def dead_time(
     td_ls_hs = pairs(ls_off, hs_on_x)
     overlap = 0.0
     for k in range(1, len(tt)):
-        a = hn[k - 1] > vth_hs and ln[k - 1] > vth_ls
-        b = hn[k] > vth_hs and ln[k] > vth_ls
-        if a or b:
-            overlap += tt[k] - tt[k - 1]
+        hs_span = _above_interval(tt[k - 1], tt[k], hn[k - 1], hn[k], vth_hs)
+        ls_span = _above_interval(tt[k - 1], tt[k], ln[k - 1], ln[k], vth_ls)
+        if hs_span is not None and ls_span is not None:
+            overlap += max(0.0, min(hs_span[1], ls_span[1]) - max(hs_span[0], ls_span[0]))
     allv = td_hs_ls + td_ls_hs
     return {
         "td_hs_off_to_ls_on_s": td_hs_ls,
@@ -139,12 +156,15 @@ def terminal_peaks(
 ) -> dict[str, dict]:
     """Largest magnitude of each terminal voltage over the whole waveform,
     with its signed value and the time it occurred: ``{terminal: {"abs_v",
-    "signed_v", "t_s"}}``. A shorter waveform column is a ``ValueError``."""
+    "signed_v", "t_s"}}``. A shorter waveform column or a non-finite sample
+    (a NaN would otherwise vanish from the peak) is a ``ValueError``."""
     if not (len(t) == len(source) == len(drain) == len(gate)):
         raise ValueError(
             f"column lengths differ: t={len(t)} source={len(source)} "
             f"drain={len(drain)} gate={len(gate)}"
         )
+    for label, column in (("t", t), ("source", source), ("drain", drain), ("gate", gate)):
+        require_finite(label, column)
     out: dict[str, dict] = {}
     for name, y in terminal_voltages(source, drain, gate).items():
         k = max(range(len(y)), key=lambda j: (abs(y[j]), -j))

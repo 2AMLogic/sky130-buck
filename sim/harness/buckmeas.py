@@ -35,25 +35,62 @@ MIN_FSW_CYCLES = 10
 _EPS_CYCLES = 1e-6
 
 
+def require_finite(name: str, values: list[float]) -> None:
+    """A ``ValueError`` naming the first non-finite sample of column ``name``.
+
+    A NaN compares false against every bound, so left in a column it drops out
+    of a peak or a mean silently and can turn a failing point into a passing
+    one; every waveform is checked before it is reduced."""
+    for k, value in enumerate(values):
+        if not math.isfinite(value):
+            raise ValueError(f"column {name!r}: non-finite sample {value!r} at index {k}")
+
+
+def validate_columns(data: dict[str, list[float]], names: tuple[str, ...]) -> None:
+    """Every column of ``names`` present, equally long and finite throughout;
+    a ``ValueError`` with a diagnostic otherwise."""
+    missing = [n for n in names if n not in data]
+    if missing:
+        raise ValueError(f"waveform has no column(s) {', '.join(missing)}")
+    lengths = {n: len(data[n]) for n in names}
+    if len(set(lengths.values())) > 1:
+        raise ValueError(f"waveform column lengths differ: {lengths}")
+    for n in names:
+        require_finite(n, data[n])
+
+
 def parse_wrdata(text: str, names: tuple[str, ...]) -> dict[str, list[float]]:
     """Parse ngspice ``wrdata`` output into ``{name: [floats]}``.
 
     ``names[0]`` is the time column. Accepts the ``set wr_singlescale``
     layout (one time column) and the default one (a time column repeated
-    before every vector). Non-numeric lines (a ``wr_vecnames`` header) are
-    skipped; no numeric rows, a ragged row, an unexpected column count or a
-    time column that is not monotonic is a ``ValueError``.
+    before every vector). A ``wr_vecnames`` header is accepted only before the
+    first data row, and only as a line none of whose tokens is a number. Any
+    other row with a non-numeric or non-finite value, no numeric rows, a
+    ragged row, an unexpected column count or a time column that is not
+    monotonic is a ``ValueError`` naming the line.
     """
     n = len(names) - 1
     rows: list[list[float]] = []
-    for line in text.splitlines():
+    for lineno, line in enumerate(text.splitlines(), 1):
         parts = line.split()
         if not parts:
             continue
-        try:
-            rows.append([float(p) for p in parts])
-        except ValueError:
-            continue
+        values: list[float] = []
+        bad: list[str] = []
+        for p in parts:
+            try:
+                values.append(float(p))
+            except ValueError:
+                bad.append(p)
+        if bad:
+            if not rows and not values:
+                continue  # the header
+            raise ValueError(f"line {lineno}: non-numeric value {bad[0]!r} in a data row")
+        for p, v in zip(parts, values):
+            if not math.isfinite(v):
+                raise ValueError(f"line {lineno}: non-finite value {p!r}")
+        rows.append(values)
     if len(rows) < 2:
         raise ValueError(f"fewer than 2 numeric rows ({len(rows)}); nothing to measure")
     width = len(rows[0])

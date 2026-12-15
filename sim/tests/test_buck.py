@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from harness import buck, buckmeas, cli
 from harness.corners import CornerSelectionError
-from harness.pdk import Pdk, PdkNotFound
+from harness.pdk import Pdk, PdkConfigError, PdkNotFound
 from harness.runner import NgspiceMissing, PointResult, compose_deck
 from harness.testbench import validate_netlist
 
@@ -67,7 +67,8 @@ def hs_logic(ph, t_hs_on, t_hs_off):
 
 
 def smoke_columns(
-    vin=3.3, *, cycles=50, overlap_s=0.0, spike_v=None, ring_v=0.0, ron_hs=180.0, ron_ls=55.0
+    vin=3.3, *, cycles=50, overlap_s=0.0, spike_v=None, ring_v=0.0, ron_hs=180.0, ron_ls=55.0,
+    probe_connected=True,
 ):
     """Synthetic columns for every name in ``buck.WAVE_NAMES``: the ideal
     buck (square switch node, triangular ripple, the commanded dead time at
@@ -76,7 +77,8 @@ def smoke_columns(
     (shoot-through with the HS turn-on), ``spike_v`` plants one overvoltage
     sample on the probe switch node mid-way through an HS on-time,
     ``ring_v`` an undying 36 kHz ring on Vout, and the on-resistances set the
-    probe levels."""
+    probe levels. ``probe_connected=False`` removes both probe devices: the
+    node then only sees the divider and rests at half the rail."""
     p = buck.smoke_params()
     f, duty, i_load = p["f_sw"], p["duty"], p["i_load"]
     t_per = 1.0 / f
@@ -113,6 +115,8 @@ def smoke_columns(
             sw2 = (hs_level + ls_level) / 2
         else:
             sw2 = hs_level if hs > 0.5 else (ls_level if ls > 0.5 else rail / 2)
+        if not probe_connected:
+            sw2 = rail / 2
         if spike_v is not None and abs(x - spike_at) < 1e-15:
             sw2 = spike_v
         row = (
@@ -146,7 +150,7 @@ class CornerWiringTest(unittest.TestCase):
     def test_pinned_library_declares_the_five_corners(self):
         try:
             pdk = buck.find_pdk(buck.SIM_DIR)
-        except (PdkNotFound, RuntimeError) as exc:
+        except PdkNotFound as exc:
             self.skipTest(f"pinned sky130 PDK not installed: {exc}")
         self.assertEqual(buck.missing_corner_sections(pdk.model_lib.read_text(), FIVE), [])
 
@@ -221,6 +225,27 @@ class DeckWiringTest(unittest.TestCase):
         self.assertIn(".subckt ext_cap", buck.LC_FIXTURE.read_text())
         self.assertIn(".subckt bond_wire", buck.LC_FIXTURE.read_text())
 
+    def test_probe_pins_follow_the_model_and_the_measurement_nodes(self):
+        # sky130_fd_pr__pfet_g5v0d10v5 / nfet_g5v0d10v5 declare "d g s b".
+        # measure_point takes the HS source from v(pv), its drain from v(sw2)
+        # and its gate from v(gh2); the LS source is ground. The instances
+        # must connect those nodes to those pins.
+        pins = {}
+        for line in buck.SMOKE_NETLIST.read_text().splitlines():
+            parts = line.split()
+            if parts and parts[0] in ("Xhs2", "Xls2"):
+                pins[parts[0]] = parts[1:6]
+        self.assertEqual(pins["Xhs2"], ["sw2", "gh2", "pv", "pv", "sky130_fd_pr__pfet_g5v0d10v5"])
+        self.assertEqual(pins["Xls2"], ["sw2", "gl2", "0", "0", "sky130_fd_pr__nfet_g5v0d10v5"])
+        try:
+            pdk = buck.find_pdk(buck.SIM_DIR)
+        except PdkNotFound as exc:
+            self.skipTest(f"pinned sky130 PDK not installed: {exc}")
+        for model in buck.PROBE_MODELS.values():
+            found = list(pdk.path.rglob(f"{model}.spice"))
+            if found:
+                self.assertRegex(found[0].read_text(), r"\.subckt\s+\S+\s+d\s+g\s+s\s+b\b")
+
     def test_control_block_exports_every_waveform_vector(self):
         analyses = buck.smoke_testbench().analyses
         self.assertTrue(analyses[0].startswith("tran 2.5e-09 0.0002 0.00015 2.5e-09"))
@@ -250,7 +275,8 @@ class LimitsTest(unittest.TestCase):
     def test_committed_file_grades_a_good_and_a_planted_point(self):
         rows = self.limits
         for name in ("vout_rel_err", "efficiency", "fsw_rel_err", "ripple_pp_v", "dead_time_min_s",
-                     "dead_time_max_s", "gate_overlap_s", "probe_overlap_s"):
+                     "dead_time_max_s", "gate_overlap_s", "probe_overlap_s", "ron_hs_probe_ohm",
+                     "ron_ls_probe_ohm"):
             self.assertIn(name, rows)
         for tag in ("hs", "ls"):
             for terminal in ("vgs", "vgd", "vds"):
@@ -258,7 +284,8 @@ class LimitsTest(unittest.TestCase):
                 self.assertEqual(rows[f"{tag}_{terminal}_max_v"], {"max": bound})
         good = {name: 0.0 for name in rows}
         good.update(efficiency=0.97, dead_time_min_s=3e-9, dead_time_max_s=3e-9, gate_overlap_s=0.0,
-                    probe_overlap_s=0.0, hs_vds_max_v=3.6)
+                    probe_overlap_s=0.0, hs_vds_max_v=3.6, ron_hs_probe_ohm=180.0,
+                    ron_ls_probe_ohm=55.0)
         self.assertTrue(all(c["pass"] for c in buck.grade(good, rows).values()))
         planted = dict(good, hs_vgd_max_v=5.6)
         checks = buck.grade(planted, rows)
@@ -287,7 +314,9 @@ class LimitsTest(unittest.TestCase):
         checks = buck.grade({"efficiency": 0.97}, self.limits)
         self.assertEqual(sum(1 for c in checks.values() if c["pass"]), 1)
         self.assertFalse(checks["ripple_pp_v"]["pass"])
-        self.assertNotIn("ron_hs_probe_ohm", checks)
+        self.assertFalse(checks["ron_hs_probe_ohm"]["pass"])
+        self.assertEqual(checks["ron_hs_probe_ohm"]["reason"], "no value measured")
+        self.assertNotIn("pout_w", checks)
 
     def test_device_without_configured_limits_cannot_pass(self):
         with self.assertRaises(buck.LimitsError):
@@ -325,8 +354,10 @@ class ProbeRonTest(unittest.TestCase):
         self.assertAlmostEqual(buck.probe_ron(1000.0, r_par), 242.06, delta=1e-6)
 
     def test_no_value_when_the_parallel_value_leaves_no_device(self):
-        for r_par in (0.0, -1.0, 1000.0, 1500.0):
+        for r_par in (0.0, -1.0, 500.0, 1000.0, 1500.0):
             self.assertIsNone(buck.probe_ron(1000.0, r_par))
+        # Just below half the leg is a resolved device, Ron just below the leg.
+        self.assertLess(buck.probe_ron(1000.0, 499.0), 1000.0)
 
 
 class MeasurePointTest(unittest.TestCase):
@@ -355,7 +386,8 @@ class MeasurePointTest(unittest.TestCase):
         self.assertAlmostEqual(m["ron_ls_probe_ohm"], 55.0, delta=0.5)
         self.assertAlmostEqual(m["hs_vgs_max_v"], 3.3)
         self.assertEqual(r["ungraded"], sorted(r["ungraded"]))
-        self.assertIn("ron_hs_probe_ohm", r["ungraded"])
+        self.assertNotIn("ron_hs_probe_ohm", r["ungraded"])
+        self.assertIn("pout_w", r["ungraded"])
 
     def test_probe_rail_is_capped_at_the_highest_vin(self):
         r = buck.measure_point(smoke_columns(5.5), self.params, self.point(vin=5.5), self.limits)
@@ -373,6 +405,56 @@ class MeasurePointTest(unittest.TestCase):
         self.assertGreater(r["measurements"]["gate_overlap_s"], 0.5e-9)
         self.assertGreater(r["measurements"]["dead_time_max_s"], 400e-9)
         self.assertTrue(r["checks"]["dead_time_min_s"]["pass"])
+
+    def test_overlap_between_saved_samples_fails_both_gate_measures(self):
+        # Index 40006 is 3.0 ns into a cycle, between the LS turn-off and the
+        # HS turn-on. The probe LS drive is left above its threshold across
+        # the HS turn-on edge, a 104 ps overlap that no saved sample shows.
+        cols = smoke_columns()
+        cols["v(gl2)"][40006:40008] = [1.65, 0.6]
+        r = buck.measure_point(cols, self.params, self.point(), self.limits)
+        self.assertFalse(r["pass"])
+        self.assertAlmostEqual(r["measurements"]["probe_overlap_s"], 104e-12, delta=5e-12)
+        self.assertFalse(r["checks"]["probe_overlap_s"]["pass"])
+        self.assertTrue(r["checks"]["gate_overlap_s"]["pass"])
+        # The same on the logic drives: LS held on until 0.2 V at 4.0 ns.
+        cols = smoke_columns()
+        cols["v(gl)"][40006:40009] = [1.8, 1.8, 0.2]
+        r = buck.measure_point(cols, self.params, self.point(), self.limits)
+        self.assertFalse(r["pass"])
+        self.assertGreater(r["measurements"]["gate_overlap_s"], 0.1e-9)
+        self.assertFalse(r["checks"]["gate_overlap_s"]["pass"])
+        self.assertTrue(r["checks"]["probe_overlap_s"]["pass"])
+
+    def test_non_finite_or_incomplete_waveforms_are_refused_not_graded(self):
+        for planted in (float("nan"), float("inf")):
+            with self.subTest(planted=planted):
+                cols = smoke_columns(spike_v=planted)
+                with self.assertRaisesRegex(ValueError, "non-finite"):
+                    buck.measure_point(cols, self.params, self.point(), self.limits)
+        cols = smoke_columns()
+        cols["v(out)"][100] = float("nan")
+        with self.assertRaisesRegex(ValueError, "v\\(out\\)"):
+            buck.measure_point(cols, self.params, self.point(), self.limits)
+        cols = smoke_columns()
+        del cols["v(sw2)"]
+        with self.assertRaisesRegex(ValueError, "no column"):
+            buck.measure_point(cols, self.params, self.point(), self.limits)
+        cols = smoke_columns()
+        cols["v(sw2)"].pop()
+        with self.assertRaisesRegex(ValueError, "lengths differ"):
+            buck.measure_point(cols, self.params, self.point(), self.limits)
+
+    def test_disconnected_probe_has_no_resistance_and_fails(self):
+        r = buck.measure_point(
+            smoke_columns(probe_connected=False), self.params, self.point(), self.limits
+        )
+        self.assertIsNone(r["measurements"]["ron_hs_probe_ohm"])
+        self.assertIsNone(r["measurements"]["ron_ls_probe_ohm"])
+        failed = {n for n, c in r["checks"].items() if not c["pass"]}
+        self.assertIn("ron_hs_probe_ohm", failed)
+        self.assertIn("ron_ls_probe_ohm", failed)
+        self.assertFalse(r["pass"])
 
     def test_planted_terminal_overvoltage_fails_only_that_check(self):
         r = buck.measure_point(smoke_columns(spike_v=6.2), self.params, self.point(), self.limits)
@@ -402,6 +484,29 @@ class MeasurePointTest(unittest.TestCase):
         self.assertAlmostEqual(live["spread_rel"], 0.04 / 1.02)
         self.assertEqual(buck.corner_spread([result("tt", 1.0)], "ron"), [])
         self.assertEqual(buck.corner_spread([result("tt", None)], "ron"), [])
+
+
+class CornerGapsTest(unittest.TestCase):
+    @staticmethod
+    def result(corner, value, temp=27.0, vdd=3.3):
+        point = {"corner": corner, "temp_c": temp, "vdd": vdd}
+        return {"point": point, "measurements": {} if value is None else {"ron": value}}
+
+    def test_a_missing_value_in_a_comparable_group_is_a_gap(self):
+        gaps = buck.corner_gaps([self.result("tt", None), self.result("ss", None)], "ron")
+        self.assertEqual(gaps, [{"temp_c": 27.0, "vin_v": 3.3, "unmeasured": ["ss", "tt"]}])
+        gaps = buck.corner_gaps([self.result("tt", 1.0), self.result("ss", None)], "ron")
+        self.assertEqual(gaps[0]["unmeasured"], ["ss"])
+        nan = self.result("ss", float("nan"))
+        self.assertEqual(buck.corner_gaps([self.result("tt", 1.0), nan], "ron")[0]["unmeasured"],
+                         ["ss"])
+
+    def test_a_single_corner_selection_and_complete_data_are_not_gaps(self):
+        self.assertEqual(buck.corner_gaps([self.result("tt", None)], "ron"), [])
+        self.assertEqual(buck.corner_gaps([self.result("tt", 1.0), self.result("ss", 2.0)], "ron"),
+                         [])
+        other_vin = [self.result("tt", None), self.result("ss", None, vdd=5.0)]
+        self.assertEqual(buck.corner_gaps(other_vin, "ron"), [])
 
 
 class FakeEnvironment:
@@ -498,6 +603,54 @@ class RunSmokeTest(unittest.TestCase):
         self.assertIn("wave.txt", env.out.getvalue())
         self.assertIn("0/4 points passed", env.out.getvalue())
 
+    def test_disconnected_probe_fails_the_run(self):
+        rc, env = self.run_smoke(
+            make_columns=lambda vin, corner: smoke_columns(vin, probe_connected=False)
+        )
+        self.assertEqual(rc, 1)
+        self.assertIn("0/4 points passed", env.out.getvalue())
+        self.assertIn("FAIL ron_hs_probe_ohm = no value (no value measured)", env.out.getvalue())
+        self.assertNotIn("PASS: smoke bench", env.out.getvalue())
+
+    def test_missing_resistances_fail_the_comparison_even_when_every_point_passes(self):
+        # Take the on-resistance rows out of the limits: every point passes,
+        # yet the TT and SS points share a temperature and VIN and have no
+        # resistance to compare, which must not read as "compared".
+        graded = buck.smoke_limits
+
+        def no_ron_rows(limits):
+            rows = graded(limits)
+            return {k: v for k, v in rows.items() if not k.startswith("ron_")}
+
+        with tempfile.TemporaryDirectory() as tmp, FakeEnvironment(
+            tmp, make_columns=lambda vin, corner: smoke_columns(vin, probe_connected=False)
+        ) as env, mock.patch.object(buck, "smoke_limits", side_effect=no_ron_rows):
+            rc = buck.run_smoke(workdir=Path(tmp) / "ws", out=env.out)
+        self.assertEqual(rc, 1)
+        self.assertIn("4/4 points passed", env.out.getvalue())
+        self.assertIn("corner comparison is missing data", env.err.getvalue())
+        self.assertIn("ron_hs_probe_ohm at 27C 3.3V has no value for ss, tt", env.err.getvalue())
+        self.assertNotIn("not checked", env.out.getvalue())
+        self.assertIn("FAIL: smoke bench", env.out.getvalue())
+
+    def test_a_single_corner_selection_is_not_checked_and_passes(self):
+        with tempfile.TemporaryDirectory() as tmp, FakeEnvironment(
+            tmp, make_columns=lambda vin, corner: smoke_columns(vin)
+        ) as env:
+            rc = buck.run_smoke(corners=("tt",), workdir=Path(tmp) / "ws", out=env.out)
+        self.assertEqual(rc, 0, env.out.getvalue())
+        self.assertIn("1/1 points passed", env.out.getvalue())
+        self.assertIn("no two process corners share a temperature and VIN", env.out.getvalue())
+        self.assertEqual(env.err.getvalue(), "")
+
+    def test_non_finite_waveform_sample_is_an_error_not_a_pass(self):
+        rc, env = self.run_smoke(make_columns=lambda vin, corner: smoke_columns(
+            vin, spike_v=float("nan"), ron_hs=180.0 if corner == "tt" else 195.0))
+        self.assertEqual(rc, 1)
+        self.assertIn("FAIL  error: ", env.out.getvalue())
+        self.assertIn("non-finite", env.out.getvalue())
+        self.assertIn("0/4 points passed", env.out.getvalue())
+
     def test_library_without_a_corner_section_is_refused_before_simulating(self):
         rc, env = self.run_smoke(lib_text=FAKE_LIB.replace(".lib ss\n", ""))
         self.assertEqual(rc, 1)
@@ -536,6 +689,29 @@ class RunnerGateTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("SKIP: simulation stage -- ngspice is not on PATH", out.getvalue())
 
+    def test_malformed_pdk_configuration_fails_and_is_not_a_skip(self):
+        for require_pdk in (False, True):
+            err, out = io.StringIO(), io.StringIO()
+            bad = PdkConfigError("bad pdk.json")
+            with mock.patch.object(buck, "find_pdk", side_effect=bad), \
+                    mock.patch("sys.stderr", err), \
+                    mock.patch.object(buck, "run_point") as run_point:
+                rc = buck.run_smoke(require_pdk=require_pdk, out=out)
+            self.assertEqual(rc, 1)
+            self.assertIn("invalid PDK configuration: bad pdk.json", err.getvalue())
+            self.assertNotIn("SKIP", out.getvalue())
+            run_point.assert_not_called()
+
+    def test_a_real_malformed_pdk_json_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "pdk.json").write_text("{bad}")
+            err, out = io.StringIO(), io.StringIO()
+            with mock.patch.object(buck, "SIM_DIR", Path(tmp)), mock.patch("sys.stderr", err):
+                rc = buck.run_smoke(workdir=Path(tmp) / "ws", out=out)
+        self.assertEqual(rc, 1)
+        self.assertIn("invalid PDK configuration", err.getvalue())
+        self.assertNotIn("SKIP", out.getvalue())
+
     def test_toolchain_drift_refuses_with_exit_3(self):
         err, out = io.StringIO(), io.StringIO()
         drift = buck.SmokeRefused("toolchain drift: pdk", exit_code=3)
@@ -565,11 +741,13 @@ class LiveSmokeTest(unittest.TestCase):
             rc = buck.run_smoke(quick=True, workdir=Path(tmp), out=out)
         text = out.getvalue()
         self.assertEqual(rc, 0, text)
-        if "PASS: smoke bench graded end to end" in text:
-            self.assertIn("4/4 points passed", text)
-            self.assertIn("corner switching (ron_ls_probe_ohm", text)
-        else:
-            self.assertIn("SKIP: simulation stage", text)
+        if "SKIP: simulation stage" in text:
+            # Report the skip as a skip: the live run did not happen, and an
+            # "ok" here would read as a graded simulation.
+            self.skipTest(text.strip().splitlines()[0])
+        self.assertIn("PASS: smoke bench graded end to end", text)
+        self.assertIn("4/4 points passed", text)
+        self.assertIn("corner switching (ron_ls_probe_ohm", text)
 
 
 if __name__ == "__main__":

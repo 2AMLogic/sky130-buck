@@ -504,9 +504,13 @@ def smoke_limits(limits: dict) -> dict[str, dict[str, float]]:
 def probe_ron(r_probe: float, r_par: float) -> float | None:
     """De-embed the divider shunt: the conducting probe device sits in
     parallel with one ``r_probe`` leg, so ``r_par = Ron || r_probe`` and
-    ``Ron = r_par * r_probe / (r_probe - r_par)``. ``r_par`` at or above
-    ``r_probe`` (or not positive) leaves no on-resistance to report."""
-    if not (0 < r_par < r_probe):
+    ``Ron = r_par * r_probe / (r_probe - r_par)``. A device whose Ron reaches
+    the divider leg itself (``r_par`` at or above ``r_probe / 2``) is not
+    resolved by the divider: the node rests at half the rail whether or not
+    the device conducts, as with a disconnected probe, and the inversion
+    would turn rounding noise into an astronomical value. Such a reading, or a
+    non-positive one, leaves no on-resistance to report."""
+    if not (0 < r_par < r_probe / 2):
         return None
     return r_par * r_probe / (r_probe - r_par)
 
@@ -524,6 +528,7 @@ def measure_point(
     waveform, with no transient credit. A run that did not settle yields no
     value at all, so it fails every check rather than passing by accident.
     """
+    buckmeas.validate_columns(data, WAVE_NAMES)
     t = data["t"]
     vout, il, vsw = data["v(out)"], data["i(l)"], data["v(sw)"]
     vsrc, iin = data["v(vin)"], data["i(in)"]
@@ -630,19 +635,47 @@ def corner_spread(results: list[dict], name: str) -> list[dict]:
     return out
 
 
+def corner_gaps(results: list[dict], name: str) -> list[dict]:
+    """Per (temperature, VIN) group of two or more process corners in the
+    grid: the corners whose point has no usable measurement ``name``. Such a
+    group is comparable by construction, so a missing value is missing data,
+    not a single-corner selection, and nothing may call the corners compared
+    without it."""
+    groups: dict[tuple[float, float], dict[str, bool]] = {}
+    for res in results:
+        point = res["point"]
+        value = res["measurements"].get(name)
+        has = _finite(value) is not None
+        groups.setdefault((point["temp_c"], point["vdd"]), {})[point["corner"]] = has
+    return [
+        {
+            "temp_c": temp_c,
+            "vin_v": vin,
+            "unmeasured": sorted(c for c, has in by.items() if not has),
+        }
+        for (temp_c, vin), by in sorted(groups.items())
+        if len(by) >= 2 and not all(by.values())
+    ]
+
+
 def resolve_environment(allow_toolchain_drift: bool = False) -> tuple[Pdk, str, dict]:
     """Resolve the pinned PDK, ngspice and the toolchain pins for the smoke.
 
     Raises :class:`SmokeSkip` when the PDK or ngspice is not installed (the
-    explicit skip reason), :class:`SmokeRefused` (``exit_code`` 1 for
-    malformed pins, 3 for drift) otherwise. Nothing is simulated here.
+    explicit skip reason), :class:`SmokeRefused` (``exit_code`` 1 for a
+    malformed PDK configuration or pins, 3 for drift) otherwise. Nothing is simulated here.
     """
     try:
         pdk = find_pdk(SIM_DIR)
-    except (PdkNotFound, PdkConfigError) as exc:
+    except PdkNotFound as exc:
         raise SmokeSkip(
             "the pinned sky130 PDK was not found (see sim/pdk.json for the "
             f"resolution order):\n{exc}"
+        ) from exc
+    except PdkConfigError as exc:
+        raise SmokeRefused(
+            f"error: invalid PDK configuration: {exc}\nFix sim/pdk.json; nothing was simulated.",
+            exit_code=1,
         ) from exc
     try:
         ngspice = ngspice_version()
@@ -801,7 +834,13 @@ def run_smoke(
 
     passed = sum(1 for r in results if r["pass"])
     groups: list[dict] = []
+    gaps: list[str] = []
     for name in ("ron_hs_probe_ohm", "ron_ls_probe_ohm"):
+        for g in corner_gaps(results, name):
+            gaps.append(
+                f"{name} at {g['temp_c']:g}C {g['vin_v']:g}V has no value for "
+                f"{', '.join(g['unmeasured'])}"
+            )
         found = corner_spread(results, name)
         if not found:
             continue
@@ -818,10 +857,12 @@ def run_smoke(
     if corner_blind:
         print("FAIL: the probe on-resistance is identical across process corners -- the corner "
               "sections are not taking effect", file=sys.stderr)
-    if not groups:
+    if gaps:
+        print("FAIL: the corner comparison is missing data -- " + "; ".join(gaps), file=sys.stderr)
+    if not groups and not gaps:
         print("corner switching: no two process corners share a temperature and VIN in this grid; "
               "not checked (run --full, or --corners tt,ss)", file=out)
-    ok = passed == len(results) and not corner_blind
+    ok = passed == len(results) and not corner_blind and not gaps
     print(f"{passed}/{len(results)} points passed; decks, logs and waveforms in {workspace}",
           file=out)
     print("PASS: smoke bench graded end to end" if ok else "FAIL: smoke bench", file=out)

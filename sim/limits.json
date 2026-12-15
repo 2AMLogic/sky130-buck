@@ -13,7 +13,10 @@
     "(sim/common/smoke_ideal_buck.spice), wide enough to pass any working",
     "measurement pipeline and tight enough to fail a broken one. The dead-time",
     "window brackets the bench's commanded 3 ns; the overlap row is the",
-    "break-before-make rule (zero).",
+    "break-before-make rule (zero). The two probe on-resistance rows only require",
+    "a finite, measurable value (above 0 and below the 1 kohm divider leg, past",
+    "which the de-embedding has no answer): a probe that is disconnected or never",
+    "conducts yields no value and fails its point.",
     "",
     "terminal_model_validity_v: {model: {vgs, vgd, vds}} peak |terminal voltage| in",
     "volts, one row per device model the switch-node assertion is measured on. The",
@@ -32,7 +35,9 @@
     "dead_time_min_s": {"min": 2e-9},
     "dead_time_max_s": {"max": 6e-9},
     "gate_overlap_s": {"max": 0.0},
-    "probe_overlap_s": {"max": 0.0}
+    "probe_overlap_s": {"max": 0.0},
+    "ron_hs_probe_ohm": {"min": 1e-3, "max": 1e3},
+    "ron_ls_probe_ohm": {"min": 1e-3, "max": 1e3}
   },
   "terminal_model_validity_v": {
     "sky130_fd_pr__pfet_g5v0d10v5": {"vgs": 5.5, "vgd": 5.5, "vds": 11.0},

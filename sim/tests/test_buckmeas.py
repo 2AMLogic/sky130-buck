@@ -64,11 +64,32 @@ class WrdataTest(unittest.TestCase):
             "wrong width": "0 1 10 99 98\n0.5 2 20 99 98\n",
             "ragged": "0 1 10\n0.5 2\n",
             "time not monotonic": "0 1 10\n1 2 20\n0.5 3 30\n",
+            "nan sample": "0 1 10\n0.5 nan 20\n1 3 30\n",
+            "inf sample": "0 1 10\n0.5 2 inf\n1 3 30\n",
+            "nan time": "0 1 10\nnan 2 20\n1 3 30\n",
+            "non-numeric value in a data row": "0 1 10\n0.5 2 x\n1 3 30\n",
+            "header after the data": "0 1 10\n0.5 2 20\nx aa bb\n1 3 30\n",
         }
         for reason, text in bad.items():
             with self.subTest(reason=reason):
                 with self.assertRaises(ValueError):
                     bm.parse_wrdata(text, self.NAMES)
+
+    def test_a_rejected_row_is_named_by_line(self):
+        with self.assertRaisesRegex(ValueError, r"line 3: non-finite value 'nan'"):
+            bm.parse_wrdata("x aa bb\n0 1 10\n0.5 nan 20\n1 3 30\n", self.NAMES)
+        with self.assertRaisesRegex(ValueError, r"line 2: non-numeric value 'oops'"):
+            bm.parse_wrdata("0 1 10\n0.5 oops 20\n1 3 30\n", self.NAMES)
+
+    def test_validate_columns_refuses_missing_ragged_and_non_finite(self):
+        good = {"t": [0.0, 1.0], "a": [1.0, 2.0]}
+        bm.validate_columns(good, ("t", "a"))
+        with self.assertRaisesRegex(ValueError, "no column.*b"):
+            bm.validate_columns(good, ("t", "a", "b"))
+        with self.assertRaisesRegex(ValueError, "lengths differ"):
+            bm.validate_columns({"t": [0.0, 1.0], "a": [1.0]}, ("t", "a"))
+        with self.assertRaisesRegex(ValueError, r"'a'.*nan.*index 1"):
+            bm.validate_columns({"t": [0.0, 1.0], "a": [1.0, float("nan")]}, ("t", "a"))
 
     def test_read_wrdata_names_the_file(self):
         with tempfile.TemporaryDirectory() as tmp:

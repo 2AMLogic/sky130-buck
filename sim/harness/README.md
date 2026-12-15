@@ -371,4 +371,10 @@ still share an id is rejected up front (`run` exits 2; `run_grid` raises
   thin parser over `buck.run_smoke`, which calls the core's `compose_deck`
   and `run_point` per PVT point and grades the waveform in Python. It
   writes no evidence record and skips (exit 0, reason printed) without the
-  pinned PDK or ngspice; `--require-pdk` makes that skip exit 1.
+  pinned PDK or ngspice; `--require-pdk` makes that skip exit 1. Only a
+  missing dependency skips: a malformed `sim/pdk.json` or `sim/toolchain.json`
+  exits 1. A waveform with a non-finite sample or a malformed data row is an
+  error for its point (never graded), the probe on-resistances are graded
+  rows (a probe that yields none fails), and a grid whose process corners
+  share a temperature and VIN fails when any of them has no resistance to
+  compare.
