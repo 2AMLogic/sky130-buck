@@ -538,7 +538,7 @@ exactly at the deadline meets the timing limit if VOUT stays in band.
 The deadlines from ramp onset are 50 µs (P-T `TRAN`), 25 µs (P-S `TRAN`)
 and 100 µs (both `TRAN-LINE`). A resolved excursion outside the band at or
 after the deadline proves **failed recovery timing**, even without a
-confirmed final entry. On each refined trace take the maximum absolute
+confirmed final entry. On each refined, 20 MHz-filtered trace take the maximum absolute
 deviation from its settled mean between the deadline and the common
 observation end, including both endpoints. Require all three maxima to
 exceed the row's half-width, their changes to be ≤ 1 mV on both halvings,
@@ -604,7 +604,8 @@ When the switched trace confirms CCM, proceed with the comparison. The
 switched and averaged traces each carry sampling error, and a die's comparison
 margin (§0.5) is a difference of the two. For the deterministic test and for
 every Monte Carlo die, refine **both** traces. Take the switched trace as in the
-`TRAN` rule above. Rerun the averaged model with its maximum timestep halved
+`TRAN` rule above (band entry on the 20 MHz-filtered trace). Take the averaged
+trace's band entry on the unfiltered averaged trace, which has no switching edges. Rerun the averaged model with its maximum timestep halved
 from T/200, keeping the cycle-mean window at one switching period. Extract each
 trace's peak deviation and recovery time (band entry) and recompute both margins
 at every halving. For **two consecutive halvings** of each trace, require the
@@ -688,7 +689,8 @@ y′ = (x − y)/τ. For each interval put g = x[k] − y[k]. When m ≠ 0 and
 s* = τ·ln(1 − g/(m·τ)) lies strictly inside (0, h), add the point at
 s* with y = x[k] + m·s* as an extra sample of the filtered trace. Include
 these points in the peak-to-peak of `VRIP` and `VRIP-PFM`, in the `SS` running-peak
-maximum and drop, and in the monotonicity check. The first crossing of 90 % is
+maximum and drop, in the monotonicity check, and in the `TRAN`/`TRAN-LINE` band
+crossings and post-deadline maxima. The first crossing of 90 % is
 solved on the exact segment expression, using the interior extremum to split an
 interval that is not monotone. Apply the convergence tests of this section to the
 values that include these points. Sampling-error bounds do not replace them.
@@ -860,6 +862,21 @@ power-on, the `UVLO` sweep and the `EFF`, `EFF-LOAD` and `IQ` measurements
 start, drive the EN ramp below from an ideal source referenced to board-side
 GND with zero series resistance and no added pin capacitance.
 
+**Shutdown current (`IQ-SD`, both tiers).** Start with the output
+discharged and VIN applied with EN at board-side GND (the enable-start
+initial state of the Start-up run). Use the `IQ` feed-current probe of §0.2
+(upstream of the EN, input-capacitor and VIN-wire junction, downstream of the
+50 mΩ resistor when present). Hold all conditions for at least 10 ms of
+simulated time and until the VDDC pin voltage and every die-internal rail
+change by less than 1 mV/s (about 1 nA of charging current on the 1 µF
+VDDC fixture, 0.2 % of the 0.5 µA stretch limit) over the trailing 1 ms, with the
+feed current's trailing-1 ms mean changing by less than 1 % between two
+successive 1 ms windows. Grade the mean feed current over the final 1 ms.
+Halve `tmax` twice from T/200 (using the tier's nominal switching period) and
+require that mean to change by at most 1 % of the tier's limit on both
+halvings. An unsettled, unconverged or unprobed run leaves `IQ-SD` ungraded
+(§0.7).
+
 **UVLO thresholds.** For each C-full process and temperature and each
 required passive fixture, run the sweep below at each nominal divider
 setpoint (1.0, 1.8 and 2.5 V). At each setpoint run once with zero
@@ -891,13 +908,15 @@ For a C-full up leg with no observed release, retain the decision signal,
 local rails and pin VIN through the endpoint. Starting at T/200, halve
 `tmax` twice over the complete up leg, resolving the closest approaches to the
 decision threshold. Verify on all three traces that the decision circuit
-is powered across the specified 2.4–2.8 V release range and up to 5.5 V,
-and that it stays in lockout from its first valid state. Use the signed
+is powered and continuously in lockout from its first valid state
+through the top of the specified release range (VIN 2.8 V). Use the signed
 distance to the switching threshold, positive on the lockout side. If its
-minimum over the required powered range is positive on all three traces
-and the finest minimum exceeds the larger change over the two halvings,
-record **failed rising threshold**. Report release voltage as unobserved
-and falling threshold and hysteresis as ungraded. An invalid rail, a
+minimum over VIN from the first valid state through 2.8 V is positive on all
+three traces and the finest minimum exceeds the larger change over the two
+halvings, record **failed rising threshold**, even if the rail later
+collapses before the 5.5 V endpoint. Report release voltage as unobserved
+and falling threshold and hysteresis as ungraded. Power validity above 2.8 V
+affects only those ungraded items. An invalid rail, a
 truncated trace or an ambiguous transition leaves the affected grade
 ungraded (§0.7). On a C-rc reference ramp record the observation only.
 Report the first commanded SW pulse on the up leg and the last on any
@@ -1064,6 +1083,16 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   controls separate. Each distribution requires the full cohort under
   §0.7. Retain individual edge failures and count any die with missing
   required edges as ungraded for the affected statistic.
+  When a complete, valid trace contains no commanded commutation of a
+  direction at a point (for example, single-pulse PFM bursts at 0 mA produce
+  only HS-to-LS commutations, since the next burst's HS turn-on is a restart
+  after idle), that direction has no sample at that point on any die. Record it
+  as **structurally empty**, not ungraded, exclude it from that point's
+  statistic and from the denominator of the cohort count, and report the count
+  of dies with edges in each direction. A direction with edges on only some
+  dies, or a missing or invalid waveform, remains ungraded as above. The
+  structurally empty direction is not a pass; its bound stays covered only by
+  points where the direction exists.
 - Repeat the seed list with the sampled variation disabled and every other
   condition fixed. The all-disabled control distribution must have zero spread
   across runs at identical conditions. At die-dependent loads, compare each
@@ -1549,7 +1578,7 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `VRIP` | Output voltage ripple (CCM) | n/b | exp: 1.85 mV p-p (nominal 3.3 V → 1.8 V, 2 MHz, 2.2 µH, 8 µF, 3 mΩ, 1 nH, summed ideal triangular-current ripple through the 20 MHz filter) | 20 mV p-p | Peak-to-peak of VOUT at the capacitor terminals, **VOUT 1.8 V (other setpoints reported)**, PWM at test loads above the corner's `MODE` boundary (§0.4), settled, after a 20 MHz first-order low-pass (removes switching-edge spikes; keeps the ΔIL/(8fC), ESR and fsw-rate ESL terms), ≥ 20 settled cycles; filter and convergence per §0.4. Analytic worst case with P-T at Ceff 5 µF, f 1.7 MHz, ESR 10 mΩ, ΔIL 0.405 A: 5.96 + 4.05 = 10.01 mV, plus the ESL term of §0.2 (3.13 mV p-p) = 13.14 mV | C-full at rated load (250 mA) and at 1.2 × the corner boundary when within rating. At the other setpoints report full-load ripple and observed mode even when the second load is unavailable | P-T | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `VRIP-PFM` | Output voltage ripple (PFM) | n/b | exp: 25 mV p-p | 54 mV p-p (3 % of VOUT) | Peak-to-peak of VOUT in PFM, **VOUT 1.8 V (the 3 % / 1.5 % bound is of 1.8 V; other setpoints reported)**, 20 MHz low-pass; filter and convergence per §0.4. Confirm skipped pulses and take the peak-to-peak across ≥ 20 complete settled burst intervals with idle time (§0.4) | C-full × {0, 1, 10 mA, 0.90 × I_ZC}. Report mode and valley at I_ZC | P-T | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `IQ` | Quiescent current (no-load, PFM) | n/b | exp: 35 µA | 60 µA | Average VIN current with the load sink at 0 A, EN high, in PFM, averaged per §0.4. Includes every internal consumer: reference, control-rail regulator, error amplifier, oscillator and comparators at their PFM duty, feedback divider, PFM burst energy. Budget in decision record §5. Report 27 °C typical and 125 °C separately, including the switching, no-load 1.8 V output case. DR §7 compares the published switching condition | C-full at each §0.2 divider setting. Grade 27 and 125 °C at all four VIN values. Report −40 °C at all four VIN values without a limit | P-T | Proposed ([9](decision-records/DR-0001-target-spec.md#residual-9), [18](decision-records/DR-0001-target-spec.md#residual-18)) |
-| `IQ-SD` | Shutdown current | n/b | exp: 0.3 µA | 1 µA at 27 °C; 10 µA at 125 °C | VIN current with EN low and output discharged | C-full. Grade 27 and 125 °C at VIN 3.0 and 5.5 V. Report −40 °C at all four VIN values and VIN 3.3 and 5.0 V at 27 and 125 °C without a limit | P-T | Proposed ([18](decision-records/DR-0001-target-spec.md#residual-18)) |
+| `IQ-SD` | Shutdown current | n/b | exp: 0.3 µA | 1 µA at 27 °C; 10 µA at 125 °C | VIN current with EN low and output discharged, settled and probed per §0.4 shutdown-current rule | C-full. Grade 27 and 125 °C at VIN 3.0 and 5.5 V. Report −40 °C at all four VIN values and VIN 3.3 and 5.0 V at 27 and 125 °C without a limit | P-T | Proposed ([18](decision-records/DR-0001-target-spec.md#residual-18)) |
 | `TRAN` | Load-step transient | n/b | exp: 27 mV | 180 mV (10 % of VOUT) deviation; recovery to ±36 mV (2 %) in **50 µs** | At VOUT 1.8 V (other setpoints reported). Step 25 → 225 mA (10 % → 90 %) and back, 1 A/µs, applied after settling; the step **crosses the `MODE` boundary** and is graded as the large-signal, mode-crossing transient it is (it is not the `LOOP` cross-check step); measure deviation and sustained recovery around the settled post-step mean per §0.4. `exp` = ΔI/(2π·fc·Ceff) at fc 150 kHz, Ceff 8 µF | C-full | P-T, C_in | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `TRAN-LINE` | Line-step transient | n/b | n/b | 90 mV (5 % of VOUT) deviation; recovery to ±36 mV (2 %) in **100 µs** | At VOUT 1.8 V. Settled VIN pin endpoints 3.0 ↔ 3.6 V and 4.5 ↔ 5.5 V at loads 100 mA and 250 mA. Apply the §0.2 source ramp at each §0.4 trigger. Deviation and recovery as `TRAN` | C-typ at the named VIN points; `ss` and `ff` at −40 and 125 °C | P-T, C_in | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `LOOP` | Control architecture and stability | Phase margin ≥ 45°, gain margin ≥ 10 dB | PM 60°, GM 15 dB | crossover fc 200 kHz (min 100 kHz) | Voltage-mode PWM with type-III compensation. At 95 % and 100 % of rated load apply §0.4 to every AC contact and check the closed-loop poles. Step between those loads in both directions at 1 A/µs, starting settled. Compare switched and averaged peak deviation and recovery time for the identical step (both within ±30 %, method in DR §6). Confirm CCM at both endpoints and through the step (§0.4). Grade PFM separately by `VRIP-PFM`, `VACC` and `MODE` | C-full × P-T tolerances × VOUT {1.0, 1.8, 2.5 V}; C-rc; MC §0.5 | P-T, C_in | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
