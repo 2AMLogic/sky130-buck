@@ -706,18 +706,32 @@ before grading timing.
 
 **Charge per commutation or idle restart (`DT`, both tiers).** Use the
 direct channel current I = max(0, min(I_HS, I_LS)) defined in DR §3.1.
-Mark the first gate transition of each commanded transfer or restart.
-Its initial window starts there and ends at the next event's start or
-50 ns later, whichever comes first. Continue tracking each event's charge
-beyond its initial window, including below-threshold current and later
-ringing. Save the history on both sides of the grading window to cover
-incoming and outgoing tails.
+Mark each transfer at the driver command input. For either direction use
+the earlier of the outgoing switch's off command and the incoming
+switch's on command. For a restart use the first HS on command after
+idle. Timestamp a discrete command at launch. For a slewing input, use
+its first crossing of half the local logic supply in the commanded
+direction, interpolated between bracketing solver points. Record the
+probed nodes, polarities and timestamps. The initial window runs from
+that mark to the next mark or 50 ns later, whichever comes first.
 
-*Background.* Record the median and range of I in the latest complete,
-transition-free 5 ns interval before the command. A missing quiet
-interval leaves the edge's charge grade open (§0.7). To subtract
-leakage, establish lower and upper bounds b_lo(t) and b_hi(t) for
-background alone at the biases reached during integration. A quiet
+Save enough history to cover the command's **leading charge** as well as
+its tail. Assign zero before the mark only if the command timing and
+circuit paths establish that the command could not yet affect the
+through-current. Otherwise integrate from a demonstrated pre-response
+time, such as the start of the earliest command ramp, through the mark
+using the segment rule below. This includes any response during the slew
+to half supply. If onset is uncertain or the history is truncated, add
+lower and upper bounds for any omitted leading charge. Use zero for an
+unsupported lower bound and +∞ for an unsupported upper bound. Continue
+through below-threshold current and later ringing.
+
+*Background.* If available, record the median and range of I in the
+latest complete, transition-free 5 ns interval before command onset.
+Otherwise record that the interval was unavailable and use the bounds
+supported independently on each segment. To subtract leakage, establish
+lower and upper bounds b_lo(t) and b_hi(t) for background alone at the
+biases reached during integration. A quiet
 pre-command range alone cannot establish those bounds after a command.
 For example, bound leakage with the same die's static channel currents
 over the observed off-state bias range. In an interval where leakage
@@ -726,14 +740,15 @@ independent evidence supports a positive minimum. Where no upper bound
 tighter than the measured common current is established, allow all of I
 as possible background in the lower charge estimate.
 
-*Charge on the saved trace.* Partition the trace at commands and window
-ends. For each segment from an event's start onward, enclose the total
+*Charge on the saved trace.* Partition the trace at command marks, the
+boundaries of leading intervals and window ends. On each segment where
+the event could contribute, including before its mark, enclose the total
 excess charge by integrating max(0, I − b_hi) for E_lo and
 max(0, I − b_lo) for E_hi. Use all saved solver points and interpolate
 at boundaries and crossings. For the event being graded, bound the part
 of that excess attributable to **all other commands together** on the
-same segment by [O_lo, O_hi]. Include earlier tails during a new
-command and later commands during the event's own tail. Its attributable
+same segment by [O_lo, O_hi]. Include earlier tails, later commands
+and their leading charge wherever they share the segment. The graded event's
 charge on the segment lies in `[max(0, E_lo − O_hi), E_hi − O_lo]`.
 
 If only the event being graded can contribute, assign it [E_lo, E_hi].
@@ -766,12 +781,21 @@ upper bound. For example, an isolated edge has accumulated 249 pC at
 50 ns. Another 100 ns at 0.020 mA adds 2 pC. The resulting 251 pC
 lower bound already establishes failure, even if more tail follows.
 
-*Decision.* Widen the summed bounds for the §0.4 numerical errors,
+*Decision.* Sum the leading, in-window and trailing contributions once
+per edge. Widen the summed bounds for the §0.4 numerical errors,
 including integration and boundary locations, and apply the switching-edge
 refinement checks to each finite endpoint. Compare the unrounded
 interval [Q_lo, Q_hi] with the inclusive 250 pC maximum. Pass when
 Q_hi ≤ 250 pC, fail when Q_lo > 250 pC, and otherwise leave the charge
-grade open (§0.7). Record the background evidence, command and integration
+grade open (§0.7). Apply this decision even without a quiet interval.
+For example, suppose independent leakage and ownership bounds establish
+at least 2 pC before the mark and 249 pC after it, including numerical
+uncertainty. The 251 pC lower bound fails even without a 5 ns baseline.
+If the leading contribution is only known to be 0–2 pC and the rest is
+249 pC, the interval is [249, 251] pC and the grade stays open.
+If neither the trace nor independent evidence bounds the excess on a
+segment, carry [0, +∞] for it and retain any failure established elsewhere
+on the edge. Record the background evidence, command and integration
 boundaries, segment and remainder bounds, and the resulting interval.
 Apply the same rule to both transfer directions and to the first HS
 turn-on after each idle. For each restart, also grade zero overlap using
