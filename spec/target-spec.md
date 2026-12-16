@@ -396,6 +396,42 @@ number. They are fixed here once; a result record must restate them.
 | Mode of a test point | Use the settled descending-load search below at each corner, VOUT setpoint and passive fixture. Record both endpoints for the mode-dependent test currents |
 | Post-layout | the same rows re-run on the RC-extracted netlist with the extracted power path (pad to switch), the wire and cut temperature rules in §0.1 and the extracted diffusion geometry (DR appendix) |
 
+**Numerical intervals for timestep-derived decisions (both tiers).** Apply
+this rule to each limit and to the measurements used to establish its
+stimulus, mode, settling or calibration in §§0.4–0.5. Keep the specified
+refinement tolerances and trace-agreement checks. Compare unrounded values.
+
+For an observable x, record its values x₀, x₁ and x₂ on the last three
+matched resolutions, coarsest to finest. Use [x₂ − u, x₂ + u], with u
+at least max(|x₂ − x₁|, |x₁ − x₀|) and large enough to cover the remaining
+numerical error in x₂. Document the bound for the measured quantity on
+that run. One method uses a reference solution with independently bounded
+error, giving an interval [l, h] for the same model, stimulus, events
+and window. In that case u must also
+cover max(|x₂ − l|, |h − x₂|). Another uses a validated contraction bound
+for this observable. If each subsequent absolute timestep increment is at
+most q times the previous one, 0 ≤ q < 1, the remaining sum is at most
+|x₂ − x₁| q/(1 − q). Establish that the refinement converges to the
+specified solution and include any other bounded errors, such as solver
+tolerance or event-location error, in the total. A ratio fitted to the
+last two changes or three identical readings cannot establish that bound.
+
+For a quantity derived from several measurements, propagate their
+supported intervals through the calculation, or bound the derived quantity
+directly. Include uncertain integration limits, crossings, thresholds
+and reference means where they enter the measurement. Resolve the event
+sequence over the window before using a pulse count or a crossing time.
+A proved identity can establish an exact interval, for example [0, 0]
+for the voltage difference between two pins on the same netlist node.
+
+Pass when the entire interval meets the requirement. Record a violation
+when the entire interval violates it. An endpoint on an inclusive limit
+is allowed. For a strictly positive requirement, for example, the lower
+endpoint must exceed zero to pass and an upper endpoint at or below zero fails.
+Refine if the interval admits both outcomes or a bound is missing. If
+it remains unresolved, leave the affected check open under §0.7 and
+retain independently resolved grades.
+
 **PWM settling trace (both tiers).** Align cycles to the oscillator and use
 the same 40 cycle indices, startup history, fixture, die and trim on every
 refinement. Use a PWM window with one commanded high-side pulse per cycle
@@ -506,10 +542,13 @@ unobserved storage. Record the terms so opposite changes cannot cancel.
   stored energy at either port. Report the measured W/E.
 
 Apply these tests at all three timestep resolutions. For a bounded point
-take the union of the three resulting IQ or efficiency intervals (`IQ`
-uses measured mean ± B/(VIN·Δt)), expanded on both sides by the largest
-change in the measured metric over the two halvings. Grade only when this
-whole range gives one decision. If the storage tests miss either tolerance
+take the range covering all three resulting IQ or efficiency intervals
+(`IQ` uses measured mean ± B/(VIN·Δt)). Expand both ends by at least the
+largest change in the measured metric over the two halvings. Also enclose
+the finest storage interval's endpoints using the numerical interval rule,
+including uncertainty in B, the energies or charge, and the window duration.
+Grade only when the combined range gives one decision.
+If the storage tests miss either tolerance
 or the storage interval straddles a limit, keep the start boundary and
 double the number of complete intervals.
 Repeat the integration, storage and timestep checks on the extended window.
@@ -529,36 +568,17 @@ halvings**, require each signed SW and device-terminal minimum and maximum
 to change by at most 1 mV, each integrated through-charge by at most 2.5 pC
 (1 % of the 0.25 nC limit), and each graded low-side on-time, dead-time
 or overlap interval by at most 10 ps, as applicable. Require each limit
-decision to agree on all three traces. For `VABS`, also apply the voltage
-interval rule below to each signed minimum and maximum independently.
-Record the steps, extrema, intervals, charges, timings and decisions.
+decision to agree on all three traces. Under the numerical interval rule
+above, bound each signed voltage extremum, integrated through-charge,
+and dead-time, overlap or low-side on interval in its own units. Include
+the uncertainty of both threshold crossings when bounding a duration.
+For a zero-overlap limit, disjoint enclosures of the HS and LS
+above-threshold intervals over the entire edge establish zero overlap.
+Grade each quantity separately and apply §0.6 to resolved reverse-voltage
+excursions. Record the steps, measurements, error bounds and decisions.
 An unresolved edge stays ungraded under §0.7. For high-duty `DT`, also
 refine both complete voltage windows and verify the stimulus per §0.5
 before grading timing.
-
-**Numerical intervals for voltage limits (`VABS`, `VRIP`, `VRIP-PFM`).**
-For three matched resolutions, let x₀, x₁ and x₂ be the unrounded values
-from coarsest to finest for one signed extremum or filtered peak-to-peak.
-Use [x₂ − u, x₂ + u], with u at least max(|x₂ − x₁|, |x₁ − x₀|).
-Record how the remaining timestep error is bounded and enlarge u to cover
-it. For example, if subsequent absolute changes on halving are bounded by
-a factor 0 ≤ q < 1 times the preceding change, their sum is at most
-|x₂ − x₁| q/(1 − q). Justify q for the resolved edge or burst using a
-validated convergence rate for that observable. An independently bounded
-reference solution can also supply the error bound. For two pins on the
-same netlist node, their voltage difference is identically zero. A single
-observed ratio or three identical rounded readings cannot establish a
-bound for a varying waveform.
-
-Compare before rounding. For an inclusive maximum, pass when the upper
-interval endpoint is at or below the limit and record a violation when
-the lower endpoint is above it. For an inclusive minimum, pass when the
-lower endpoint is at or above the limit and record a violation when the
-upper endpoint is below it. Refine while the interval includes both
-allowed and disallowed values or the error estimate lacks support.
-If either remains unresolved, leave
-that check ungraded under §0.7 and retain any independently resolved
-violation. Apply §0.6 to resolved reverse-voltage excursions.
 
 For `DT`, grade the first high-side turn-on after each idle interval as a
 restart. Start the edge window at the idle baseline immediately before
@@ -593,12 +613,16 @@ Require the mean to change by ≤ 1 mV on each halving. Filter each
 refined trace with the initial state y = VOUT at the start of the
 pre-step settling window, and use the interior extrema of the filter
 definition for crossings and maxima. Grade peak deviation
-over the full observation independently once its changes are ≤ 1 mV and
-the peak-limit decision agrees at all three resolutions.
+over the full observation independently. Require changes ≤ 1 mV and
+agreement of the peak-limit decision at all three resolutions. Bound the
+remaining error in the unfiltered peak deviation, including its settled
+reference mean, and compare the entire interval with the row maximum.
 
 For a confirmed final entry, require its time to change by ≤ T/200 on
-both halvings and the timing decision to agree on all three traces. Entry
-exactly at the deadline meets the timing limit if VOUT stays in band.
+both halvings and the timing decision to agree on all three traces.
+Bound the entry time from ramp onset, accounting for uncertainty in the
+filtered trace and the band center through confirmation. An upper endpoint
+at the deadline meets the timing limit if VOUT stays in band.
 The deadlines from ramp onset are 50 µs (P-T `TRAN`), 25 µs (P-S `TRAN`)
 and 100 µs (both `TRAN-LINE`). A resolved excursion outside the band at or
 after the deadline proves **failed recovery timing**, even without a
@@ -606,8 +630,8 @@ confirmed final entry. On each refined, 20 MHz-filtered trace take the maximum a
 deviation from its settled mean between the deadline and the common
 observation end, including both endpoints. Require all three maxima to
 exceed the row's half-width, their changes to be ≤ 1 mV on both halvings,
-and the finest maximum minus
-the larger change to exceed the half-width. Record the time and magnitude
+and the lower endpoint of the numerical interval for the finest maximum
+deviation to exceed the half-width. Record the time and magnitude
 of the excursion. Leave an unobserved final entry time unknown. Refine
 borderline decisions and extend short traces for settling or confirmation.
 If evidence remains inconclusive, leave only the affected grade ungraded
@@ -699,24 +723,28 @@ consecutive halvings**, require each trace's peak deviation to change by
 at most 1 mV and its recovery time by at most T/200.
 
 For each metric, let A and S be its averaged and switched values in the
-same units. Evaluate the signed margin M = (3A − 10|S − A|)/10 using the
-full-precision extracted values. Use exact arithmetic on those values for
-the boundary comparison, before rounding for display. Let δ be the larger
-of the two absolute changes in M across the last three resolutions. Once
-both traces meet the convergence tests above, grade each metric as follows.
+same units. Evaluate M = (3A − 10|S − A|)/10 with exact arithmetic on
+the extracted values or with outward rounding of the interval. Bound M
+directly or propagate supported errors u_A and u_S from the finest
+measurements. For example, |ΔM| ≤ 0.30u_A + (u_S + u_A), so
+1.30u_A + u_S covers the input errors without assuming independence.
+For recovery time, include uncertainty in the averaged peak and mean that
+set the common band, and in both final-entry times. Apply the numerical
+interval rule to M itself, retaining the two observed changes in M as
+a floor on its error bound.
 
-- If M is exactly zero at all three resolutions, the inclusive 30 % limit
-  passes with margin zero. For example, A = 10 mV and S = 13 mV at each
-  resolution meet the peak-deviation limit.
-- If all three margins have the same nonzero sign and the finest |M|
-  exceeds δ, grade by that sign (positive passes, negative fails).
-- Otherwise continue halving both steps. A sign change, equality only in
-  the rounded report, or a margin still within its observed variation
-  cannot establish a boundary pass. An unresolved comparison stays ungraded
-  under §0.7.
+Require the three margin decisions to agree and both traces to meet the
+refinement tests. Pass if the lower margin endpoint is ≥ 0 and fail if
+the upper endpoint is < 0. Refine if either check is inconclusive or the
+interval spans both outcomes. An unresolved comparison stays ungraded
+under §0.7. An independently
+established exact equality has interval [0, 0] and passes. For example,
+three measurements of A = 10 mV and S = 13 mV give M = 0 each time.
+With A exact and S uncertain by 0.01 mV, M spans −0.01 to +0.01 mV
+and the peak comparison stays open.
 
-Record both timesteps, A, S and M at each resolution for each metric.
-Retain all three matched margins per sampled die for the §0.5 cohort test.
+Record both timesteps, A, S and M at each resolution, the finest margin
+interval and its justification. Retain these per die for the §0.5 cohort.
 
 **Soft-start peak convergence (`SS`, both tiers).** The 3 pF winding
 capacitance carries C·dV/dt from each SW edge into VOUT, and the output ESL
@@ -748,8 +776,8 @@ deadline (1 ms P-T, 500 µs P-S after that trace's origin), test the maximum
 filtered VOUT from the origin through the deadline, including the endpoints
 and interior extrema below. Require complete coverage on all three traces,
 origin shifts ≤ 1 ns and maximum changes ≤ 1 mV on both halvings. If all
-three maxima are below 90 % and the finest maximum plus the larger change
-is still below 90 %, record **failed startup timing**, even if the eventual
+three maxima and the upper endpoint of the finest maximum's numerical
+interval are below 90 %, record **failed startup timing**, even if the eventual
 crossing time is unknown. A resolved crossing exactly at the deadline
 meets the upper limit. A missing origin, truncated trace or unresolved
 crossing decision leaves timing ungraded. Retain independently resolved
@@ -929,9 +957,9 @@ bracket cannot be found.
 
 **Active-valley resolution.** The +1 mA decision above depends on the
 minimum active-cycle current, so convergence of peak current and high-side
-on-time alone does not qualify it. In both PWM and PFM, apply the §0.4 step
-refinement to the active valley, including the low-side turn-off and zero
-crossing through the end of freewheel. Repeat until the valley's +1 mA
+on-time alone does not qualify it. In both PWM and PFM, apply the §0.4
+numerical interval and step refinement to the active valley, including
+the low-side turn-off and zero crossing through the end of freewheel. Repeat until the valley's +1 mA
 threshold decision and the resulting bracket endpoints are unchanged by a
 further halving. A valley whose decision or endpoint still changes is
 unresolved: leave the bracket, the loads that depend on it and the affected
@@ -972,7 +1000,8 @@ respective 27 °C bound).
 
 Report the final-window mean at the finest resolution. For a bounded
 cell, take the range of both window means across the three resolutions
-and expand each end by the largest same-window change on either halving.
+and expand each end by the larger supported error bound for the two
+finest window means.
 Pass when the upper end is at or below the cell limit and fail when the
 lower end exceeds it. If the range straddles the limit, refine again and
 extend the hold if needed to resolve window drift. Record the steps,
@@ -1010,9 +1039,9 @@ through the event, including the hold for the trip. Keep the fixture
 and ramp rates fixed. Match the same unambiguous, powered release or
 trip across the last three resolutions (two consecutive halvings).
 For each event, take the smallest and
-largest bracketing VIN values across these traces and expand each end by
-the larger absolute change in the interpolated event voltage over the two
-halvings. Record the interpolated voltages, brackets and resulting
+largest bracketing VIN values across these traces. Expand each end by the
+supported error bound for the interpolated event voltage, including the
+uncertainty in its crossing time. Record the voltages, brackets and resulting
 intervals. Refine further when a grade remains borderline.
 
 Grade the C-full rising threshold independently. Pass when the entire
@@ -1036,8 +1065,8 @@ is powered and continuously in lockout from its first valid state
 through the top of the specified release range (VIN 2.8 V). Use the signed
 distance to the switching threshold, positive on the lockout side. If its
 minimum over VIN from the first valid state through 2.8 V is positive on all
-three traces and the finest minimum exceeds the larger change over the two
-halvings, record **failed rising threshold**, even if the rail later
+three traces and the lower endpoint of its numerical interval exceeds
+zero, record **failed rising threshold**, even if the rail later
 collapses before the 5.5 V endpoint. Report release voltage as unobserved
 and falling threshold and hysteresis as ungraded. Power validity above 2.8 V
 affects only those ungraded items. An invalid rail, a
@@ -1180,8 +1209,9 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   divide each integral by its window duration. For two successive halvings,
   require each mean to change by at most 0.01 mV (one tenth of the edge
   tolerance) and both means to be within 0.1 mV of the edge on all three
-  runs. Apply this test to deterministic corners, sampled dies and their
-  controls. A new offset starts a new refinement sequence. Record the
+  runs. Each finest mean's numerical interval must also lie within that
+  0.1 mV band. Apply this test to deterministic corners, sampled dies and
+  their controls. A new offset starts a new refinement sequence. Record the
   offset, steps, both means and their individual edge decisions. Grade
   timing on the finest trace meeting both the stimulus and edge convergence
   tests. At rated load, require a positive low-side on interval in **every
@@ -1313,10 +1343,9 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   statistics.
 
 **Numerical decisions for accuracy and frequency.** Use the last three
-matched timestep resolutions specified below. For each individual metric x
-take u as the larger of its last two absolute changes, including any larger
-propagated input uncertainty specified below. Use the finest x ± u and
-require the individual limit decision to agree at all three resolutions.
+matched timestep resolutions specified below. Bound each individual metric
+under §0.4, including the input intervals specified below. Use the finest
+x ± u and require agreement on the individual limit at all three resolutions.
 An interval wholly inside an inclusive limit passes. An interval wholly
 beyond one limit fails. Refine an interval that straddles a limit.
 
@@ -1324,13 +1353,18 @@ beyond one limit fails. Refine an interval that straddles a limit.
 accuracy, frequency, the two transient `LOOP` margins, both `OCP` trip-current
 endpoints, every `DT` statistic (minimum and maximum dead time, overlap
 duration, through-charge and the high-duty low-side on-time) and the AC `LOOP`
-phase-margin, crossover and reciprocal gain-margin statistics. For the `OCP`
-and `DT` quantities, each die's u is its larger last-two change at the
-§0.4 refinements, and every die is recomputed at all three resolutions on the
-same pulse and membership. For the AC statistics, each die's u is the width of
-the contact bracket propagated to that quantity. For each required full-cohort bound recompute the mean
-and sample standard deviation s at each resolution over the identical
-declared membership.
+phase-margin, crossover and reciprocal gain-margin statistics. For each
+timestep-derived input xᵢ, use a supported bound uᵢ on the error of that
+die's finest value under §0.4. If its interval is asymmetric, use the
+greater distance from xᵢ to either endpoint. For `DT` and `OCP`, match the
+same commanded events on all refinements. For a per-die minimum or maximum,
+take the minimum or maximum, respectively, of all lower endpoints and of
+all upper endpoints, so the limiting event can change. For the AC statistics
+use the width of the contact bracket propagated to the die's quantity.
+
+For each required full-cohort bound recompute the mean and sample standard
+deviation s at each resolution over the identical declared membership.
+If any required die lacks an error bound, the endpoint stays open.
 Widen each finest mean ± 3s endpoint by mean(u) +
 3√(Σu²/(N − 1)) on either side. The first term bounds the change in mean.
 The second bounds the change in 3s because subtracting the mean cannot
@@ -1388,9 +1422,11 @@ refinement and halve both steps over the complete windows. Confirm settling
 and the same mode at each resolution. On two successive halvings require
 each voltage mean to change by ≤ 0.01 % of its nominal value (setpoint,
 0.600 V and 1.200 V respectively). Recompute both fractional errors at
-each step. For the tap error also propagate the individual mean-voltage
-intervals through 2 × mean(Vtap) / mean(Vraw) − 1, using opposite endpoints
-of numerator and positive denominator. For each metric apply the numerical
+each step. Bound each finest voltage mean under §0.4. Divide the VOUT
+interval by the positive setpoint and subtract one for the output error.
+For the tap error propagate the Vtap and Vraw intervals through
+2 × mean(Vtap) / mean(Vraw) − 1 using opposite endpoints, after verifying
+the Vraw lower endpoint is positive. For each metric apply the numerical
 decision rule above to the individual limits and each required ±3s bound.
 
 **Loop mismatch fixtures (both tiers).** In each of the nine local
@@ -1426,11 +1462,12 @@ statistic open (§0.7). Keep disabled controls separate.
 For the transient comparison, group enabled dies by tier, cell, setpoint,
 step direction, trigger and extraction style. Grade peak deviation and
 recovery time separately. Apply §0.4 to each die's margin M for that
-metric, retaining resolved equalities as zero. At each of the last three
-matched refinement levels compute B = mean(M) − 3s(M) on the same frozen
-dies. Use each die's §0.4 variation δ as its u in the numerical
-uncertainty rule above. Compare before rounding. Pass the cohort bound if all three
-B values and the lower end of the widened finest interval are ≥ 0. Fail
+metric, retaining independently established equalities as zero. At each of
+the last three matched refinement levels compute B = mean(M) − 3s(M) on
+the same frozen dies. Use each die's supported §0.4 margin error bound
+as its u in the widening of B. Compare before rounding. Pass the cohort
+bound if all three B values and the lower end of the widened finest
+interval are ≥ 0. Fail
 it if all three B values and the upper end are < 0. Otherwise refine the
 whole cohort together, even when every individual margin passes. Leave the bound ungraded under §0.7
 while the decision is ambiguous or any required die's margin is missing
@@ -1453,16 +1490,16 @@ For every candidate repeat the raw-output mean measurement using the
 integration, matched settled windows and two timestep halvings specified
 for Vraw at the divider endpoints above. Keep the die, code, fixture and
 startup history fixed on each replay. Require both mean changes to be
-≤ 0.01 % of 1.200 V (120 µV). Use the larger absolute change as u. For a
-finest unrounded mean m, bracket the absolute error e = |m − 1.200 V|
+≤ 0.01 % of 1.200 V (120 µV). Bound the finest unrounded mean m with
+its supported §0.4 uncertainty u. Bracket the absolute error e = |m − 1.200 V|
 by [max(0, e − u), e + u]. Record each code's means, error interval and
 whether the sweep brackets 1.200 V.
 
 Select a unique winner only if it minimizes the error at all three
 resolutions and its upper error bound is below every competitor's lower
-bound. Use the lowest numeric code among tied minima only when the same
-codes tie at full precision at all three resolutions and their intervals
-are separated from every higher error. Apply the same selection at
+bound. Use the lowest numeric code among tied minima only when their
+equality is independently established and their error intervals are
+separated from every higher error. Apply the same selection at
 saturation. Continue halving while the ordering is ambiguous. If it
 remains unresolved, record the candidates and leave calibration and
 dependent grades ungraded. Retain the die or control in the §0.7 counts.
@@ -1480,13 +1517,14 @@ settled PWM periods per §0.4. Minimize the absolute difference from
 the tier's nominal frequency using the unrounded measurements. Choose
 the lowest numeric code among resolved equal minima.
 
-Repeat with halved timesteps over the same period indices. For each code
-take the larger change in absolute error over the last two halvings as
-its observed numerical variation. Accept a unique minimum when its finest
-error plus that variation is below every other code's finest error minus
-its variation and the same code wins at all three resolutions. Apply the tie rule only
-when the minimum errors agree exactly at full precision at all three
-resolutions and are separated from all higher errors by the same test.
+Repeat with halved timesteps over the same period indices. Bound each
+code's frequency using the crossing-time intervals under “Frequency
+measurement on replay” below. Propagate that interval through the
+absolute difference from nominal and apply §0.4 to the resulting error.
+Accept a unique winner when its upper error bound is below every other
+code's lower bound and the same code wins at all three resolutions.
+Apply the tie rule only to independently established equal minima whose
+error intervals are separated from all higher errors.
 Continue refining an ambiguous ordering. If it stays unresolved, record
 the candidate codes and errors and leave the calibration and its dependent
 grades ungraded under §0.7.
@@ -1584,9 +1622,11 @@ when its frequency enters the drift calculation.
 
 On two consecutive halvings require each boundary crossing time to change
 by ≤ 0.1 ns and each resulting frequency by ≤ 0.01 % of nominal. Bound
-each elapsed time using the observed variations of both timestamps (the
-larger change over the two halvings at each end). Invert the positive
-duration interval and multiply by the period count to bound its frequency.
+each timestamp under §0.4. For elapsed time subtract the latest possible
+first crossing from the earliest last crossing for its lower endpoint,
+and the earliest first from the latest last for its upper endpoint.
+Require a strictly positive lower duration before inverting the interval.
+Multiply the result by the period count to bound the frequency.
 Propagate these intervals through the total error and the **four**
 frequency terms in the paired drift, adding
 the absolute error contributions conservatively. Apply the numerical

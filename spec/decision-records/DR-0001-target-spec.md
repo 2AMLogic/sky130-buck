@@ -138,6 +138,12 @@ Report the worst charge and gate-overlap interval by direction. For an
 idle restart, apply the zero-overlap and per-edge charge limits and report
 those grades separately from paired dead time (spec §0.4).
 
+At the 20 ns target ceiling, consider three estimates of 19.975, 19.983
+and 19.989 ns. Both changes fit the 10 ps refinement tolerance. If each
+later change is +¾ of the preceding change, another 18 ps remains and the
+limit of the sequence is 20.007 ns. Even a verified contraction bound of
+¾ therefore leaves this edge open at the third resolution.
+
 ### 3.2 High-side PMOS, low-side NMOS, no bootstrap
 
 **High-side: `pfet_g5v0d10v5`. Low-side: `nfet_g5v0d10v5`.**
@@ -767,11 +773,11 @@ comparison ungraded under spec §0.7.
 For both peak deviation and recovery time, the absolute switched/averaged
 difference must be at most 30 % of the averaged value. For example,
 final entries at 4 µs (averaged) and 8 µs (switched) fail the comparison.
-An exact 30 % difference reproduced across both timestep halvings passes
-once the traces meet the convergence tests in spec §0.4. Carry its zero
-margin into the sampled-die statistics in spec §0.5. For each transient
-metric the full cohort must also resolve its lower 3σ bound across the
-same three refinement levels.
+Use the spec §0.4 interval for each comparison margin. A lower endpoint
+of zero meets the inclusive limit. An exact 30 % difference established
+independently gives a zero margin. Carry each die's bounded margin into
+the spec §0.5 statistic for that metric. The widened lower 3σ endpoint
+must also resolve the decision for the full sampled cohort.
 Use all 145 fixtures (129 plus the 16 VDDC endpoint-pair runs of spec §0.2) per deterministic operating point and the all-typical
 fixture and per-cell distributions in spec §0.5 for local mismatch. The large
 mode-crossing step remains in `TRAN`; `MODE`, `VACC` and `VRIP-PFM` cover
