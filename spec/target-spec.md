@@ -81,7 +81,11 @@ sections, listed explicitly from the pinned combined deck**: `sf_ll`, `sf_hh`,
 produced by the C-skew calibration in §0.5. The combined deck documents
 `sf_lh` in its header comment but defines no `.lib sf_lh` block, so that
 combination is **not runnable**: the high-duty `DT` grade stays open under
-§0.7 for the slow-N/fast-P, low-R/high-C combination unless a decision
+§0.7 for the **fast-N/slow-P**, low-R/high-C combination (at 27 °C,
+|VGS| = 3 V and |VDS| = 50 mV, 10/0.5 µm power-FET probes in the pinned deck
+give N/P current magnitudes of 226/63 µA at `sf`, 217/67 at `tt` and 207/70 at
+`fs`, so `sf` is the fast-N/slow-P section; the decision record reproduces
+this probe before relying on it) unless a decision
 record shows from the run data that the C-rc, C-full and C-skew points bound
 it or accepts a qualified substitute. List all 21 points and the `sf_lh`
 disposition with the result. `klt pdk corners --pdk sky130A` reads the golden
@@ -147,6 +151,11 @@ style and grade each population separately.
 Grade each **C-full** row at its worst combination of §0.2 external-part
 tolerances. For deterministic `LOOP`, `TRAN` and `TRAN-LINE`, report the
 worst result over the 145 named fixtures. That claim covers only this set.
+For `VACC` and `SS`, the worst-combination claim covers only each row's own
+fixture set plus the 16 VDDC-endpoint runs of §0.2. A VDDC endpoint combined
+with non-typical output parts (for example 0.5 µF at VDDC with a 5 µF
+output capacitor) is not run for those rows and is ungraded, unless a
+decision record shows how the tested fixtures bound it.
 
 ### 0.2 External parts (the parts every efficiency, ripple, transient and stability number assumes)
 
@@ -466,7 +475,18 @@ one SW pulse per oscillator cycle for ≥ 100 consecutive settled periods.
 Divide the number of complete periods by the elapsed time between the
 first and last SW rising edges. Count the first crossing of half the local
 supply on each commanded high-side pulse. Rated load requires CCM even if the
-bracket cannot be found. At every load that requires CCM, confirmed skipping
+bracket cannot be found.
+
+**Active-valley resolution.** The +1 mA decision above depends on the
+minimum active-cycle current, so convergence of peak current and high-side
+on-time alone does not qualify it. In both PWM and PFM, apply the §0.4 step
+refinement to the active valley, including the low-side turn-off and zero
+crossing through the end of freewheel. Repeat until the valley's +1 mA
+threshold decision and the resulting bracket endpoints are unchanged by a
+further halving. A valley whose decision or endpoint still changes is
+unresolved: leave the bracket, the loads that depend on it and the affected
+frequency grades and paired statistics open, and carry each unresolved
+endpoint into the §0.7 counts with its reason. At every load that requires CCM, confirmed skipping
 or a valley at or below +1 mA on a settled trace fails `MODE`. An invalid
 trace leaves that mode check ungraded. If the bracket is missing, leave the
 endpoint and any loads that depend on it ungraded. If there is no qualifying
@@ -878,6 +898,16 @@ inconclusive evidence leaves the affected check ungraded.
   report 0/300 demonstrated passes and conditional yield N/A. Neither case
   requires a fixed-load 3σ statistic, and all other required grades still
   apply.
+- **Uncertainty of conditional yield.** Report each observed pass fraction
+  together with its denominator (applicable, graded dies) and the exact
+  one-sided 95 % Clopper-Pearson lower bound on the pass probability, for
+  each applicable population separately (per load, metric, extraction style
+  and tier). For k passes in n independent draws with k = n the bound is
+  0.05^(1/n): 5.0 % for 1/1 and 99.01 % for 300/300. The mean ± 3σ of a
+  circuit metric is a statement about that metric and is not a yield bound.
+  A population-yield claim requires n ≥ 300 applicable graded dies; a
+  smaller applicable cohort keeps the observed fraction and its bound, and
+  leaves any population-yield claim open.
 - Retry an ungraded die with its original frozen draw. Retain its run
   history and count the die once. Additional draws cannot replace missing
   members of the declared cohort.
