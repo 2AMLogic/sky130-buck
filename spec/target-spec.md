@@ -705,31 +705,54 @@ refine both complete voltage windows and verify the stimulus per §0.5
 before grading timing.
 
 **Charge event window and leakage (`DT`).** Integrate through-charge over
-fixed, non-overlapping event windows. Subtract the steady background first:
-take the background as the median of max(0, min(I_HS, I_LS)) over a quiet
-5 ns interval that ends at or before the first gate transition of the event,
-and integrate the excess above it. The interval is quiet only if it lies
-wholly after the end of the preceding event's window (below) and contains no
-gate transition of either switch; take the latest such interval. Do not
-shorten it or accept a partly quiet one. If no quiet 5 ns interval exists
+fixed, non-overlapping event windows defined against the observed gate
+commands. An event window starts at the event's first gate transition and
+ends at the earlier of the next recorded command's first gate transition and
+50 ns after the first transition. Windows are never delayed or shortened to
+wait for a previous tail to clear, so the start of every edge is kept.
+
+*Background.* Take the background as the median of max(0, min(I_HS, I_LS))
+over the latest quiet 5 ns interval that ends at or before the first gate
+transition of the event and contains no gate transition of either switch.
+Do not shorten it or accept a partly quiet one. Qualify the background
+independently of any charge cutoff: report the minimum and maximum of
+max(0, min(I_HS, I_LS)) over that interval as [b_lo, b_hi] (a tail from the
+previous event inside the interval widens it). Bound the event's excess
+charge from above with b_lo and from below with b_hi, and when the interval overlaps the previous event's window or its
+observed tail (t_tail below) take b_lo = 0 regardless of the measured
+minimum, so residual current
+from a prior event is carried as an uncertainty and is never subtracted as
+if it were the new edge's own background. If no quiet 5 ns interval exists
 (for example a low-side on-time under 5 ns between two commutations in the
 high-duty `DT` cell), the charge grade of that edge stays open under §0.7:
-the edge neither passes nor fails on the charge limit. An event window starts at that first transition and ends at the
-first instant at or after both switches' on-interval unions (above) have
-settled, at which the excess stays within ±1 % of the 0.25 nC limit
-per 10 ns (equivalently, below 0.25 pC/ns) through the end of the window, but
-never later than the next event's start or 50 ns after the first transition,
-whichever is earlier. A tail that crosses the end of a window belongs to
-the event that started it (the following event's window then starts after
-the tail is cut and its background is taken again). The charge is reported for
-that window with the background excluded, so a window length change cannot move the
-result by more than the 2.5 pC tolerance of the convergence test. Record the
-background and the window ends.
+the edge neither passes nor fails on the charge limit.
+
+*Charge and omitted tail.* Integrate the excess over the whole event window.
+The settling instant t_s is the first instant at or after both switches'
+on-interval unions (above) have settled at which the excess stays below
+0.25 pC/ns (±1 % of the 0.25 nC limit per 10 ns) through t_s only as a
+marker: it does not end the integral. Charge after t_s up to the window end
+is integrated. Charge beyond the window end (a tail that crosses into the
+next event or past 50 ns) is bounded conservatively by
+0.25 pC/ns × (t_tail − t_end), where t_tail is the last instant the excess
+is observed at or above 0.025 pC/ns, or, when that cannot be established
+from the saved waveform, by 0.25 pC/ns × the remaining record length. The
+reported charge is the interval [Q_lo, Q_hi] from the integral, the
+omitted-tail bound and the [b_lo, b_hi] background uncertainty, plus the
+§0.5 numerical uncertainty. The tail belongs to the event that started it:
+its omitted charge is added to that event's upper bound and is not
+subtracted again from the next window. Pass only if Q_hi is below the
+limit, fail only if Q_lo is at or above it, and leave the edge open under
+§0.7 if the interval straddles the 0.25 nC limit. This applies to commanded
+transfers and idle restarts in both tiers and to the per-die maximum used by
+`MC`, which takes the maximum of each die's resolved charge interval and
+stays open if any endpoint straddles. Record the background interval and
+its [b_lo, b_hi], the window ends, t_s and the tail bound.
 
 For `DT`, grade the first high-side turn-on after each idle interval as a
 restart. Start the edge window at the idle baseline immediately before
-the turn-on transient and extend it through the full charge tails and
-ringing, ending at the boundary defined below. Check for zero simultaneous
+the turn-on transient and extend it to the event window end defined above, with the
+omitted-tail bound and background interval of that rule. Check for zero simultaneous
 above-threshold gate drive using the on-interval unions of the DR §3.1
 detector (every segment's local gate voltage against its own threshold). Independently integrate the direct VIN-to-GND channel current
 (DR §3.1) over the restart edge window and apply the 0.25 nC per-edge

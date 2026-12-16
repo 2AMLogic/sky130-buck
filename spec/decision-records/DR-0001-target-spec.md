@@ -138,9 +138,12 @@ This follows the distinction between screening and grading in
 [gf180-buck DR 0007](https://github.com/2AMLogic/gf180-buck/blob/0aff28c2/spec/decision-records/0007-deadtime-detector-vs-corner-vth.md).
 
 Independently integrate direct cross-conduction over each complete
-commutation and idle restart, over the event window of spec §0.4 (fixed
-boundaries, not "through the tails"), with the steady background current
-subtracted as defined there. With channel currents positive
+commutation and idle restart, over the event window of spec §0.4 (bounded by
+the next recorded command or 50 ns, with the charge after the settling
+marker integrated and any tail beyond the window carried as a conservative
+upper bound), with the steady background current subtracted as an interval
+[b_lo, b_hi] as defined there. A charge interval that straddles 0.25 nC
+leaves the edge open under spec §0.7. With channel currents positive
 VIN → SW (HS) and SW → GND (LS), the common through-current is
 max(0, min(I_HS, I_LS)).
 Use channel currents separated from diode, gate and capacitive currents.
