@@ -75,11 +75,11 @@ integrator reads first. A ratified row is a design-to target, never "met".
 | `EFF` Peak conversion efficiency | ≥ 86 % at 3.3 V → 1.8 V, 100 mA, including wires and extracted metal, excluding inductor core and AC loss | ≥ 90 % at the same point, integrated over whole bursts in PFM |
 | `EFF-LOAD` Efficiency at full load, all corners | reported (no floor ratified) | reported |
 | `VRIP` Output voltage ripple (CCM) | ≤ 20 mVpp at 1.8 V, 20 MHz bandwidth | ≤ 20 mVpp |
-| `VRIP-PFM` Output voltage ripple (PFM) | ≤ 3 % of VOUT | ≤ 1.5 % of VOUT |
+| `VRIP-PFM` Output voltage ripple (PFM) | ≤ 54 mVpp at 1.8 V over confirmed bursts, including at 90 % of the corner boundary load | ≤ 27 mVpp with the same method |
 | `IQ` Quiescent current (no-load / PFM) | ≤ 60 µA across C-full, including 27 and 125 °C | ≤ 25 µA across C-full |
 | `IQ-SD` Shutdown current | ≤ 1 µA at 27 °C, ≤ 10 µA at 125 °C | ≤ 0.5 µA, ≤ 5 µA |
-| `TRAN` Load-step transient | 10 % → 90 % step: ≤ 10 % deviation, back within ±2 % in 50 µs | ≤ 5 % deviation, ±1 % in 25 µs |
-| `TRAN-LINE` Line-step transient | ≤ 5 % deviation, back within ±2 % in 100 µs | same |
+| `TRAN` Load-step transient | 10 % → 90 % step: ≤ 10 % deviation, back within ±2 % of the settled output in 50 µs | ≤ 5 % deviation, back within ±1 % of the settled output in 25 µs |
+| `TRAN-LINE` Line-step transient | ≤ 5 % deviation, back within ±2 % of the settled output in 100 µs | same |
 | `LOOP` Control and stability | Voltage-mode PWM, type-III, PM ≥ 45°, GM ≥ 10 dB, crossover 100–200 kHz. CCM cross-check at 237.5 ↔ 250 mA | 200–400 kHz, 475 ↔ 500 mA |
 | `DT` Dead time and shoot-through | 3–20 ns at corner thresholds, zero overlap, ≤ 0.25 nC direct shoot-through per edge | 2 – 10 ns, ≤ 0.25 nC |
 | `SS` Soft start | 100 µs – 1 ms, monotonic, overshoot ≤ 3 % | 50 µs – 500 µs |
@@ -88,7 +88,7 @@ integrator reads first. A ratified row is a design-to target, never "met".
 | `TSD` Thermal shutdown | system thermal protection required, sized from fault dissipation (2.0 A inductor peak limit) | 150 °C trip, 10 – 25 °C hysteresis |
 | `AREA` Area (macro incl. power switches) | ≤ 0.65 mm² | ≤ 0.40 mm² |
 | `AREA-EFF` Layout efficiency | utilization ≥ 0.40; dead margins ≤ 20 µm; largest empty region ≤ 15 %; tight bbox | ≥ 0.50; ≤ 10 µm; ≤ 8 % |
-| `EM` Electromigration budget | LEF DC limits × 0.8 at 250 mA, pending 125 °C qualification and li1/licon limits (DR-0001 §5.4) | same limits at 500 mA |
+| `EM` Electromigration budget | LEF DC limits × 0.8, VIN-to-HS sized from 250 mA and graded at worst extracted currents. Pending 125 °C qualification and li1/licon limits (DR-0001 §5.4) | same method with 500 mA initial VIN-to-HS sizing |
 | `PKG` Package model | 2 bond wires per power net (0.10 Ω, 2 nH each, typ) | 4 per net |
 | `PVT` PVT corner set | 5 MOS corners × −40/27/125 °C × 4 VIN points = 60 (+72 R/C corners where a row names them) | same |
 | `MC` Statistical matrix | Mismatch Monte Carlo N ≥ 300 in 9 cells; process Monte Carlo N ≥ 300; bounds at 3σ | same |

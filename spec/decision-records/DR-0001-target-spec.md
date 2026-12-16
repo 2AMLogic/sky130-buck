@@ -37,8 +37,8 @@ argued below:
 
 ## 2. Departures from the README draft
 
-One number in the README's table moved (the stretch `VRIP` bound, 10 mV to
-20 mV, §4.4: the draft value is below the analytic worst case of its own fixture).
+Both tiers use a 20 mV CCM ripple allocation at 1.8 V. This replaces the
+stretch draft’s 10 mV value (§4.4).
 Two further things changed:
 
 - **The input range.** The README prose said "3.3 V–5.0 V" and the table said
@@ -299,16 +299,14 @@ at L −20 % and VIN 5.5 V; spec §0.2). Target: 1 nH × 5.5 V / 1.76 µH = **3.
 stretch: 1 nH × 5.5 V / 0.8 µH = **6.88 mV**, because the stretch inductor halves L.
 At the worst P-T case (ΔIL 0.405 A, f 1.7 MHz, Ceff 5 µF,
 ESR 10 mΩ) that is 5.96 + 4.05 + 3.13 = **13.14 mV**, a factor 1.5 under the 20 mV bound.
-Stretch worst case at 1.8 V: 3.27 + 4.45 + 6.88 = **14.60 mV**; at VOUT 2.5 V
-3.68 + 5.01 + 6.88 = 15.57 mV, reported not graded. The first draft carried the
-target-fixture ESL figure (2.1 mV, on-time slope only) into the stretch row, which
-put the analytic worst case (12.35 mV) over the 10 mV bound the README draft
-carried; the stretch `VRIP` bound is therefore **moved from 10 mV to 20 mV**, the
-target's, to where the arithmetic lands with margin (5.4 mV). The README row is
-updated with it. The 20 MHz filter does not remove the fsw-rate ESL term;
-at typical parts 1.5 + 0.6 = 2.0 mV (plus ESL). Ripple is not the hard row. The 20 MHz
-first-order filter in `VRIP` removes switching-edge spikes while keeping the
-ΔIL/(8fC), ESR and ESL terms.
+The sum of the three component p-p bounds is **14.60 mV** for stretch at
+1.8 V (3.27 + 4.45 + 6.88 mV) and **15.57 mV** at 2.5 V. The component
+extrema occur at different times. The sum budgets ripple in the idealized
+fixture and leaves 5.40 mV for effects the calculation omits at 1.8 V.
+That margin supports the same 20 mV design allocation in both tiers.
+Whether the draft’s 10 mV would be met remains open. Grade the peak-to-peak
+of the combined capacitor-terminal waveform after the 20 MHz first-order
+filter. Report the 2.5 V waveform separately.
 
 The load-step first-order expectation ΔV ≈ ΔI/(2π·fc·Ceff) = 0.2/(2π × 150 kHz
 × 8 µF) = **27 mV** against a 180 mV bound (5 % of VOUT would be 90 mV, still
@@ -408,37 +406,53 @@ source establishing their temperature and lifetime applicability at 125 °C.
 | li1 | not shipped | **open item (§9)** |
 | licon | not shipped | **open item (§9)** |
 
-**Which current.** The time-average current per net. The high-side duty is
-bounded from the **loaded** operating point, not the ideal ratio: at VIN 3.0 V,
-VOUT 2.5 V, full load, max inductor DCR and hot switches,
-D = (VOUT + IOUT × (DCR + R_HS + wires))/VIN. Target: (2.5 + 0.25 × (0.18 +
-0.35 + 0.19))/3 = 0.893 (0.8775 before wires); stretch: (2.5 + 0.5 × (0.10 +
-0.175 + 0.094))/3 = 0.895. The bound is **0.90** for both tiers. The low-side
-path keeps 0.85 (its worst case is the low-VOUT, high-VIN corner, where
-(1 − D) is at most ≈ 0.82):
+**Loaded duty and sizing current.** The upper regulated output at the 2.5 V
+setpoint is 2.575 V target and 2.550 V stretch. At VIN = 3.0 V and full load,
+using the high-side switch resistance for the whole cycle gives the initial
+duty estimates (2.575 + 0.250 × 0.720)/3 = 0.9183 and
+(2.550 + 0.500 × 0.369)/3 = 0.9115 before on-die routing.
+The corresponding estimates for mean HS current are 229.6 and 455.8 mA.
 
-| Net | Current |
-|---|---|
-| SW → inductor → VOUT | IOUT (the whole inductor current) |
-| VIN → high-side switch | 0.90 × IOUT |
-| Low-side switch → GND | 0.85 × IOUT |
+For CCM, use volt-second balance with the routed resistances. With D the
+high-side duty and I the average inductor current, the first-order balance is
 
-This spec's PFM boundary never reverses the inductor current; a later record
-could add a forced-CCM mode that does, and the time average still would not
-exceed IOUT, so the unidirectional budget at IOUT is the conservative choice
-either way. Width = current / (limit × 0.8), **net of
-slot width**; cuts = ⌈current / (per-cut limit × 0.8)⌉ per level.
+```text
+VOUT + I × R_common = D × (VIN − I × R_HS) − (1 − D) × I × R_LS
+```
 
-| Net | IOUT | met1/met2 | met3/met4 | met5 | mcon | via | via2/via3 | via4 |
+`R_common` includes inductor DCR, SW routing and SW bond wires. `R_HS` and
+`R_LS` include the respective switch on-resistance, routed supply or return
+path and bond wires. Extract these paths and verify regulation and duty at
+the high end of `VACC` as well as the other operating corners. The switched
+runs include dead time, ripple and current distribution for the final
+current calculation.
+
+Size the VIN-to-HS path initially at the tier’s full rated load, equivalent to
+unity duty for the inductor contribution. Use full load for the SW path. The
+LS return starts at 0.85 × rated load, based on the low-VOUT, high-VIN corner.
+Widths are rounded up to whole micrometers using current divided by the
+margin-adjusted limit, **net of slot width**. Cuts are rounded up using
+current divided by the margin-adjusted per-cut limit at each level.
+
+| Net | Sizing current | met1/met2 | met3/met4 | met5 | mcon | via | via2/via3 | via4 |
 |---|---|---|---|---|---|---|---|---|
 | **Target, 250 mA** | | | | | | | | |
-| SW, VOUT | 0.250 A | 112 µm | 46 µm | 31 µm | 869 | 1 078 | 652 | 126 |
-| VIN → HS | 0.225 A | 101 µm | 42 µm | 28 µm | 782 | 970 | 586 | 113 |
+| SW, VOUT and VIN → HS | 0.250 A | 112 µm | 46 µm | 31 µm | 869 | 1 078 | 652 | 126 |
 | LS → GND | 0.2125 A | 95 µm | 40 µm | 27 µm | 738 | 916 | 554 | 107 |
 | **Stretch, 500 mA** | | | | | | | | |
-| SW, VOUT | 0.500 A | 224 µm | 92 µm | 62 µm | 1 737 | 2 156 | 1 303 | 252 |
-| VIN → HS | 0.450 A | 201 µm | 83 µm | 56 µm | 1 563 | 1 940 | 1 172 | 226 |
+| SW, VOUT and VIN → HS | 0.500 A | 224 µm | 92 µm | 62 µm | 1 737 | 2 156 | 1 303 | 252 |
 | LS → GND | 0.425 A | 190 µm | 79 µm | 53 µm | 1 476 | 1 832 | 1 107 | 214 |
+
+Grade the RC-extracted layout at C-full and C-rc, with the tier’s package
+and passive tolerances, at all three setpoints including both `VACC` edges.
+Include full load and check for larger branch currents at lower loads and
+through the mode boundary. For each segment and via bank, average the
+magnitude of its current over whole settled PWM cycles or PFM burst
+intervals, including idle time. Include any shared supply and driver current.
+Record the maximum of these means and its corner for each path. Where the
+mean exceeds the current allocated to that path, resize it for the larger
+current, re-extract, and re-grade current density and regulation before
+signoff.
 
 What this means for the layout, stated now so the layout does not rediscover
 it:
@@ -447,8 +461,8 @@ it:
    array and taken to met3–met5, not routed as one wire (§4.1).
 2. Via arrays must be drawn over the whole array, or the per-cut limit is
    violated locally though the global count passes.
-3. `klt power` consumes a caller-written limit file: the numbers above go
-   into it, not the tool's own tech-LEF data. `klt pdk em-limits` is the
+3. Put the margin-adjusted current-density and per-cut limits in the file
+   supplied to `klt power`. `klt pdk em-limits` is the
    source of the metal numbers, and it reports li1 and licon as *not shipped*;
    those two layers are unavoidable in a FET's source/drain path and their
    limits must be pinned from the foundry documentation before the power
@@ -524,7 +538,9 @@ quantities must agree with the averaged model within ±30 %. The large
 mode-crossing step remains in `TRAN`; `MODE`, `VACC` and `VRIP-PFM` cover
 light-load operation. For the separate `VRIP` test, 1.2 × the boundary may
 exceed rated load (273.5 mA in the worst target corner at 2.5 V). Report
-the full-load point and omit only that out-of-rating second point.
+the full-load point and omit only that out-of-rating second point. For
+`VRIP-PFM`, the near-boundary load is 0.90 × I_ZC. Confirm skipped pulses
+there and report the observed mode at I_ZC (spec §0.4).
 
 **Run length, step, steady state** are fixed once in the spec §0.4 and
 restated in every result record.
@@ -678,9 +694,12 @@ that closes it.
     ≤ 50 ns cutoff and LS retry interlock on the extracted stage. The
     maximum target short-circuit inductor current is 2.0 A on any pulse
     (3.0 A stretch). Target lacks on-die thermal shutdown. The integrator
-    must limit dissipation or fuse the input, using the worst-case simulated
-    die dissipation and a package/system thermal model. The 1 ms
-    bench cannot establish indefinite short-circuit survival.
+    must limit dissipation or fuse the input. Use the worst sustained fault
+    dissipation and the package/system thermal response from the highest
+    operating junction temperature to determine how quickly protection
+    must act. Verify that it clears the fault before the junction limit, or
+    that the limited dissipation keeps the junction within its limit
+    indefinitely. The 1 ms bench alone leaves this protection unqualified.
 
 ## 10. Acceptance cross-check
 
