@@ -818,7 +818,8 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
 15. <a name="residual-15"></a>**Joint duty and dead-time feasibility.** Close with RC-extracted
     switching traces for each tier at VIN 3.0 V, the upper `VACC` edge of
     the 2.5 V setpoint and rated load. Use the tier's package and passive
-    limits. Use the deterministic corners in its `DT` row and the nine
+    limits. Use the deterministic C-full and C-rc corners in its `DT` row
+    (C-rc at VIN 3.0 V with its frozen trim codes) and the nine
     high-duty mismatch cells of spec §0.5 per tier. Each 3.0 V cell uses
     the die draws and trim codes from the matching 3.3 V cell. Apply the
     static reference offset and verify the achieved output per spec §0.5,
@@ -856,6 +857,10 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     controls, sample counts, variation witnesses and per-cell statistics.
     Verify draw retention across supply and temperature and preserve each
     die's calibration code for the rows with trim.
+    Combine the mismatch and process ensembles by the linear rule of spec
+    §0.5 (the pinned library has no section enabling both), and report
+    every required point and attempted die by disposition per spec §0.7;
+    a row with any ungraded point stays open.
 
 ## 10. Acceptance cross-check
 
