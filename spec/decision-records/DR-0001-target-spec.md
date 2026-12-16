@@ -737,10 +737,11 @@ automatic-mode waveform.
 Use the switched trace's settled pre-step switching period as the common
 window length T. Compute a trailing T-wide mean on each VOUT trace,
 including the pre-step history, and align both traces at the onset of
-the load ramp. For each trace, measure the maximum absolute post-step
-deviation from its own settled post-step mean. Center one common recovery
+the load ramp. At every §0.4 refinement, measure the maximum absolute
+deviation of each cycle-mean trace from its own settled post-step mean,
+from ramp onset through the end of the run. Center one common recovery
 band on the averaged model's settled post-step mean, with a half-width
-of 10 % of the averaged model's peak deviation.
+of 10 % of the averaged model's cycle-mean peak deviation at that resolution.
 
 For each cycle-mean trace, measure recovery time from the start of the
 load ramp to the final entry into this common band. Include the band

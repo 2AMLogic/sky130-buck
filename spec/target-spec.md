@@ -622,17 +622,26 @@ in CCM or recovery remains inconclusive. An inconclusive mode waveform
 leaves the mode check ungraded. In either case, leave the dependent
 switched/averaged comparison ungraded (§0.7).
 
-When the switched trace confirms CCM, proceed with the comparison. The
-switched and averaged traces each carry sampling error, and a die's comparison
-margin (§0.5) is a difference of the two. For the deterministic test and for
-every Monte Carlo die, refine **both** traces. Take the switched trace as in the
-`TRAN` rule above (band entry on the 20 MHz-filtered trace). Take the averaged
-trace's band entry on the unfiltered averaged trace, which has no switching edges. Rerun the averaged model with its maximum timestep halved
-from T/200, keeping the cycle-mean window at one switching period. Extract each
-trace's peak deviation and recovery time (band entry) and recompute both margins
-at every halving. For **two consecutive halvings** of each trace, require the
-peak deviation of that trace to change by at most 1 mV and its recovery time by
-at most one switching period / 200.
+When the switched trace confirms CCM, apply DR §6 to each deterministic
+run and every §0.5 die. Start both models at T/200 and refine the switched
+trace around every SW edge, candidate peak and band crossing using the
+`VABS`/`DT` refinement windows. On each rerun halve both models' background
+timesteps and the switched edge-window timestep. Match the trigger, ramp
+and observation interval across the two models and all refinements.
+
+At every resolution, align both VOUT traces at ramp onset. Use the switched
+trace's settled pre-step period T as the window length for a trailing
+time mean on both traces, including their pre-step history. From ramp
+onset through the end of the run, measure each cycle-mean trace's maximum
+absolute deviation from its own settled post-step mean. Center
+one inclusive recovery band on the averaged model's settled post-step mean
+with half-width 10 % of its cycle-mean peak deviation. Measure both recovery
+times from ramp onset to final entry into that band, with the 20-period
+confirmation and steady-state failure rule in DR §6.
+
+Recompute both comparison margins at every resolution. For **two
+consecutive halvings**, require each trace's peak deviation to change by
+at most 1 mV and its recovery time by at most T/200.
 
 For each metric, let A and S be its averaged and switched values in the
 same units. Evaluate the signed margin M = (3A − 10|S − A|)/10 using the
@@ -747,12 +756,12 @@ freewheel interval to the next burst's first high-side turn-on.
 
 Replay the same initial state and stimulus history for each of the two
 recorded times. Start one load or source ramp per run. Record the mode,
-trigger time and inductor current just before the ramp. Grade the largest
-peak deviation and longest recovery independently across the two runs for
-each direction, identifying the trigger for each. For `LOOP`, compare
-each switched result with the same load ramp in the averaged model. Measure
-recovery on both cycle-mean traces from the load-ramp onset to final entry
-into their common band, with at least 20 periods inside it (DR §6).
+trigger time and inductor current just before the ramp. For each direction,
+identify the triggers giving the largest peak deviation and the longest
+recovery. Grade those extrema independently for `TRAN` and `TRAN-LINE`.
+For `LOOP`, compare each switched run with the same load ramp in the
+averaged model using the cycle-mean peak and recovery measurements in the
+loop-comparison rule above.
 
 **Current-limit ramp (`OCP`, both tiers).** At each required VIN and setpoint,
 settle the switched converter at rated load (250 mA P-T, 500 mA P-S) and
