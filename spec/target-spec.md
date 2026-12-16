@@ -743,10 +743,15 @@ An unresolved edge stays ungraded under §0.7. For high-duty `DT`, also
 refine both complete voltage windows and verify the stimulus per §0.5
 before grading timing.
 
-**Charge per commutation or idle restart (`DT`, both tiers).** Use the
-bounds I_hi = max(0, min(I_HS, I_LS)) and I_lo defined in DR §3.1.
-I_hi is a conservative proxy and cannot establish a failure alone. A
-failure needs a lower charge bound built from I_lo.
+**Charge per commutation or idle restart (`DT`, both tiers).** Bound the
+direct VIN → HS → LS → GND current at each instant using DR §3.1.
+Save the branch currents or their supported bounds, including competing
+sources and sinks at a shared drain and the forward currents of any
+interconnect cut used. Verify Kirchhoff's current law and `0 ≤ I_lo ≤ I_hi`
+before integration. If the evidence is inconsistent, leave the affected
+segment at [0, +∞] charge pending a valid bound. Retain independently
+supported bounds on other segments. Carry both current endpoints
+through background subtraction and event allocation below.
 Mark each transfer at the driver command input. For either direction use
 the earlier of the outgoing switch's off command and the incoming
 switch's on command. For a restart use the first HS on command after
@@ -777,9 +782,9 @@ pre-command range alone cannot establish those bounds after a command.
 For example, bound leakage with the same die's static channel currents
 over the observed off-state bias range. In an interval where leakage
 could be mixed with a previous tail, use zero as its lower bound unless
-independent evidence supports a positive minimum. Where no upper bound
-tighter than the measured common current is established, allow all of I_lo
-as possible background in the lower charge estimate.
+independent evidence supports a positive minimum. If background could
+account for all of I_lo, its subtraction leaves zero as the lower bound
+on excess current. Use +∞ for an unsupported b_hi.
 
 *Charge on the saved trace.* Partition the trace at command marks, the
 boundaries of leading intervals and window ends. On each segment where
@@ -1772,14 +1777,17 @@ For a per-die maximum other than through-charge, take the largest of each.
 For the AC statistics use the width of the contact bracket propagated to
 the die's quantity.
 
-For **maximum through-charge**, compute the §0.4 joint allocation interval
-[Lᵢ, Hᵢ] for each die's required transfers in the graded direction at each
-matched resolution. This charge interval takes precedence over the
-individual-edge endpoint rule. Include the §0.4 numerical error bounds
-in the allocation constraints. When every interval at all three matched
-resolutions is finite, use each midpoint as xᵢ and half-width as uᵢ in
-the cohort widening below. Preserve any established individual,
-directional or whole-die failure.
+For **maximum through-charge**, carry both DR §3.1 current bounds
+through the §0.4 excess-charge integrals and joint event allocation.
+Use the resulting interval [Lᵢ, Hᵢ] for each die's maximum over required
+transfers in the graded direction at each matched resolution. For a
+single required edge with [0, 300] pC as in the shared-drain example,
+the die contributes [0, 300] pC to that direction. This charge interval
+takes precedence over the individual-edge endpoint rule. Include the
+§0.4 numerical error bounds in the allocation constraints. When every
+interval at all three matched resolutions is finite, use each midpoint
+as xᵢ and half-width as uᵢ in the cohort widening below. Preserve any
+established individual, directional or whole-die failure.
 
 For example, suppose two transfers in the same direction share exactly
 502 pC on one die, with no other contributors, charge or uncertainty.

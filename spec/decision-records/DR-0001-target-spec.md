@@ -37,6 +37,9 @@ and the rows are ratified in a subsequent decision record.
   two-sided windows with unresolved measurements. The `FSW` grade covers
   the tested loads in both tiers (§§0.4–0.5). Coverage between them stays
   open.
+- **Revision 2026-12-16g** (Judge and EE reviews of `c5e361b`) bounds
+  direct channel current by Kirchhoff's current law (KCL) on the SW
+  network. Spec §§0.4–0.5 carry both bounds into the edge and cohort grades.
 - **Specification**: [`../target-spec.md`](../target-spec.md)
 - **Supersedes**: the README's DRAFT target table, with the stretch ripple change documented in §2.
 - **Author**: Builder agent (drafted per #1).
@@ -160,41 +163,65 @@ or the grade stays open under spec §0.7.
 This follows the distinction between screening and grading in
 [gf180-buck DR 0007](https://github.com/2AMLogic/gf180-buck/blob/0aff28c2/spec/decision-records/0007-deadtime-detector-vs-corner-vth.md).
 
-For each commanded transfer and idle restart, integrate the excess direct
-channel current attributable to that event under spec §0.4. With currents
-positive VIN → SW (HS) and SW → GND (LS), define two bounds on the
-through-current, which is the current that flows VIN → HS → LS → GND.
-The **upper bound** I_hi = max(0, min(I_HS, I_LS)) is valid at every
-node arrangement and is a conservative proxy only. With extracted
-resistance between the HS and LS drain terminals, the HS channel can
-charge local capacitance while the LS channel discharges its own, so both
-channel currents are positive with no current across the link, and I_hi
-overstates the through-charge. The **lower bound**
-I_lo = max(0, min(I_cut, I_HS − I_sH, I_LS − I_sL)) uses I_cut, the signed
-current from the HS-side to the LS-side drain network summed over every
-extracted link in the cut that separates them, and I_sH and I_sL, the
-currents absorbed by local capacitance and by any other branch on the HS
-side and LS side of that cut (positive when absorbed). Take the signed
-capacitor currents from the extracted netlist. Use zero as the lower
-bound for any branch current that is not supported. Where the HS and LS
-drains share one node with no resistance between them, I_lo = I_hi. A
-pass uses I_hi and a failure uses I_lo (spec §0.4). Follow the saved tail across the 50 ns or
-next-command boundary. Bound background leakage, retain the joint
-allocation constraints on each shared segment, and bound the event's
-remaining charge beyond the record. Apply the inclusive 0.25 nC
-per-edge limit under spec §§0.4–0.5. Integrate I_hi for each upper
-charge bound and I_lo for each lower charge bound. When the two differ,
-the grade stays open under spec §0.7 until the bounds separate it. For
-example, take two 300 pF drain-node capacitances joined by 5 Ω. Let 5 Ω
-switches conduct for 0.6 ns, with the HS side starting at 0 V and the LS
-side at 3.3 V. The I_hi integral is 285.74 pC, above 250 pC, but the
-forward charge across the link is 0 pC, so I_lo gives 0 pC and the edge
-is open rather than failed. With a feasible set of allocations,
-the point or die fails if every allocation puts some required edge
-above the limit, even when the trace cannot identify that edge. Pass
-the charge check when every allocation meets all required limits.
-Otherwise leave the charge grade open under spec §0.7.
-Use channel currents separated from diode, gate and capacitive currents.
+**Direct channel current.** At each instant let T be the part of the
+current entering the SW interconnect through a forward HS channel
+(VIN → SW) that leaves through a forward LS channel (SW → GND).
+Use the following four nonnegative totals over the entire SW network,
+whether the drains share a node or are separated by extracted resistance.
+
+- H is the sum of the forward HS channel currents. L is the sum of the
+  forward LS channel currents. Take the positive part per segment.
+- D is all other current leaving the network, including load current,
+  capacitor charging, diode conduction out of SW and reverse HS current.
+  S is all other current entering, including capacitor discharge,
+  reverse load current, diode injection and reverse LS current. Account
+  for every boundary current once, separating channel, displacement, gate
+  and diode currents. Count the source or sink at each SW terminal of a
+  storage element, even when both terminals lie in the network. Internal
+  metal links cancel from the network balance. Sum each direction
+  separately so simultaneous injection and withdrawal are visible.
+
+KCL gives `H + S = L + D`. At most D of H can leave by other paths,
+and at most S of L can come from other sources. Therefore T is at least
+H − D and L − S. It is at most H and L. A cut through the conducting
+interconnect that separates **all** HS drains from **all** LS drains
+gives a further upper bound F. Sum the positive HS-side → LS-side current
+of each link crossing the cut. A reverse link contributes zero. At a
+shared drain, or without a supported complete cut, use F_hi = +∞.
+
+Use the supported lower and upper endpoints (subscripts lo and hi),
+including measurement and model uncertainty, to compute the bounds in amperes.
+
+```text
+I_lo = max(0, H_lo − D_hi, L_lo − S_hi)
+I_hi = min(H_hi, L_hi, F_hi)
+```
+
+An unsupported minimum of a nonnegative current contributes zero. An
+unsupported maximum contributes +∞ unless an independent bound covers
+it. Check that the branch bounds admit KCL at each node and that
+`0 ≤ I_lo ≤ I_hi` throughout the integration interval. Inconsistent
+bounds leave the affected charge ungraded under spec §0.7. Use equality
+only when the supported bounds coincide.
+
+The following exact-current cases check the calculation. All values are
+in mA. A dash means the channel bounds alone supply the upper endpoint.
+
+| Case | H | L | D | S | F | [I_lo, I_hi] |
+|---|---:|---:|---:|---:|---:|---|
+| HS off, HS-side capacitance supplies the LS across the cut | 0 | 100 | 0 | 100 | 100 | [0, 0] |
+| HS charges its local capacitance, LS supplied by its own capacitance, no forward link current | 100 | 100 | 100 | 100 | 0 | [0, 0] |
+| Shared drain, inductor draws 100 and capacitance supplies 100 | 100 | 100 | 100 | 100 | — | [0, 100] |
+| Shared drain, inductor draws 30 and capacitance supplies 10 | 100 | 80 | 30 | 10 | — | [70, 80] |
+| Only the two forward channels conduct | 100 | 100 | 0 | 0 | — | [100, 100] |
+
+For the third case, the HS can supply the entire load while the capacitor
+supplies the LS, or the two sources can exchange destinations. Over an
+isolated 3 ns edge with zero background, leading charge and tail, the
+interval is [0, 300] pC. The 250 pC grade stays open. Under the same
+conditions the first case gives 0 pC and the last gives 300 pC.
+Apply the background, tail and joint event-allocation rules of spec §0.4
+to both endpoints before grading actual transfers or idle restarts.
 Report the worst charge and gate-overlap interval by direction. For an
 idle restart, apply the zero-overlap and per-edge charge limits and report
 those grades separately from paired dead time (spec §0.4).
