@@ -26,7 +26,18 @@ re-derive it.
 | `evidence.py` | `BaseExtensions` — an open, unstructured evidence-record extension slot (`extra` dict + `notes`), so a fresh block has a working evidence path before it has ratified its own schema. |
 | `report.py` | Record-id minting (`<YYYYMMDD>-<HHMMSS>-<short-sha>`) and exclusive reservation of the record's `corners/<record-id>/` evidence bundle (raw per-point logs and composed decks, `INCOMPLETE` until the record is written), grid summaries, per-axis sensitivity, spec-check evaluation, and an append-only Markdown writer. |
 | `strict_json.py` | The `object_pairs_hook` both file loaders (`tb.json`, `toolchain.json`) decode through, refusing an object that declares the same key twice — the stdlib decoder would otherwise silently keep only the last value. Fully generic already — no block-specific content. |
-| `cli.py` | `list` / `run` / `selftest` subcommands wiring the above together. |
+| `cli.py` | `list` / `run` / `selftest` subcommands wiring the above together, plus this block's `smoke` subcommand. |
+
+Block-specific modules of this repo, layered on the core through the
+extension points below (each docstring says what it is and what it was
+ported from):
+
+| Module | What it adds |
+|---|---|
+| `buckmeas.py` | Waveform measurement helpers over ngspice `wrdata` columns: `read_wrdata`, `window_mean`, `average_power`, `efficiency`, `periodic_ripple`, `switching_frequency`, `settle`, `ideal_vout`. Ported from `2AMLogic/gf180-buck` `sim/lib/buckmeas.py`. |
+| `stressmeas.py` | Gate-drive dead time and overlap, per-device terminal voltages and peaks, on-voltage by device kind. Ported from `gf180-buck` `sim/lib/stressmeas.py`, made polarity-agnostic. |
+| `buck.py` | The sky130A wiring (VIN axis 3.0–5.5 V as `vdd_val`, the 1.8 V core rail, corner-section verification against `sky130.lib.spice`), the `sim/limits.json` grader, the `extra_subckts` hook that injects `sim/common/lc_parasitics.spice`, and the smoke run: `python3 -m harness.cli smoke`. |
+| `../tests/` | Hermetic unit tests for the three modules over synthetic waveforms (`python3 -m unittest discover -s sim/tests -t sim/tests`). |
 
 Every module's docstring opens with a `GENERIC CORE` paragraph (what it is
 safe to use unmodified) and, where one exists, an `EXTENSION POINT`
@@ -328,3 +339,42 @@ read `corner_id` (or the record's `deck`/`log` links) instead. Already
 recorded artifacts are not renamed or rewritten. A grid in which two points
 still share an id is rejected up front (`run` exits 2; `run_grid` raises
 `corners.DuplicateArtifactError`) before any worker starts.
+
+## This block's extensions in use
+
+- **Corners.** The five MOS corners `tt`/`ff`/`ss`/`fs`/`sf` are the `.lib`
+  sections of `libs.tech/combined/sky130.lib.spice` in the pinned install
+  (`sim/pdk.json`), so `corners.CORNERS` is used unedited. `buck.py` adds the
+  voltage axes a regulator needs instead of a nominal supply +/- tolerance:
+  VIN 3.0 / 3.3 / 5.0 / 5.5 V as `vdd_val`, the 1.8 V core rail as a bench
+  parameter, both at -40 / 27 / 125 °C. Before a smoke point launches,
+  `buck.missing_corner_sections` checks that the resolved library declares
+  every section the run asks for; a typo is a refusal, not a silent
+  fallback to whatever ngspice finds.
+- **Thresholds from config.** `sim/limits.json` is read at run time
+  (`buck.load_limits`): limit rows `{min, max}` per check, and the PDK
+  model-validity limits of the 5 V devices per model. The grader
+  (`buck.grade`) is inclusive at the bound and never passes a missing or
+  non-finite value, and a device model without configured limits cannot
+  pass. The ratified limits of issue #1 replace the provisional rows
+  without a code change.
+- **Netlist injection.** `buck.lc_fixture` is the `extra_subckts` callable
+  that injects `sim/common/lc_parasitics.spice` ahead of a fragment, which
+  may not `.include` it itself (fragment discipline, `testbench.py`).
+- **Toolchain pin.** `sim/toolchain.json` pins the open_pdks revision (the
+  first line of the install's `SOURCES`, which is what `pdk.Pdk.version`
+  reports) and an ngspice floor of 47. `sim/spiceinit` carries the ngspice
+  settings the sky130 library needs and is copied into each point's run
+  directory before ngspice starts, so a result never depends on
+  `~/.spiceinit`.
+- **CLI.** `smoke` is the subcommand the EXTENSION POINT below describes: a
+  thin parser over `buck.run_smoke`, which calls the core's `compose_deck`
+  and `run_point` per PVT point and grades the waveform in Python. It
+  writes no evidence record and skips (exit 0, reason printed) without the
+  pinned PDK or ngspice; `--require-pdk` makes that skip exit 1. Only a
+  missing dependency skips: a malformed `sim/pdk.json` or `sim/toolchain.json`
+  exits 1. A waveform with a non-finite sample or a malformed data row is an
+  error for its point (never graded), the probe on-resistances are graded
+  rows (a probe that yields none fails), and a grid whose process corners
+  share a temperature and VIN fails when any of them has no resistance to
+  compare.
