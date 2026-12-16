@@ -264,13 +264,34 @@ sense delay, level shifting, latch and gate turn-off must be ≤ 50 ns.
 
 For the hard short, ΔI ≤ max(V_L) × 50 ns / L_inc,min. Budget 6.5 V
 **across the external inductance** including SW overshoot. Check its actual
-terminal voltage with the package present. Use the §0.2 differential-L floor
-through the entire fault current range. The table rounds each current rise upward to the next milliampere.
+terminal voltage with the package present. The §0.2 incremental-inductance
+floor bounds the current rise throughout the fault-current range. The table
+rounds each current rise upward to the next milliampere.
 
 | Tier | Largest trip | L_inc,min | Additional rise | Peak estimate | Maximum allowed per pulse / minimum Isat |
 |---|---|---|---|---|---|
 | Target | 1.4 A | 1.232 µH | 0.264 A | 1.664 A | 2.0 A |
 | Stretch | 2.2 A | 0.560 µH | 0.581 A | 2.781 A | 3.0 A |
+
+**Fault-fixture check.** At 5.5 V in, 2.5 V out and 1.7 MHz, the target
+fixture's 1.76 µH rated-load inductance gives an ideal ΔIL/2 of 227.9 mA.
+At 250 mA the predicted valley is +22.1 mA and the peak is 477.9 mA,
+within the 0.50 A knee of the spec §0.2 bias curve. If 1.232 µH were held
+constant at this corner, ΔIL/2 would be 325.5 mA and the predicted valley
+would be −75.5 mA, enough to invoke pulse skipping. For either tier,
+maximizing VOUT(1 − VOUT/VIN) gives VIN/4. At VIN(max), minimum L₀ and
+minimum frequency this puts the ideal rated-load peaks below 0.480 A P-T
+and 0.753 A P-S, within both knees.
+
+At 1.7 MHz the ideal timing reference is T = 588.24 ns, so the 16 grid
+onsets run from the first settled HS turn-on in steps of 36.76 ns, with
+the last at 551.47 ns after turn-on. The bench takes T from the two observed
+turn-ons and obtains the extra offsets from the observed gate and blanking
+edges. At each shunt edge a finite inductive voltage implies zero change
+in flux linkage across the instant. The same strictly increasing λ(I)
+applies on both sides, so the current immediately after the edge equals
+the pre-edge current. These are analytical fixture checks. The settled
+PWM trace and fault peak still require the converter bench.
 
 The bench must test the voltage and inductance assumptions, the actual
 delay, and the first and every later inductor peak through the 1 ms short
@@ -941,8 +962,10 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     ≤ 50 ns cutoff and LS retry interlock on the extracted stage. The
     maximum target short-circuit inductor current is 2.0 A on any pulse
     (3.0 A stretch). Identify each peak by startup case or named onset in
-    spec §0.4. Keep the arbitrary-onset peak, delay and thermal exposure
-    open until the intervals between tested onsets are bounded (§4.2, §7).
+    spec §0.4 and record the bias curve used. Replay the fault tests with
+    the selected inductor's qualified bias curve (§4.5). Keep the
+    arbitrary-onset peak, delay and thermal exposure open until the
+    intervals between tested onsets are bounded (§4.2, §7).
     Target lacks on-die thermal shutdown. The integrator
     must limit dissipation or fuse the input. Use the worst sustained fault
     dissipation and the package/system thermal response from the highest
