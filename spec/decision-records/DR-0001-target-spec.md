@@ -421,9 +421,9 @@ recorded here so a later record changes them with its reason.
 The feedback tap is **0.600 V**, not the bandgap's 1.20 V: `VOUT`'s lowest
 divider-set value is 1.0 V, and an output cannot be divided *up* to a 1.2 V
 reference. 0.6 V is the bandgap output over a matched on-chip 2:1
-`res_high_po` divider, so VOUT = 0.6 V × (1 + R1/R2) (1.0 V → 0.667, 1.8 V →
-2.0, 2.5 V → 3.17). The error amplifier must then include 0.6 V in its input
-common-mode range (§8, the op-amp delta).
+`res_high_po` divider, so the nominal setpoint is 0.6 V × (1 + R1/R2)
+(1.0 V → 0.667, 1.8 V → 2.0, 2.5 V → 3.17). The error amplifier must then
+include 0.6 V in its input common-mode range (§8, the op-amp delta).
 
 | Term (linear sum) | Target | Stretch |
 |---|---|---|
@@ -1006,8 +1006,8 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
 
 **These are screening numbers, not evidence.** They exist so §3 and §4 cite
 something checkable instead of asserting device behaviour from memory. They
-are not a `sim/` record, they cover three of five process corners, and no spec
-row is set from them.
+are not a `sim/` record. The on-resistance tables cover three of five process
+corners. No spec row is set from these probes.
 
 - PDK: `sky130A`, open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`.
   Simulator: ngspice 47.
@@ -1099,3 +1099,21 @@ end
 .endc
 .end
 ```
+
+### Power-FET skew probe
+
+To identify the MOS skew used in spec §0.1, run a DC operating point using
+the same single-finger devices, geometry and library defaults as above.
+At 27 °C, set the NMOS source and bulk to 0 V, gate to 3.0 V and drain to
+0.05 V. Set the PMOS source and bulk to 5.5 V, gate to 2.5 V and drain to
+5.45 V. Select each section of the pinned combined library in turn and
+read the magnitude of the current through each drain voltage source.
+
+| Section | NMOS drain current (µA) | PMOS drain current (µA) |
+|---|---:|---:|
+| `sf` | 226.46 | 63.27 |
+| `tt` | 216.88 | 66.59 |
+| `fs` | 207.13 | 69.92 |
+
+At these biases, `sf` gives higher NMOS current and lower PMOS current
+than `tt`, identifying the fast-N/slow-P skew for these power devices.

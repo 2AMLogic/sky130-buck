@@ -81,13 +81,11 @@ sections, listed explicitly from the pinned combined deck**: `sf_ll`, `sf_hh`,
 produced by the C-skew calibration in §0.5. The combined deck documents
 `sf_lh` in its header comment but defines no `.lib sf_lh` block, so that
 combination is **not runnable**: the high-duty `DT` grade stays open under
-§0.7 for the **fast-N/slow-P**, low-R/high-C combination (at 27 °C,
-|VGS| = 3 V and |VDS| = 50 mV, 10/0.5 µm power-FET probes in the pinned deck
-give N/P current magnitudes of 226/63 µA at `sf`, 217/67 at `tt` and 207/70 at
-`fs`, so `sf` is the fast-N/slow-P section; the decision record reproduces
-this probe before relying on it) unless a decision
+§0.7 for the **fast-N/slow-P**, low-R/high-C combination unless a decision
 record shows from the run data that the C-rc, C-full and C-skew points bound
-it or accepts a qualified substitute. List all 21 points and the `sf_lh`
+it or accepts a qualified substitute. The
+[power-FET skew probe in DR-0001](decision-records/DR-0001-target-spec.md#power-fet-skew-probe)
+identifies `sf` as fast-N/slow-P for these devices. List all 21 points and the `sf_lh`
 disposition with the result. `klt pdk corners --pdk sky130A` reads the golden
 `libs.tech/ngspice` deck, which does define `sf_lh`; use it only as a
 cross-check, not as the membership authority.
@@ -192,11 +190,13 @@ parallel winding capacitance; the capacitor as C in series with ESR and ESL.
   bias, is 0.70 × 0.80 × nominal L (1.232 µH P-T, 0.560 µH P-S). Verify this
   floor against the selected part's bias curve. Use it for the fault test even
   if the nominal Isat rating is higher.
-- The feedback divider in both fixtures uses 600 kΩ from FB to GND. From
-  VOUT to FB use 400 kΩ, 1.20 MΩ or 1.90 MΩ at 1.0, 1.8 or 2.5 V,
-  respectively. At FB = 0.600 V it draws 1 µA at each setpoint. Include it
-  in no-load input energy. Use the resistor endpoints defined in §0.5 for
-  the external contribution to `VACC`.
+- Connect the external feedback divider across the output-capacitor terminals
+  in both fixtures. Use 600 kΩ from FB to the capacitor's board-side GND
+  return. From the positive terminal (VOUT) to FB use 400 kΩ, 1.20 MΩ or
+  1.90 MΩ at 1.0, 1.8 or 2.5 V, respectively. At 0.600 V across the
+  lower resistor the divider draws 1 µA. Include it in no-load input energy.
+  Use the resistor endpoints defined in §0.5 for the external contribution
+  to `VACC`.
 - Use the 5–12 µF effective output-capacitance envelope at 1.0, 1.8 and
   2.5 V in both fixture models, including the DC bias allowed by `VACC` and
   the temperature range. Qualify the selected part against **both ends** of
@@ -655,7 +655,8 @@ sections), one enables only global process variation (`mc_pr_switch`, the
 
 **Feedback-divider accuracy (both tiers).** The external divider contributes
 at most ±0.20 % to VOUT through the feedback gain 1 + R1/R2. Keep R2 (FB to
-GND) at 600 kΩ and set R1 (VOUT to FB) as follows.
+the output capacitor's board-side GND return) at 600 kΩ and set R1
+(output capacitor's positive terminal to FB) as follows.
 
 | Setpoint | R1 at −0.20 % gain | Nominal R1 | R1 at +0.20 % gain |
 |---|---:|---:|---:|
@@ -672,9 +673,12 @@ stays within the combined ±0.4 % allocation (DR §5.1).
 Grade both endpoints at every required deterministic or statistical
 `VACC` point, including each die and its controls, with zero injected
 reference offset and with the reference trim state prescribed below.
-From the same settled window, record mean VOUT and the tap error
-2 × mean(Vtap) / mean(Vraw) − 1, using the voltages relative to die GND.
-Apply the tap allocation and the tier's full VOUT error limit separately.
+In the §0.4 settled window, measure mean VOUT across the external output
+capacitor, from its positive terminal to its board-side GND return. Grade
+mean VOUT / setpoint − 1 against the tier's full output-accuracy limit.
+In the same window, measure both the on-chip tap (Vtap) and raw bandgap
+output (Vraw) relative to die GND. Grade 2 × mean(Vtap) / mean(Vraw) − 1
+against the tap allocation.
 Form separate distributions of each quantity by cell, setpoint, load,
 fixture and divider endpoint. Keep the chip variation and trim codes
 fixed between the two endpoint runs.
@@ -923,7 +927,7 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `VABS` | Switch-node limits and signed device stress | −1.0 V (SW valley) | n/b | 6.5 V (SW peak) | Measure SW and every terminal pair at the local device pins through switching and bond-wire ringing using the switching-edge convergence test of §0.4. Apply the four signed windows and reverse-conduction checks in §0.6. Limit the power gate swing to 5.0 V at every VIN. Keep core devices off VIN, SW, power gates and nodes above 1.95 V | C-full, loads 0, 50 mA, 250 mA | P-T, §0.3 | Proposed ([7](decision-records/DR-0001-target-spec.md#residual-7), [12](decision-records/DR-0001-target-spec.md#residual-12)) |
 | `DEV` | Power-stage and device flavors | HS `sky130_fd_pr__pfet_g5v0d10v5`; LS `sky130_fd_pr__nfet_g5v0d10v5`; every device touching VIN, SW or a power gate is `*_g5v0d10v5`; controller `*_01v8` on an internal 1.8 V rail | — | — | High-side PMOS (gate swings between VIN and VIN − VDRV, no bootstrap), low-side NMOS, both 5 V-rated. Two internal rails: **VDDC = 1.8 V ± 5 %** (1.71–1.89 V) for the controller, from a regulator whose pass device is `pfet_g5v0d10v5`, decoupled by the §0.2 control-rail capacitor at a VDDC pin; and **VDRV**, a VIN-derived gate-drive rail clamped to ≤ 5.0 V at every VIN (decision record §3), for the power-gate drivers, which the 1.8 V logic drives through `*_g5v0d10v5` level shifters. Rationale in decision record §3 and §5 | n/a (design choice) | control-rail capacitor, §0.2 | Proposed ([2](decision-records/DR-0001-target-spec.md#residual-2), [7](decision-records/DR-0001-target-spec.md#residual-7), [10](decision-records/DR-0001-target-spec.md#residual-10)) |
 | `VOUT` | Regulated output voltage | 1.0 V (lowest divider-set value) | 1.800 V | 2.5 V (highest divider-set value) | Divider-set by two external resistors from VOUT to FB to GND; graded at 1.0, 1.8 and 2.5 V unless the row names 1.8 V. Internal reference 0.600 V at FB (decision record §5) | C-full | P-T | Proposed ([15](decision-records/DR-0001-target-spec.md#residual-15), [16](decision-records/DR-0001-target-spec.md#residual-16)) |
-| `VACC` | Output voltage accuracy (DC) | −3 % of the set value | 0 | +3 % of the set value | Mean VOUT (settled, §0.4) over line, load (0–250 mA), temperature, both modes (PWM and PFM), **untrimmed**. Budget: reference ±2.0 % + FB-divider ratio ±0.4 % + error-amplifier offset ±0.3 % + finite loop gain, line and load regulation ±0.3 % = ±3 % (linear sum, decision record §5). Statistical per §0.5 | C-full × load {0, 1, 10, 50, 100, 250 mA}; MC §0.5 | P-T | Proposed ([1](decision-records/DR-0001-target-spec.md#residual-1), [16](decision-records/DR-0001-target-spec.md#residual-16), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
+| `VACC` | Output voltage accuracy (DC) | −3 % of the set value | 0 | +3 % of the set value | Mean VOUT across the external output-capacitor terminals (settling §0.4, probes §0.5) over line, load (0–250 mA), temperature, both modes (PWM and PFM), **untrimmed**. Budget: reference ±2.0 % + FB-divider ratio ±0.4 % + error-amplifier offset ±0.3 % + finite loop gain, line and load regulation ±0.3 % = ±3 % (linear sum, decision record §5). Statistical per §0.5 | C-full × load {0, 1, 10, 50, 100, 250 mA}; MC §0.5 | P-T | Proposed ([1](decision-records/DR-0001-target-spec.md#residual-1), [16](decision-records/DR-0001-target-spec.md#residual-16), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `IOUT` | Load current | 0 | 125 mA (mid-point, for efficiency reporting) | 250 mA | DC, with VOUT inside `VACC` | C-full | P-T | Proposed ([16](decision-records/DR-0001-target-spec.md#residual-16)) |
 | `MODE` | Light-load behaviour | PFM pulse-skipping below the zero-current boundary | ideal ΔIL/2 estimate: 34–228 mA over all VOUT setpoints, VIN and L, and 60–203 mA at VOUT 1.8 V | PWM (continuous conduction) above | **Pulse-frequency modulation with zero-current detection**: the converter skips pulses once the inductor valley current would fall below zero; fixed-frequency PWM above that load. VOUT stays inside ±5 % of the set value during a 0 → 250 mA → 0 load sweep at 100 mA/ms through both boundaries (no limit cycle, no latch at the mode boundary). Forced continuous conduction is rejected (decision record §6). **Measure the boundary at each corner** (§0.4 "Mode of a test point"). Use that measurement to choose mode-dependent test loads | C-full | P-T | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `FSW` | Switching frequency | 1.7 MHz | 2.0 MHz | 2.3 MHz | Fundamental of SW over ≥ 100 consecutive settled PWM periods, from the upper CCM bracket endpoint through rated load (§0.4). Grade total frequency error over PVT with the code selected by `TRIM-F` held fixed. Budget: temperature ±8 % + supply pushing ±4 % + trim quantisation ±2 % + residual mismatch ±1 % (decision record §5.3) | C-full **and** C-rc, local mismatch, global process and joint MC §0.5 | P-T | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
