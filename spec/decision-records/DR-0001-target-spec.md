@@ -15,6 +15,14 @@ and the rows are ratified in a subsequent decision record.
   converged `SS` peaks (F3). No row bound changed. The market review's
   findings concern proposed rows outside this record's ratified scope and are
   not addressed here.
+- **Revision 2026-12-16b** (Judge review of `76f75ae`): §0.1 now lists the 7
+  runnable C-skew sections explicitly (21 points per tier; `sf_lh` is not
+  defined in the combined deck and its `DT` disposition stays open under
+  §0.7) and `klt pdk corners` is only a cross-check; §0.4 bounds the `SS`
+  convergence refinement to windows around SW edges and peaks; §0.5 adds the
+  C-skew calibration, the `sf_mm`/`fs_mm` stimulus and variation-witness
+  coverage; the `PVT`, `DT` and `MC` rows and README account for C-skew. No
+  row bound changed.
 - **Specification**: [`../target-spec.md`](../target-spec.md)
 - **Supersedes**: the README's DRAFT target table, with the stretch ripple change documented in §2.
 - **Author**: Builder agent (drafted per #1).
