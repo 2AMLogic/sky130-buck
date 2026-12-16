@@ -252,8 +252,12 @@ parallel winding capacitance; the capacitor as C in series with ESR and ESL.
   GND package pins. The VIN and GND bond-wire banks connect those pins to
   the respective die pads (§0.3). Measure the input voltage between the
   package pins. Measure input power as that voltage times the current
-  delivered by the feed before it splits between the capacitor and VIN
-  wires. With either feed, die current flows through the wire resistance
+  delivered by the feed into the board-side VIN pin. For `EFF`, `EFF-LOAD`
+  and `IQ`, wire EN directly to that pin. Place the feed-current probe
+  upstream of the junction of EN, the input capacitor and the VIN wires,
+  downstream of the 50 mΩ resistor when present. The single signed feed
+  current includes EN leakage and charging current exactly once.
+  With either feed, die current flows through the wire resistance
   and its I²R loss is inside the measurement. Input-capacitor ESR loss
   depends on the ripple current in the capacitor branch.
 - For `TRAN`, `TRAN-LINE`, `LOOP`, `EFF` and `EFF-LOAD`, drive the VIN pin from an ideal voltage
@@ -368,7 +372,7 @@ number. They are fixed here once; a result record must restate them.
 | Steady-state test (PWM) | Use two consecutive 20-cycle windows. Their mean VOUT must differ by < 0.1 % and their peak inductor currents by < 1 %. In **each** window, every cycle peak must be within 1 % of the mean cycle peak, and every high-side on-time within 1 % of the mean on-time. Apply these tests on the refined PWM trace below. Record the window start and measure over the last 20 settled cycles |
 | Ripple and efficiency (PWM) | averaged over ≥ 20 settled cycles (efficiency: whole cycles only, ending on a cycle boundary) |
 | PFM rows | Use complete burst-start to burst-start intervals, including idle time. For two successive groups of 20 intervals, require < 0.1 % difference in time-mean VOUT and < 1 % difference in peak inductor current. Check for sustained alternation as described below. Measure efficiency over ≥ 100 complete intervals, IQ over ≥ 100 spanning ≥ 1 ms, and ripple over ≥ 20. Record interval boundaries and counts |
-| Load step | Apply the step at each trigger defined below after settling. Run ≥ 100 switching periods after the step. For `TRAN` and `TRAN-LINE`, center the recovery band on the settled post-step mean VOUT, determined with the PWM or PFM settling windows above. Measure peak deviation from that mean and recovery from the start of the step to the final entry into the band, both on the **unfiltered** capacitor-terminal VOUT trace, refined per the step-convergence rule below. Confirm that VOUT stays inside the band for ≥ 20 consecutive switching cycles in PWM or ≥ 20 complete burst intervals in PFM |
+| Load step | Apply the step at each trigger defined below after settling. Run ≥ 100 switching periods after the step. For `TRAN` and `TRAN-LINE`, center the recovery band on the settled post-step mean VOUT, determined with the PWM or PFM settling windows above. Measure peak deviation from that mean on the **unfiltered** capacitor-terminal VOUT trace. Time recovery from the start of the step to final entry into the inclusive band, confirmed for ≥ 20 consecutive switching cycles in PWM or ≥ 20 complete burst intervals in PFM. Grade a missed deadline independently of peak deviation under the step-response rule below |
 | Line step | as the load step, at the loads named in the row |
 | Loop gain | **both** of: (a) an AC loop-gain from an **averaged** (state-space / behavioural switch) model, and (b) a switched `.tran` load step. They are cross-checked (row `LOOP`). Neither alone closes the stability row |
 | Mode of a test point | Use the settled descending-load search below at each corner, VOUT setpoint and passive fixture. Record both endpoints for the mode-dependent test currents |
@@ -426,7 +430,9 @@ including idle time in PFM and the minimum interval counts and duration
 above. For efficiency, integrate board-side input power (§0.2) and
 delivered load power separately over that interval and divide load energy
 by input energy. For `IQ`, integrate the board-side feed current over
-the full interval and divide input charge by elapsed time.
+the full interval and divide input charge by elapsed time. Use the §0.2
+probe for all three rows with EN on its load side. An independent EN-high
+voltage source would bypass the probe.
 
 Start with T/200 and use the `SS` edge-window timestep below around
 every switching and gate-drive transition through its charge tails and
@@ -508,16 +514,32 @@ about 0.34 ns) is shorter than the T/200 step, so the peak deviation and the
 band-entry instant depend on sampling. Grade them on the unfiltered
 capacitor-terminal trace, with the T/200 step plus the `VABS`/`DT` refinement
 window (starting `tmax` as in the `SS` rule below) around every SW edge and
-around each candidate peak and band crossing from the step to the final band
-entry. Keep the refinement active throughout the confirmation interval
-(≥ 20 cycles or burst intervals inside the band). Halve `tmax`, rerun the
-step and recompute the peak and final band entry through the end of
-confirmation. For **two consecutive halvings**,
-require the peak deviation to change by at most 1 mV and the final band-entry
-time by at most one switching period / 200, with no change in any limit
-decision. If a decision changes, withhold the grade until two further
-halvings agree. Record the steps, peak, entry time and decisions, and grade
-the finest trace. An unresolved step stays ungraded under §0.7.
+around each candidate peak and band crossing over the full observation,
+through at least the row's deadline and the end of any confirmation interval.
+Match the trigger and observation duration on reruns. On two successive
+halvings of both the background and edge-window `tmax`, recompute the
+peak and timing results. At each resolution establish the post-step mean
+in matched settled PWM or PFM windows and center the band on that mean.
+Require the mean to change by ≤ 1 mV on each halving. Grade peak deviation
+over the full observation independently once its changes are ≤ 1 mV and
+the peak-limit decision agrees at all three resolutions.
+
+For a confirmed final entry, require its time to change by ≤ T/200 on
+both halvings and the timing decision to agree on all three traces. Entry
+exactly at the deadline meets the timing limit if VOUT stays in band.
+The deadlines from ramp onset are 50 µs (P-T `TRAN`), 25 µs (P-S `TRAN`)
+and 100 µs (both `TRAN-LINE`). A resolved excursion outside the band at or
+after the deadline proves **failed recovery timing**, even without a
+confirmed final entry. On each refined trace take the maximum absolute
+deviation from its settled mean between the deadline and the common
+observation end, including both endpoints. Require all three maxima to
+exceed the row's half-width, their changes to be ≤ 1 mV on both halvings,
+and the finest maximum minus
+the larger change to exceed the half-width. Record the time and magnitude
+of the excursion. Leave an unobserved final entry time unknown. Refine
+borderline decisions and extend short traces for settling or confirmation.
+If evidence remains inconclusive, leave only the affected grade ungraded
+(§0.7). Record peak and timing dispositions separately for each trigger.
 
 **Averaged AC loop (`LOOP`, both tiers).** Linearize at each required CCM
 operating point with its DC bias, divider and port loading preserved. Break
@@ -824,14 +846,14 @@ PWM window at a required load, leave `FSW` there ungraded and record the
 reason and the separate `MODE` result (§0.7).
 
 **Soft-start ramp (`SS`, both tiers).** Begin with the output discharged.
-**EN stimulus (all start-up and UVLO runs).** Drive EN from an ideal voltage
-source referenced to the board-side GND pin, with no series resistance and no
-added pin capacitance. EN low is 0 V. EN high is the applied board-side VIN.
-Tie EN to the VIN pin throughout power-on and on both legs of the `UVLO`
-sweep. Use these EN levels for `IQ` and `IQ-SD`.
+**EN stimulus.** Tie EN directly to the board-side VIN pin throughout
+power-on, the `UVLO` sweep and the `EFF`, `EFF-LOAD` and `IQ` measurements
+(§0.2). Hold EN at board-side GND for `IQ-SD`. For the separate enable
+start, drive the EN ramp below from an ideal source referenced to board-side
+GND with zero series resistance and no added pin capacitance.
 
 **UVLO thresholds.** For each C-full process and temperature and each
-required passive fixture, run the complete sweep at each nominal divider
+required passive fixture, run the sweep below at each nominal divider
 setpoint (1.0, 1.8 and 2.5 V). At each setpoint run once with zero
 external load and once with the `SS` resistor sized for rated current at
 that setpoint (P-T 4.0, 7.2 and 10 Ω respectively, P-S 2.0, 3.6 and
@@ -839,20 +861,39 @@ that setpoint (P-T 4.0, 7.2 and 10 Ω respectively, P-S 2.0, 3.6 and
 the hold. Grade the rising threshold and hysteresis for each sweep using
 that sweep's release and trip events.
 
-Ramp board-side VIN from 0 V to 5.5 V at 1 V/ms,
-hold until the §0.4 settling test passes, then ramp back to 0 V at 1 V/ms.
+Ramp board-side VIN from 0 V to 5.5 V at 1 V/ms. Following an observed
+release, hold at 5.5 V until the §0.4 settling test passes, then ramp back
+to 0 V at 1 V/ms. If release has not been observed, end the run at the
+5.5 V ramp endpoint (5.5 ms from ramp onset), before the settling hold.
+
 Probe the internal UVLO decision that inhibits the controller, before EN
 or pulse-skipping logic. Record the node, polarity and local supply.
 Identify **release** as the transition out of lockout on the up leg and
 **trip** as the transition into lockout on the down leg. For a logic
-voltage, verify both states while the decision circuit is powered and
-interpolate the crossing of half its instantaneous local rail swing,
-relative to local ground, between bracketing accepted solver points.
+voltage, verify both states of each observed transition while the decision
+circuit is powered. Interpolate the crossing of half its instantaneous
+local rail swing, relative to local ground, between bracketing accepted
+solver points.
 Sample VIN between the board-side VIN and GND pins at each
-event time. Hysteresis is VIN at release minus VIN at trip. A missing or
-ambiguous internal transition leaves the affected threshold and hysteresis
-ungraded (§0.7). Report the first commanded SW pulse on the up leg and the
-last on the down leg separately. For each, record the time and pin voltage
+event time. Hysteresis is VIN at release minus VIN at trip. If either
+event is missing or ambiguous, leave hysteresis ungraded and retain
+any resolved threshold result.
+
+For a C-full up leg with no observed release, retain the decision signal,
+local rails and pin VIN through the endpoint. Starting at T/200, halve
+`tmax` twice over the complete up leg, resolving the closest approaches to the
+decision threshold. Verify on all three traces that the decision circuit
+is powered across the specified 2.4–2.8 V release range and up to 5.5 V,
+and that it stays in lockout from its first valid state. Use the signed
+distance to the switching threshold, positive on the lockout side. If its
+minimum over the required powered range is positive on all three traces
+and the finest minimum exceeds the larger change over the two halvings,
+record **failed rising threshold**. Report release voltage as unobserved
+and falling threshold and hysteresis as ungraded. An invalid rail, a
+truncated trace or an ambiguous transition leaves the affected grade
+ungraded (§0.7). On a C-rc reference ramp record the observation only.
+Report the first commanded SW pulse on the up leg and the last on any
+completed down leg separately. For each, record the time and pin voltage
 at the SW rising crossing of half the local supply, or record its absence.
 A PFM idle interval can separate either pulse from the corresponding
 lockout transition.
@@ -1197,12 +1238,26 @@ relative to die GND with a high-impedance probe. Use the §0.4 settled window
 in the observed mode. The 1.200 V bandgap output is upstream of the tap,
 so the tap, external divider and amplifier errors remain in the `VACC` grade.
 
-Record the code/voltage sweep and whether it brackets 1.200 V. Select the
-code with the smallest absolute error at the raw output (lower numeric code
-on a tie), including the closest available code if the trim saturates.
-Freeze it through oscillator calibration and all subsequent temperatures,
-supplies, loads, setpoints and divider-ratio endpoints on that die. Grade
-`VACC` from the settled closed-loop VOUT with that code. Report reference
+For every candidate repeat the raw-output mean measurement using the
+integration, matched settled windows and two timestep halvings specified
+for Vraw at the divider endpoints above. Keep the die, code, fixture and
+startup history fixed on each replay. Require both mean changes to be
+≤ 0.01 % of 1.200 V (120 µV). Use the larger absolute change as u. For a
+finest unrounded mean m, bracket the absolute error e = |m − 1.200 V|
+by [max(0, e − u), e + u]. Record each code's means, error interval and
+whether the sweep brackets 1.200 V.
+
+Select a unique winner only if it minimizes the error at all three
+resolutions and its upper error bound is below every competitor's lower
+bound. Use the lowest numeric code among tied minima only when the same
+codes tie at full precision at all three resolutions and their intervals
+are separated from every higher error. Apply the same selection at
+saturation. Continue halving while the ordering is ambiguous. If it
+remains unresolved, record the candidates and leave calibration and
+dependent grades ungraded. Retain the die or control in the §0.7 counts.
+Freeze the resolved code through oscillator calibration and all subsequent
+temperatures, supplies, loads, setpoints and divider-ratio endpoints on
+that die. Grade `VACC` from settled closed-loop VOUT with that code. Report reference
 allocation misses separately. A missing trim implementation or incomplete
 calibration leaves stretch `VACC` ungraded. Target uses the untrimmed
 reference throughout.
@@ -1398,6 +1453,10 @@ without positive low-side on-time fails `DT` (§0.5). Missing or
 inconclusive evidence leaves the affected check ungraded.
 A converged soft start that stays below 90 % through its resolved deadline
 fails `SS` timing even when a later crossing has yet to be observed (§0.4).
+A resolved powered lockout through 5.5 V fails the C-full `UVLO` rising
+threshold even though hysteresis is ungraded. A resolved out-of-band
+excursion at or after the `TRAN` or `TRAN-LINE` deadline fails recovery
+timing even if final entry is unobserved. Keep the independent peak grade.
 
 - Before a run, list every required point (corner × VIN × load × setpoint
   × fixture endpoint) and every attempted die for the row. Report the count

@@ -364,6 +364,8 @@ settled burst intervals, including idle input current, extracted switch and
 wire losses, and the protection circuit. Apply both the timestep and
 endpoint stored-energy tests in spec §0.4 to both efficiency rows in
 either mode, and the corresponding charge and energy tests to `IQ`.
+For all three measurements the board-side feed probe includes the EN
+branch. An independently powered EN could understate the measured input.
 With 180 mW output the allowed mean loss is 20 mW. Report the pulse
 rate, peak and RMS currents and simulated energy per interval. The
 external losses excluded by spec §0.2 still apply.
@@ -406,6 +408,9 @@ nominal 186 mA p-p (225 + 93 = 318 mA) and settles to 25 mA, the same
 expression gives ≈ 7.7 mV. Spec §0.4 therefore grades both high-side edges
 in PWM and uses burst-relative triggers in PFM. Report the initial inductor
 current for each trigger and the worst peak and recovery across triggers.
+An edge-converged excursion outside the band at or after the deadline establishes a
+timing failure even when final entry is unobserved. Retain the measured
+peak and its own grade (spec §0.4).
 The transient rows are deliberately loose: this is the block's first loop,
 and the loop-gain cross-check in §6 is what binds.
 
@@ -484,7 +489,11 @@ lower factors to 0.998 × 0.99801 = 0.99601398. Both fit the ±0.4 %
 allocation. Spec §0.5 defines the resistor pairs for both external
 endpoints at every setpoint and grades them with the loaded tap present.
 For stretch, spec §0.5 selects the reference trim code from the loaded
-1.200 V bandgap output at one operating point.
+1.200 V bandgap output at one operating point. Near 1.200 V, codes on
+opposite sides can exchange rank under timestep refinement. Freeze a code
+only after the raw-output means resolve the minimum error or an exact tie.
+An ambiguous die remains in the attempted cohort with its dependent grades
+ungraded.
 Measuring upstream of the 2:1 tap preserves the tap-ratio error in the
 divider allocation. Grade closed-loop output accuracy with that code frozen.
 
@@ -1049,8 +1058,10 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     current and shutdown leakage at the specified line and temperature
     points. Verify the soft-start ramp, peak current and overshoot under
     both startup conditions. Retain the internal UVLO decision and board-side
-    VIN on both legs of the 1 V/ms sweep, including the release and trip
-    voltages and the separate SW pulse observations. Keep the C-rc rising
+    VIN on each completed leg of the 1 V/ms sweep, including observed
+    release and trip voltages and the separate SW pulse observations.
+    For powered lockout throughout the rising ramp, retain the 5.5 V
+    endpoint and the failed C-full rising-threshold grade. Keep the C-rc rising
     reference traces. For each power-on run, retain the UVLO release on the
     1 V/µs trace used to time the rise to 90 % of setpoint (spec §0.4).
 19. <a name="residual-19"></a>**Physical verification.** Record the floorplan and final macro
