@@ -5,9 +5,10 @@ designed by AI agents driving
 [klayout-tools](https://github.com/2AMLogic/klayout-tools) and the open-source
 flow — xschem + ngspice, with layout, DRC, and LVS through klayout-tools.
 
-It steps a 3.0 V–5.5 V input rail down to a regulated low-voltage core supply
-(1.8 V nominal) using integrated high-side/low-side power FETs, dead-time gate
-drive, and feedback control with an off-chip inductor and output capacitor.
+The proposed design steps a 3.0 V–5.5 V input rail down to a regulated
+low-voltage core supply (1.8 V nominal) using integrated high-side/low-side
+power FETs, dead-time gate drive, and feedback control with an off-chip
+inductor and output capacitor.
 
 ## Status
 
@@ -24,17 +25,19 @@ Design stage: spec
      Area (measured, post-layout): the as-built area of a DRC-clean,
      LVS-matched layout, as a number with units (e.g. 1.059 mm²), taken from
      this repo's own committed measurement. Never a target, a plan, or an
-     estimate — the ratified bound is the AREA row of the target-specification
-     table below. Until a layout exists, the literal "not yet measured".
+     estimate. The proposed area bound is in the AREA row of the
+     target-specification table below. Until a layout exists, the literal
+     "not yet measured".
 
      Design stage: exactly one token, from this ladder, in order —
      spec | schematic-sim | layout-DRC-LVS-clean | extracted-verified | silicon
      — describing what this repo has produced and recorded evidence for, never
      what it is aiming at. One token; not a range, not a hedge, not prose. -->
 
-**Specification phase.** The target specification is ratified through issue #1
-and [`DR-0001`](spec/decision-records/DR-0001-target-spec.md). Nothing is
-designed yet, nothing has been taped out, and nothing has been measured.
+**Specification phase.** [DR-0001](spec/decision-records/DR-0001-target-spec.md)
+records the partial ratification for issue #1. The grading conventions, test
+fixtures and verification matrices are ratified. The converter design targets
+remain proposed pending evidence.
 
 **Not being built yet:**
 - **On-die power inductor.** Uses an explicitly modeled off-chip SMD inductor and output capacitor (ESR/ESL included in every loop and efficiency testbench).
@@ -44,7 +47,7 @@ designed yet, nothing has been taped out, and nothing has been measured.
 ## Built agent-native
 
 Every specification, decision record, testbench, and line of documentation in
-this repo is produced by AI agents working from a ratified spec and an
+this repo is produced by AI agents working from a specification and an
 append-only evidence trail — not human-authored work that agents merely
 assisted with. Verification is the product: every claim traces to a recorded
 result. Where the agents hit friction with the open-source tooling — most often
@@ -52,56 +55,54 @@ result. Where the agents hit friction with the open-source tooling — most ofte
 filed as a public issue against the tool itself, so the fix benefits everyone
 using sky130, not just this repo.
 
-## Target specification (RATIFIED — DR-0001 and issue #1)
+## Target specification
 
-One line per row of [`spec/target-spec.md`](spec/target-spec.md), in the same
-order and with the same row IDs. The spec carries each row's full definition,
-grading condition, corner set and external parts; this table is the summary an
-integrator reads first. A ratified row is a design-to target, never "met".
+This table follows the row order in [the target spec](spec/target-spec.md),
+which defines the grading conditions, corners and external parts. Status
+applies to both tiers. For each proposed row, the linked numbers identify
+the evidence to collect in the DR-0001 residual register. The ratified
+`PVT` and `MC` rows define verification matrices whose execution is pending.
 
-| Parameter | Target | Stretch |
-|---|---|---|
-| `VIN` Input voltage | 3.0 V – 5.5 V (5 V-rated `sky130_fd_pr` devices in the power stage and level shifters) | same |
-| `VABS` Device terminal maximum | SW −1.0 to +6.5 V. Signed VDS, VGS and VBS limits for all four device models in spec §0.6. Reverse channel and diode operation require qualification | same |
-| `DEV` Power-stage devices | HS `pfet_g5v0d10v5`, LS `nfet_g5v0d10v5`; 1.8 V controller on an internal rail; gate-drive rail ≤ 5.0 V | same devices, re-sized |
-| `VOUT` Regulated output | 1.8 V nominal (divider-set 1.0 V – 2.5 V) | same |
-| `VACC` Output voltage accuracy | ±3 % over line, load and temperature, both modes (untrimmed) | ±2 % (trimmed reference) |
-| `IOUT` Continuous load current | 0 – 250 mA | 500 mA |
-| `MODE` Light-load behaviour | PFM pulse-skipping with zero-current detection; PWM above | same |
-| `FSW` Switching frequency | 2.0 MHz ± 15 % across PVT with a fixed trim code | 4.0 MHz ± 15 % with a fixed trim code |
-| `TRIM-F` Frequency trim | one-time at 27 °C and VIN 3.3 V, ≥ ±30 % range, ≤ 2 % per step | same |
-| `ILRIP` Inductor ripple (derived) | 0.07 – 0.46 A p-p | 0.075 – 0.50 A p-p |
-| `RON` Power-stage on-resistance | reported, post-layout with extracted metal (expected ≈ 0.23 Ω HS / 0.22 Ω LS at 3.3 V) | reported |
-| `EFF` Peak conversion efficiency | ≥ 86 % at 3.3 V → 1.8 V, 100 mA, including wires and extracted metal, excluding inductor core and AC loss | ≥ 90 % at the same point, integrated over whole bursts in PFM |
-| `EFF-LOAD` Efficiency at full load, all corners | reported (no floor ratified) | reported |
-| `VRIP` Output voltage ripple (CCM) | ≤ 20 mVpp at 1.8 V, 20 MHz bandwidth | ≤ 20 mVpp |
-| `VRIP-PFM` Output voltage ripple (PFM) | ≤ 54 mVpp at 1.8 V over confirmed bursts, including at 90 % of the measured corner boundary load | ≤ 27 mVpp with the same method |
-| `IQ` Quiescent current (no-load / PFM) | ≤ 60 µA at 27 and 125 °C across all four VIN values | ≤ 25 µA at the same points |
-| `IQ-SD` Shutdown current | ≤ 1 µA at 27 °C and ≤ 10 µA at 125 °C, both at VIN 3.0 and 5.5 V | ≤ 0.5 µA and ≤ 5 µA at the same points |
-| `TRAN` Load-step transient | 10 % → 90 % step: ≤ 10 % deviation, back within ±2 % of the settled output in 50 µs | ≤ 5 % deviation, back within ±1 % of the settled output in 25 µs |
-| `TRAN-LINE` Line-step transient | ≤ 5 % deviation, back within ±2 % of the settled output in 100 µs | same |
-| `LOOP` Control and stability | Voltage-mode PWM, type-III, PM ≥ 45°, GM ≥ 10 dB, crossover 100–200 kHz. CCM cross-check at 237.5 ↔ 250 mA | 200–400 kHz, 475 ↔ 500 mA |
-| `DT` Dead time and shoot-through | 3–20 ns at corner thresholds, zero overlap, ≤ 0.25 nC direct shoot-through per edge | 2 – 10 ns, ≤ 0.25 nC |
-| `SS` Soft start | 100 µs – 1 ms to 90 % of setpoint, ≤ 54 mV drop from running peak on filtered VOUT, ≤ 3 % unfiltered overshoot | 50 µs – 500 µs, ≤ 27 mV drop, same overshoot limit |
-| `OCP` Cycle-by-cycle current limit | 0.55–1.4 A high-side trip, ≤ 2.0 A actual inductor peak on every short-circuit pulse | 0.9–2.2 A trip, ≤ 3.0 A actual peak |
-| `UVLO` Undervoltage lockout | 2.4 – 2.8 V rising, ≥ 100 mV hysteresis | same |
-| `TSD` Thermal shutdown | system thermal protection required, sized from fault dissipation (2.0 A inductor peak limit) | 150 °C trip, 10 – 25 °C hysteresis |
-| `AREA` Area (macro incl. power switches) | ≤ 0.65 mm² | ≤ 0.40 mm² |
-| `AREA-EFF` Layout efficiency | utilization ≥ 0.40; dead margins ≤ 20 µm; largest empty region ≤ 15 %; tight bbox | ≥ 0.50; ≤ 10 µm; ≤ 8 % |
-| `EM` Electromigration budget | LEF DC limits × 0.8, VIN-to-HS sized from 250 mA and graded at worst extracted currents. Pending 125 °C qualification and li1/licon limits (DR-0001 §5.4) | same method with 500 mA initial VIN-to-HS sizing |
-| `PKG` Package model | 2 bond wires per power net (0.10 Ω, 2 nH each, typ) | 4 per net |
-| `PVT` PVT corner set | 5 MOS corners × −40/27/125 °C × 4 VIN points = 60 (+72 R/C corners where a row names them) | same |
-| `MC` Statistical matrix | Mismatch Monte Carlo N ≥ 300 in 9 cells; process Monte Carlo N ≥ 300; bounds at 3σ | same |
-| `SIGNOFF` Signoff | DRC, LVS, EM-checked, post-layout re-verified | same |
+| Parameter | Target | Stretch | Status |
+|---|---|---|---|
+| `VIN` Input voltage | 3.0 V – 5.5 V (5 V-rated `sky130_fd_pr` devices in the power stage and level shifters) | same | Proposed ([15](spec/decision-records/DR-0001-target-spec.md#residual-15), [16](spec/decision-records/DR-0001-target-spec.md#residual-16)) |
+| `VABS` Device terminal maximum | SW −1.0 to +6.5 V. Signed VDS, VGS and VBS limits for all four device models in spec §0.6. Reverse channel and diode operation require qualification | same | Proposed ([7](spec/decision-records/DR-0001-target-spec.md#residual-7), [12](spec/decision-records/DR-0001-target-spec.md#residual-12)) |
+| `DEV` Power-stage devices | HS `pfet_g5v0d10v5`, LS `nfet_g5v0d10v5`; 1.8 V controller on an internal rail; gate-drive rail ≤ 5.0 V | same devices, re-sized | Proposed ([2](spec/decision-records/DR-0001-target-spec.md#residual-2), [7](spec/decision-records/DR-0001-target-spec.md#residual-7), [10](spec/decision-records/DR-0001-target-spec.md#residual-10)) |
+| `VOUT` Regulated output | 1.8 V nominal (divider-set 1.0 V – 2.5 V) | same | Proposed ([15](spec/decision-records/DR-0001-target-spec.md#residual-15), [16](spec/decision-records/DR-0001-target-spec.md#residual-16)) |
+| `VACC` Output voltage accuracy | ±3 % over line, load and temperature, both modes (untrimmed) | ±2 % (trimmed reference) | Proposed ([1](spec/decision-records/DR-0001-target-spec.md#residual-1), [16](spec/decision-records/DR-0001-target-spec.md#residual-16), [20](spec/decision-records/DR-0001-target-spec.md#residual-20)) |
+| `IOUT` Continuous load current | 0 – 250 mA | 500 mA | Proposed ([16](spec/decision-records/DR-0001-target-spec.md#residual-16)) |
+| `MODE` Light-load behaviour | PFM pulse-skipping with zero-current detection; PWM above | same | Proposed ([17](spec/decision-records/DR-0001-target-spec.md#residual-17)) |
+| `FSW` Switching frequency | 2.0 MHz ± 15 % across PVT with a fixed trim code | 4.0 MHz ± 15 % with a fixed trim code | Proposed ([5](spec/decision-records/DR-0001-target-spec.md#residual-5), [15](spec/decision-records/DR-0001-target-spec.md#residual-15), [20](spec/decision-records/DR-0001-target-spec.md#residual-20)) |
+| `TRIM-F` Frequency trim | one-time at 27 °C and VIN 3.3 V, ≥ ±30 % range, ≤ 2 % per step | same | Proposed ([5](spec/decision-records/DR-0001-target-spec.md#residual-5), [20](spec/decision-records/DR-0001-target-spec.md#residual-20)) |
+| `ILRIP` Inductor ripple (derived) | 0.07 – 0.46 A p-p | 0.075 – 0.50 A p-p | Proposed ([17](spec/decision-records/DR-0001-target-spec.md#residual-17)) |
+| `RON` Power-stage on-resistance | reported, post-layout with extracted metal (expected ≈ 0.23 Ω HS / 0.22 Ω LS at 3.3 V) | reported | Proposed ([3](spec/decision-records/DR-0001-target-spec.md#residual-3), [7](spec/decision-records/DR-0001-target-spec.md#residual-7)) |
+| `EFF` Peak conversion efficiency | ≥ 86 % at 3.3 V → 1.8 V, 100 mA, including wires and extracted metal, excluding inductor core and AC loss | ≥ 90 % at the same point, integrated over whole bursts in PFM | Proposed ([3](spec/decision-records/DR-0001-target-spec.md#residual-3)) |
+| `EFF-LOAD` Efficiency at full load, all corners | reported (no floor ratified) | reported | Proposed ([4](spec/decision-records/DR-0001-target-spec.md#residual-4)) |
+| `VRIP` Output voltage ripple (CCM) | ≤ 20 mVpp at 1.8 V, 20 MHz bandwidth | ≤ 20 mVpp | Proposed ([12](spec/decision-records/DR-0001-target-spec.md#residual-12), [17](spec/decision-records/DR-0001-target-spec.md#residual-17)) |
+| `VRIP-PFM` Output voltage ripple (PFM) | ≤ 54 mVpp at 1.8 V over confirmed bursts, including at 90 % of the measured corner boundary load | ≤ 27 mVpp with the same method | Proposed ([12](spec/decision-records/DR-0001-target-spec.md#residual-12), [17](spec/decision-records/DR-0001-target-spec.md#residual-17)) |
+| `IQ` Quiescent current (no-load / PFM) | ≤ 60 µA at 27 and 125 °C across all four VIN values | ≤ 25 µA at the same points | Proposed ([9](spec/decision-records/DR-0001-target-spec.md#residual-9), [18](spec/decision-records/DR-0001-target-spec.md#residual-18)) |
+| `IQ-SD` Shutdown current | ≤ 1 µA at 27 °C and ≤ 10 µA at 125 °C, both at VIN 3.0 and 5.5 V | ≤ 0.5 µA and ≤ 5 µA at the same points | Proposed ([18](spec/decision-records/DR-0001-target-spec.md#residual-18)) |
+| `TRAN` Load-step transient | 10 % → 90 % step: ≤ 10 % deviation, back within ±2 % of the settled output in 50 µs | ≤ 5 % deviation, back within ±1 % of the settled output in 25 µs | Proposed ([17](spec/decision-records/DR-0001-target-spec.md#residual-17)) |
+| `TRAN-LINE` Line-step transient | ≤ 5 % deviation, back within ±2 % of the settled output in 100 µs | same | Proposed ([17](spec/decision-records/DR-0001-target-spec.md#residual-17)) |
+| `LOOP` Control and stability | Voltage-mode PWM, type-III, PM ≥ 45°, GM ≥ 10 dB, crossover 100–200 kHz. CCM cross-check at 237.5 ↔ 250 mA | 200–400 kHz, 475 ↔ 500 mA | Proposed ([17](spec/decision-records/DR-0001-target-spec.md#residual-17), [20](spec/decision-records/DR-0001-target-spec.md#residual-20)) |
+| `DT` Dead time and shoot-through | 3–20 ns at corner thresholds, zero overlap, ≤ 0.25 nC direct shoot-through per edge | 2 – 10 ns, ≤ 0.25 nC | Proposed ([8](spec/decision-records/DR-0001-target-spec.md#residual-8), [15](spec/decision-records/DR-0001-target-spec.md#residual-15), [20](spec/decision-records/DR-0001-target-spec.md#residual-20)) |
+| `SS` Soft start | 100 µs – 1 ms to 90 % of setpoint, ≤ 54 mV drop from running peak on filtered VOUT, ≤ 3 % unfiltered overshoot | 50 µs – 500 µs, ≤ 27 mV drop, same overshoot limit | Proposed ([18](spec/decision-records/DR-0001-target-spec.md#residual-18)) |
+| `OCP` Cycle-by-cycle current limit | 0.55–1.4 A high-side trip, ≤ 2.0 A actual inductor peak on every short-circuit pulse | 0.9–2.2 A trip, ≤ 3.0 A actual peak | Proposed ([14](spec/decision-records/DR-0001-target-spec.md#residual-14), [20](spec/decision-records/DR-0001-target-spec.md#residual-20)) |
+| `UVLO` Undervoltage lockout | 2.4 – 2.8 V rising, ≥ 100 mV hysteresis | same | Proposed ([18](spec/decision-records/DR-0001-target-spec.md#residual-18)) |
+| `TSD` Thermal shutdown | system thermal protection required, sized from fault dissipation (2.0 A inductor peak limit) | 150 °C trip, 10 – 25 °C hysteresis | Proposed ([14](spec/decision-records/DR-0001-target-spec.md#residual-14)) |
+| `AREA` Area (macro incl. power switches) | ≤ 0.65 mm² | ≤ 0.40 mm² | Proposed ([3](spec/decision-records/DR-0001-target-spec.md#residual-3), [19](spec/decision-records/DR-0001-target-spec.md#residual-19)) |
+| `AREA-EFF` Layout efficiency | utilization ≥ 0.40; dead margins ≤ 20 µm; largest empty region ≤ 15 %; tight bbox | ≥ 0.50; ≤ 10 µm; ≤ 8 % | Proposed ([19](spec/decision-records/DR-0001-target-spec.md#residual-19)) |
+| `EM` Electromigration budget | LEF DC limits × 0.8, VIN-to-HS sized from 250 mA and graded at worst extracted currents. Pending 125 °C qualification and li1/licon limits (DR-0001 §5.4) | same method with 500 mA initial VIN-to-HS sizing | Proposed ([6](spec/decision-records/DR-0001-target-spec.md#residual-6), [19](spec/decision-records/DR-0001-target-spec.md#residual-19)) |
+| `PKG` Package model | 2 bond wires per power net (0.10 Ω, 2 nH each, typ) | 4 per net | Proposed ([11](spec/decision-records/DR-0001-target-spec.md#residual-11)) |
+| `PVT` PVT corner set | 5 MOS corners × −40/27/125 °C × 4 VIN points = 60 (+72 R/C corners where a row names them) | same | Ratified |
+| `MC` Statistical matrix | Mismatch Monte Carlo N ≥ 300 in 9 cells; process Monte Carlo N ≥ 300; bounds at 3σ | same | Ratified |
+| `SIGNOFF` Signoff | DRC, LVS, EM-checked, post-layout re-verified | same | Proposed ([6](spec/decision-records/DR-0001-target-spec.md#residual-6), [19](spec/decision-records/DR-0001-target-spec.md#residual-19)) |
 
-This target specification is ratified through issue #1 and
-[`DR-0001`](spec/decision-records/DR-0001-target-spec.md). A separate EE
-reviewer and a separate market reviewer, neither the author of the PR or of the
-design, read centrally pinned instructions and record their reviews against the
-PR's current head; the operator then ratifies, and the `2am/ratification` status
-turns green. The review instructions are not stored in this repo, and a new push
-to the PR starts the reviews over. Changing any row later needs a new decision
-record under `spec/decision-records/`.
+The EE and market reviewers independently record their reviews against the
+PR's current head using centrally pinned instructions. Neither reviewer may
+have authored the PR or the design. The operator ratifies the reviewed head
+through `2am/ratification`. A new push restarts review. Changing a row later
+requires a new decision record under `spec/decision-records/`.
 
 ## Repo layout
 
@@ -110,7 +111,7 @@ design/        schematics (xschem)
 layout/        physical verification (DRC/LVS) + its tooling; artifact locations set by the adopted flow
 measurements/  silicon characterization (empty until tape-out)
 sim/           analog testbenches + PVT corner results
-spec/          ratified spec + decision records
+spec/          target specification + decision records
 ```
 
 ## License

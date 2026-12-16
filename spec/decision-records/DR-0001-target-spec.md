@@ -1,11 +1,13 @@
-# DR-0001 — Ratify the target specification
+# DR-0001 — Partially ratify the target specification
 
-**Status: RATIFIED** on merge of the pull request that carries this record
-(issue #1); before that merge it is a proposal. Ratification fixes what this
-block's **target** numbers are; it is not a claim that any row is met.
+**Status: RATIFIED** for the verification plan on merge of the pull request
+that carries this record (issue #1). The scope covers the grading conventions
+and fixtures in spec §0.1–§0.6 and the `PVT` and `MC` matrices in both tiers.
+The converter targets remain proposed until the evidence in §9 is recorded
+and the rows are ratified in a subsequent decision record.
 
 - **Date**: 2026-12-15
-- **Ratifies**: [`../target-spec.md`](../target-spec.md)
+- **Specification**: [`../target-spec.md`](../target-spec.md)
 - **Supersedes**: the README's DRAFT target table, with the stretch ripple change documented in §2.
 - **Author**: Builder agent (drafted per #1).
 - **Claims made**: none. This record sets targets, a method, and a set of
@@ -16,8 +18,9 @@ block's **target** numbers are; it is not a claim that any row is met.
 
 ## 1. Decision
 
-The target spec is ratified as written, with these load-bearing choices, each
-argued below:
+Ratify the grading conventions, corner sets, external-part fixtures, package
+assumptions and verification matrices. Use the following design choices to
+guide implementation and collect the evidence in §9 for the proposed rows.
 
 1. **Power devices**: high-side `sky130_fd_pr__pfet_g5v0d10v5`, low-side
    `sky130_fd_pr__nfet_g5v0d10v5`; the gate-drive rail is clamped to ≤ 5.0 V
@@ -42,11 +45,9 @@ stretch draft’s 10 mV value (§4.4).
 Two further things changed:
 
 - **The input range.** The README prose said "3.3 V–5.0 V" and the table said
-  "3.0 V – 5.5 V". The table is ratified (row `VIN`) and the prose is
-  corrected to it: the table is the row the harness, the corner set and the
-  sibling decisions were written against, and 3.0 V is the binding end for
-  the gate drive (§3) and the control rail, so it must be inside the range
-  rather than assumed.
+  "3.0 V – 5.5 V". The prose now follows the proposed `VIN` row. The
+  harness, the corner set and the sibling decisions use that range, and
+  3.0 V is the binding end for the gate drive (§3) and the control rail.
 - **"±15 % across PVT"** is kept, and the `TRIM-F` row says how it is met:
   a one-time frequency trim. An untrimmed RC oscillator on this PDK cannot
   hold ±15 % over process (§5.3).
@@ -682,9 +683,8 @@ Reading of the comparison:
   This row covers PWM and PFM, and its largest allocation is the untrimmed reference
   (§5.1); the stretch row needs the trimmed reference.
 - **Efficiency**: 86 % at 100 mA is modest against "up to 95 %", and §4.3
-  shows the expectation nearer 93 %; the bound is left where the README put it
-  because it is the first loop and the thick-oxide switching terms are
-  unmeasured.
+  estimates 92.4 %. The proposed bound comes from the README draft and
+  leaves margin for the unmeasured thick-oxide switching terms.
 - **Comparison limits.** The 100 mA efficiency fixture excludes inductor
   core/winding AC loss. Full-load efficiency is report-only. Ripple and
   recovery need matched load, slew and bandwidth before comparing waveforms.
@@ -730,59 +730,72 @@ reference and gated on the common delta**.
 
 ## 9. Residual register (what this record leaves open, by name)
 
-Nothing below is a soft target: each is an open question with the evidence
-that closes it.
+Each item identifies evidence still needed for the proposed rows. Use the
+grading conditions, fixtures and corners specified for each row and tier.
+Tie each result to the source revision, DUT netlist hash and fixture used.
 
-1. **The reference has no ratified home at 1.8 V.** The sibling bandgap is a
+1. <a name="residual-1"></a>**The reference has no ratified home at 1.8 V.** The sibling bandgap is a
    3.3 V design and its 1.8 V variant is an unopened stretch row; this block
    cannot make 3.3 V at VIN = 3.0 V. Closes with: a decision record that
    either builds the 1.8 V reference in this repo or opens the sibling's
    stretch row there — including its supply, its 0.6 V tap, and its share of
    `IQ` and `AREA`.
-2. **The VDRV clamp** (≤ 5.0 V at every VIN, §3.1) is undemonstrated: sky130
+2. <a name="residual-2"></a>**The VDRV clamp** (≤ 5.0 V at every VIN, §3.1) is undemonstrated: sky130
    ships no Zener device in `sky130_fd_pr`. Closes with: a clamp or divider
    design record with its own PVT spread, and its effect on `RON` at VIN 3.0 V.
-3. **`EFF` and `AREA` closure** need switch sizing with real fingers, the gate
+3. <a name="residual-3"></a>**`EFF` and `AREA` closure** need switch sizing with real fingers, the gate
    charge of those fingers, the VDRV clamp, and the extracted power path
-   (§4.1). If the budget of §4.3 is not met, the response is a new record that
-   changes `EFF` *with its reason*, never a silent relaxation.
-4. **`EFF-LOAD` has no floor.** Needs the sizing above and verification of
+   (§4.1). Report HS and LS `RON` with the extracted metal contribution.
+   Close `EFF` with input and load energy measured over the same settled
+   cycles or complete bursts in the mode the converter actually uses. If
+   the budget of §4.3 is insufficient, propose any change to `EFF` in a new
+   record with the supporting evidence.
+4. <a name="residual-4"></a>**`EFF-LOAD` has no floor.** Needs the sizing above and verification of
    hot/slow switch resistance. In the pinned screening at 3.3 V gate drive,
    `R_on` rises 1.32× for the PMOS and 1.40× for the NMOS from `tt` / 27 °C
    to `ss` / 125 °C. Comparing the §4.1 sizing points (`ss` / 125 °C at
    3.0 V versus `tt` / 27 °C at 3.3 V) gives 1.43× and 1.50×, respectively.
-5. **`FSW` ±15 % rests on allocations** (§5.3); no sky130 oscillator evidence
+   Record the extracted efficiency at each load and corner named in
+   `EFF-LOAD` and use that evidence to evaluate a full-load floor.
+5. <a name="residual-5"></a>**`FSW` ±15 % rests on allocations** (§5.3); no sky130 oscillator evidence
    exists in the sibling set. Closes with: an oscillator characterization
    over C-rc and the §0.5 Monte Carlo, and the `TRIM-F` interface it needs.
-6. **125 °C EM qualification and li1/licon limits.** The applicability of the
+6. <a name="residual-6"></a>**125 °C EM qualification and li1/licon limits.** The applicability of the
    listed LEF values at 125 °C needs a source or qualified derating curve.
    The tool reports neither li1 nor licon limits at
    the pin (§5.4). Closes with: the foundry documentation's figures, pinned
    by a record, before the power-stage layout is signed off. Until then the
    EM leg of `SIGNOFF` is unmet by construction.
-7. **`VABS`'s 6.5 V switch-node peak** needs the pad-to-switch inductance and
-   the dead-time and edge-rate choices before it can be called achievable;
-   no sky130 switch-node ringing data exists. Signoff also requires qualified
-   reverse-channel and junction characteristics for the signed excursions of
-   spec §0.6, including normal LS freewheel.
-8. **`DT`'s 3–20 ns window** sits on gate nodes charged by 40 mA drivers that
-   are not designed, with delays that spread over C-full and mismatch; the
-   shoot-through charge bound is unmeasured.
-9. **`IQ` in PFM** depends on a PFM controller that does not exist: the burst
+7. <a name="residual-7"></a>**`VABS`'s 6.5 V switch-node peak** needs the pad-to-switch inductance and
+   the dead-time and edge-rate choices before it can be called achievable.
+   Record signed terminal and switch-node traces with the implemented
+   drivers, the extracted path and the specified fixture. Qualify the
+   reverse-channel and junction characteristics for the signed excursions
+   of spec §0.6, including normal LS freewheel.
+8. <a name="residual-8"></a>**`DT`'s 3–20 ns window** sits on gate nodes charged by 40 mA drivers that
+   are not designed, with delays that spread over C-full and mismatch.
+   Record the commutation intervals, overlap and direct shoot-through charge
+   on the implemented stage under each tier's `DT` grading conditions.
+9. <a name="residual-9"></a>**`IQ` in PFM** depends on a PFM controller that does not exist: the burst
    energy and the oscillator duty are allocations (§5.2).
-10. **`VDDC`'s stability** with the 1 µF external capacitor over the
-    controller's load range, and its behaviour at VIN 5.5 V (outside the
-    sibling's ratified input).
-11. **The package model** (spec §0.3) is an assumption; it moves the §4.3
+10. <a name="residual-10"></a>**`VDDC` regulation and stability.** Verify the internal rail and its
+    stability with the 1 µF external capacitor over the controller's load
+    and input ranges, including VIN 5.5 V (outside the sibling's ratified
+    input).
+11. <a name="residual-11"></a>**The package model** (spec §0.3) is an assumption; it moves the §4.3
     loss by ≈ 1.3 mW at 100 mA and ≈ 6.5 mW at 250 mA (target, 2 wires per
-    net, typical R, 3.3 V → 1.8 V; it scales with I_rms²).
-12. **The external fixture's DCR, ESR, ESL** are a chosen envelope for the
+    net, typical R, 3.3 V → 1.8 V; it scales with I_rms²). Close `PKG` with
+    a selected package and a sourced or characterized parasitic model for
+    each tier's wire count, including pad capacitance.
+12. <a name="residual-12"></a>**The external fixture's DCR, ESR, ESL** are a chosen envelope for the
     part class, not one part's data-sheet columns. §4.5 names reference
     parts and lists what is still unverified for them (bias curves and
-    capacitor derating). The shipped `sim/` fixture does not yet cite them.
-13. **Stretch tier not opened**: the 500 mA / 4 MHz stage may not drive the
+    capacitor derating). Qualify the selected parts against spec §0.2 and
+    implement the specified 3 pF winding and 0.5 pF pad capacitances and
+    tier-specific bond-wire counts in the runnable benches.
+13. <a name="residual-13"></a>**Stretch tier not opened**: the 500 mA / 4 MHz stage may not drive the
     layout until the target closes (`CLAUDE.md`).
-14. **Fault protection and system thermal design.** Verify the HS trip,
+14. <a name="residual-14"></a>**Fault protection and system thermal design.** Verify the HS trip,
     ≤ 50 ns cutoff and LS retry interlock on the extracted stage. The
     maximum target short-circuit inductor current is 2.0 A on any pulse
     (3.0 A stretch). Target lacks on-die thermal shutdown. The integrator
@@ -792,7 +805,10 @@ that closes it.
     must act. Verify that it clears the fault before the junction limit, or
     that the limited dissipation keeps the junction within its limit
     indefinitely. The 1 ms bench alone leaves this protection unqualified.
-15. **Joint duty and dead-time feasibility.** Close with RC-extracted
+    For stretch `TSD`, qualify the sensor model over the full specified
+    junction-temperature sweep and record the up/down trip and release
+    traces.
+15. <a name="residual-15"></a>**Joint duty and dead-time feasibility.** Close with RC-extracted
     switching traces for each tier at VIN 3.0 V, the upper `VACC` edge of
     the 2.5 V setpoint and rated load. Use the tier's package and passive
     limits and the corner and mismatch checks in its `DT` row. Measure
@@ -806,14 +822,37 @@ that closes it.
     Set the ceiling from the measured time budget, allowing margin for
     positive low-side on-time across corners, and regrade the
     frequency-dependent rows with the proposed ceiling.
+16. <a name="residual-16"></a>**Closed-loop converter and operating range.** Commit the closed-loop
+    DUT and runnable row benches using the specified fixtures. Record PVT
+    results tied to the DUT netlist hash. Show regulation through the
+    `VIN`, `VOUT` and `IOUT` ranges in both tiers, including line, load and
+    temperature accuracy in the specified modes. Apply item 15 at high duty.
+17. <a name="residual-17"></a>**Operating modes, ripple and loop response.** Record the mode
+    transition and inductor valley current across the load sweeps. Check
+    the derived `ILRIP` envelope against switched traces and record filtered
+    ripple in each mode using the complete fixture. Record the load and
+    line steps and the separate CCM switched-step and averaged-loop
+    comparison under the `LOOP` conditions.
+18. <a name="residual-18"></a>**Bias, startup and shutdown.** Record settled no-load switching
+    current and shutdown leakage at the specified line and temperature
+    points. Verify the soft-start ramp, peak current and overshoot under
+    both startup conditions and the rising and falling UVLO thresholds.
+19. <a name="residual-19"></a>**Physical verification.** Record the floorplan and final macro
+    dimensions, check `AREA` and `AREA-EFF` from the GDS, and record DRC and
+    LVS results. Run EM against the qualified limits in item 6 and regrade
+    the rows on the RC-extracted netlist.
+20. <a name="residual-20"></a>**Statistical execution.** Run spec §0.5 for `VACC`, `FSW`, `TRIM-F`,
+    `OCP`, `DT` and `LOOP`. Record seeds, enabled and same-seed disabled
+    controls, sample counts and per-cell statistics. Preserve each die's
+    calibration code across supply and temperature for the rows with trim.
 
 ## 10. Acceptance cross-check
 
 | Issue #1 acceptance item | Where |
 |---|---|
 | `spec/target-spec.md` defines every committed parameter row, test condition, external component/load model, and PVT + statistical corner matrix, including `AREA` and `AREA-EFF` | spec §1–§2 (32 rows each, columns *Grading condition*, *Corner set*, *External parts*), §0.1 corner sets, §0.2 external parts and load model, §0.5 statistical matrix; rows `AREA`, `AREA-EFF` |
-| `DR-0001` records the public datasheet/literature comparison, topology selection, PDK device/metal choices, sibling adopt-or-keep decisions, with `Status: RATIFIED` | §7, §3 and §6, §3.1 and §5.4, §8; status line above |
-| README table matches the spec row-for-row and drops its `DRAFT` marker upon ratification | `README.md`: the same 32 IDs in the same order; heading no longer says DRAFT |
+| `DR-0001` records the public datasheet/literature comparison, topology selection, PDK device/metal choices, sibling adopt-or-keep decisions, with `Status: RATIFIED` | §7, §3 and §6, §3.1 and §5.4, §8. The status line scopes ratification to the verification plan |
+| README table matches the spec row-for-row and drops its `DRAFT` marker upon ratification | `README.md` has the same 32 IDs in order and publishes each row's ratification status |
 | Public-repo hygiene: zero private references | every citation is to this organisation's public repos, SkyWater's public documentation, TI's public datasheets or a published textbook; no host, path, credential or private repo is named |
 
 ## Appendix: device screening

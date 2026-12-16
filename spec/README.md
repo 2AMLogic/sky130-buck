@@ -1,10 +1,11 @@
 # spec
 
-Ratified specification and decision records.
+Target specification and decision records.
 
-- `target-spec.md` — the target specification, ratified through issue #1 and
-  `decision-records/DR-0001-target-spec.md`. A ratified row is a design-to
-  target, never "met"; the README's target table is a row-for-row summary of it.
+- [Target specification](target-spec.md) — the grading conventions, fixtures
+  and `PVT` and `MC` matrices are ratified through issue #1 and
+  [DR-0001](decision-records/DR-0001-target-spec.md). The converter targets
+  remain proposed. The repository README summarizes each row and its status.
 - `decision-records/` — one record per decision (`DR-NNNN-<slug>.md`),
   append-only: a later record supersedes, never edits, an earlier one.
 
