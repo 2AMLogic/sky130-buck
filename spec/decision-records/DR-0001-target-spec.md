@@ -259,17 +259,20 @@ allocation includes the protection circuit.
 | HS switching, 10 ns | 0.5 × 3.3 V × 0.1 A × 10 ns × 2 MHz | 3.3 mW |
 | Gate drive | (200 + 66) pC × 3.3 V × 2 MHz = 1.756 mW, + 15 % driver overhead | 2.0 mW |
 | Controller, reference, regulator | 0.3 mA × 3.3 V | 1.0 mW |
-| Bond wires (§0.3, 2 per net) | VIN, SW, GND terms | 1.0 mW |
-| **Total** | | **≈ 14.5 mW** |
-| **Expectation** | 180 / (180 + 14.5) | **≈ 92.5 %** |
+| Bond wires (§0.3, 2 per net, 0.05 Ω per net typ) | SW 0.0129 A² × 0.05 Ω = 0.65; VIN × D = 0.35; GND × (1−D) = 0.29 mW | 1.3 mW |
+| **Total** | | **≈ 14.8 mW** |
+| **Expectation** | 180 / (180 + 14.8) | **≈ 92.4 %** |
 
-The estimated margin to the 86 % bound is ≈ 6.5 points at the grading point.
+The estimated margin to the 86 % bound is ≈ 6.4 points at the grading point.
 Applying the §4.1 hot/slow, 3.0 V switch resistances (1.43× HS and 1.50× LS)
 and stepping inductor DCR from 0.100 Ω typical to 0.180 Ω maximum (1.8×)
 raises the weighted sum of these three loss terms by about 1.6× at the same
 duty and RMS current. Holding the other terms fixed in this estimate trims
-the margin by about one percentage point. At 250 mA the nominal budget totals
-≈ 39 mW on 450 mW, ≈ 92 %. Two terms are new relative to a thin-oxide design
+the margin by about one percentage point. At 250 mA (I_L,rms² = 0.25² + 0.186²/12 = 0.06538 A²) the nominal
+budget is: HS 8.2, LS 6.5, DCR 6.5, dead time 7.5, HS switching 8.3, gate
+drive 2.0, controller 1.0 = 40.0 mW before wires. Bond wires, 2 per net at
+0.05 Ω: SW 3.27, VIN (× D) 1.78, GND (× (1−D)) 1.49 = 6.5 mW. Total
+≈ 46.6 mW on 450 mW, η ≈ 90.6 %. Two terms are new relative to a thin-oxide design
 and are the ones to watch: **dead time** (7.5 mW per 10 ns at 250 mA, 1.7 % of
 Pout) and **switching loss**, set by the 200 pC gate charge of a 30 mm
 thick-oxide device. The stretch efficiency (90 % at 4 MHz) halves the edge and
@@ -314,8 +317,12 @@ filter. Report the 2.5 V waveform separately.
 
 The load-step first-order expectation ΔV ≈ ΔI/(2π·fc·Ceff) = 0.2/(2π × 150 kHz
 × 8 µF) = **27 mV** against a 180 mV bound (5 % of VOUT would be 90 mV, still
-3×); the energy-limited overshoot on unloading is √(1.8² + 2.2 µH × (0.25² −
-0.05²)/8 µF) − 1.8 ≈ 5 mV. The transient rows are deliberately loose: this
+3×); the energy-limited overshoot on unloading the target step (225 → 25 mA
+average inductor current, ripple ignored) is √(1.8² + 2.2 µH × (0.225² −
+0.025²)/8 µF) − 1.8 ≈ 3.82 mV. If release occurs at the ripple peak of the
+nominal 186 mA p-p (225 + 93 = 318 mA) and settles to 25 mA, the same
+expression gives ≈ 7.7 mV. The bench records the actual inductor current
+and switching phase at release. The transient rows are deliberately loose: this
 is the block's first loop, and the loop-gain cross-check in §6 is what binds.
 
 ### 4.5 Reference passives (§0.2 fixtures)
@@ -335,8 +342,9 @@ The fixture is the §0.2 envelope, which these parts are chosen to sit inside.
 to grade a result:**
 
 - the inductance-versus-DC-bias curve of each inductor through the §0.2
-  incremental floors (1.232 µH out to 1.664 A for P-T, 0.560 µH out to
-  2.781 A for P-S, §4.2). The distributor pages give a saturation current but
+  incremental floors through the full allowed fault peaks (1.232 µH out to
+  2.0 A for P-T, 0.560 µH out to 3.0 A for P-S, §4.2; the 1.664 A and
+  2.781 A estimates are predictions, not the qualification range). The distributor pages give a saturation current but
   not how Murata defines it (percent inductance drop, temperature), and no
   incremental curve. Read it from Murata's published L-versus-current data at
   125 °C and compare with the floor. If a part does not meet the floor, the
@@ -344,9 +352,11 @@ to grade a result:**
 - the capacitor's effective capacitance at 1.0, 1.8 and 2.5 V DC bias, at
   −40 and 125 °C, against the ≥ 5 µF envelope. Murata's DC-bias data was not
   retrieved for this record;
-- the 0.5 µH P-S inductor case, which a 1.0 µH part can only reach if its
-  incremental inductance falls to 0.56 µH at 2.78 A (§0.2). Whether
-  `DFE322520F-1R0M=P2` does is unverified;
+- the P-S inductor against its 0.560 µH floor through 3.0 A (§0.2). A
+  1.0 µH part passes only if its incremental inductance stays at or above
+  0.560 µH out to 3.0 A at 125 °C; a part that stays above the floor passes.
+  Whether `DFE322520F-1R0M=P2` does is unverified, so qualification stays
+  open until its curve supports it;
 - the DCR, ESR and ESL of the fixture remain chosen envelopes (residual 12).
 
 ## 5. Internal allocations
@@ -452,9 +462,16 @@ source establishing their temperature and lifetime applicability at 125 °C.
 **Loaded duty and sizing current.** The upper regulated output at the 2.5 V
 setpoint is 2.575 V target and 2.550 V stretch. At VIN = 3.0 V and full load,
 using the high-side switch resistance for the whole cycle gives the initial
-duty estimates (2.575 + 0.250 × 0.720)/3 = 0.9183 and
-(2.550 + 0.500 × 0.369)/3 = 0.9115 before on-die routing.
-The corresponding estimates for mean HS current are 229.6 and 455.8 mA.
+duty estimates from the whole-cycle series resistance
+R = R_HS,hot + DCR,max + SW wire bank + supply wire bank (§4.1 hot/slow
+switch, §0.3 max R per wire, 2 or 4 wires per net, on-die routing excluded):
+target 0.330 + 0.180 + 2 × 0.125/2 = 0.635 Ω; stretch 0.165 + 0.100 +
+2 × 0.125/4 = 0.3275 Ω. Then (2.575 + 0.250 × 0.635)/3 = 0.9113 and
+(2.550 + 0.500 × 0.3275)/3 = 0.9046 before on-die routing. The earlier
+0.720 / 0.369 Ω sums carried an unitemized allowance and are replaced by
+these itemized paths.
+The corresponding estimates for mean HS current are 227.8 and 452.3 mA;
+the full-load sizing currents below (0.250 A and 0.500 A) still cover them.
 
 For CCM, use volt-second balance with the routed resistances. With D the
 high-side duty and I the average inductor current, the first-order balance is
@@ -734,8 +751,9 @@ that closes it.
 10. **`VDDC`'s stability** with the 1 µF external capacitor over the
     controller's load range, and its behaviour at VIN 5.5 V (outside the
     sibling's ratified input).
-11. **The package model** (spec §0.3) is an assumption; it moves ≈ 1 mW per
-    100 mA in §4.3.
+11. **The package model** (spec §0.3) is an assumption; it moves the §4.3
+    loss by ≈ 1.3 mW at 100 mA and ≈ 6.5 mW at 250 mA (target, 2 wires per
+    net, typical R, 3.3 V → 1.8 V; it scales with I_rms²).
 12. **The external fixture's DCR, ESR, ESL** are a chosen envelope for the
     part class, not one part's data-sheet columns. §4.5 names reference
     parts and lists what is still unverified for them (bias curves and
