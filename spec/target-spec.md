@@ -273,7 +273,11 @@ parallel winding capacitance; the capacitor as C in series with ESR and ESL.
   the respective die pads (§0.3). Measure the input voltage between the
   package pins. Measure input power as that voltage times the current
   delivered by the feed into the board-side VIN pin. For `EFF`, `EFF-LOAD`
-  and `IQ`, wire EN directly to that pin. Place the feed-current probe
+  and `IQ`, wire EN directly to that pin. For `TRAN-LINE` (both tiers), wire
+  EN directly to the board-side VIN pin through the whole run: pre-step
+  settling, the 1 V/µs ramp and the recovery window, so EN follows the slewing
+  pin and is never held at a fixed level. Record that the run used this
+  connection. Place the feed-current probe
   upstream of the junction of EN, the input capacitor and the VIN wires,
   downstream of the 50 mΩ resistor when present. The single signed feed
   current includes EN leakage and charging current exactly once.
@@ -697,9 +701,16 @@ Unbounded storage or an unresolved window leaves the point ungraded (§0.7).
 
 **Switching-edge convergence (`VABS` and `DT`, both tiers).** The target
 typical 1 nH wire bank and 0.5 pF pad alone have a period of about 140 ps
-(2π√LC; with a different graded pad capacitance, recompute it from that value). For each fixture start with an ngspice maximum internal time step
-(`tmax`) of at most 100 ps and at most one twentieth of its wire-bank/pad
-period. Save every accepted solver point through the complete commutation,
+(2π√LC; with a different graded pad capacitance, recompute it from that value).
+**Common starting `tmax` ceiling (the one definition; every other rule that
+starts an ngspice maximum internal time step `tmax` for an edge or refinement
+window refers here).** The ceiling is the smallest of 100 ps, one twentieth of
+the wire-bank/pad period, and one twentieth of the SW-to-VOUT winding-capacitance
+/ output-ESL period (2π√LC), each computed from the L and C actually in the graded
+netlist. At typical P-T that is 7.0 ps from the 1 nH wire bank and 0.5 pF pad
+(period 140 ps) against 17.2 ps from the 1 nH output ESL and 3 pF winding
+capacitance, so the wire-bank/pad term governs. Record which term governed. For each fixture start with that
+ceiling. Save every accepted solver point through the complete commutation,
 charge tails and subsequent ringing. Use the loaded circuit with the
 specified parasitics, stimulus, trim and die fixed across refinements.
 
@@ -865,7 +876,7 @@ confirmation interval and any deadline excursion on the
 same trace after the 20 MHz low-pass of the filter definition. As in
 `VRIP`, the filter attenuates the C·dV/dt and ESL edge contributions.
 Use the T/200 step plus the `VABS`/`DT` refinement
-window (starting `tmax` as in the `SS` rule below) around every SW edge and
+window (starting `tmax` at the §0.4 common ceiling above) around every SW edge and
 around each candidate peak and band crossing over the full observation,
 through at least the row's deadline and the end of any confirmation interval.
 Match the trigger and observation duration on reruns. On two successive
@@ -1066,8 +1077,8 @@ turns that current into a voltage step, so the unfiltered capacitor-terminal
 peak that `SS` limits can fall between T/200 points. Grade the `SS` overshoot
 and running-peak drop only on a converged trace. Run the whole ramp and settled tail at the
 T/200 step of §0.4, and add a **refinement window** of the `VABS`/`DT`
-starting `tmax` (at most 100 ps and one twentieth of the SW-to-VOUT
-winding-capacitance / output-ESL resonant period, whichever is smaller) around
+starting `tmax` (the §0.4 common ceiling, which already includes the
+SW-to-VOUT winding-capacitance / output-ESL term) around
 every SW edge during the ramp and around each candidate peak of the filtered
 and unfiltered VOUT, from 5 ns before the edge through the complete charge
 tail and ringing, and ±20 ns about the peak. Include every SW edge through
@@ -1127,7 +1138,7 @@ values that include these points. Sampling-error bounds do not replace them.
 20 MHz pole passes part of the edge-coupled content that §0.4 refines for
 `VABS`/`DT`, so the filtered peak-to-peak depends on `tmax`. Run each graded
 ripple window with the T/200 step plus the `VABS`/`DT` refinement window
-(starting `tmax` as in the `SS` rule above) around every SW edge through its
+(starting `tmax` at the §0.4 common ceiling) around every SW edge through its
 complete charge tail and ringing, keep the refinement active across the whole
 graded window, and save every accepted point. Halve both the background
 and edge-window steps. Match settled cycle or complete burst indices
@@ -1298,8 +1309,8 @@ reason and the separate `MODE` result (§0.7).
 
 **Soft-start ramp (`SS`, both tiers).** Begin with the output discharged.
 **EN stimulus.** Tie EN directly to the board-side VIN pin throughout
-power-on, the `UVLO` sweep and the `EFF`, `EFF-LOAD` and `IQ` measurements
-(§0.2). Hold EN at board-side GND for `IQ-SD`. For the separate enable
+power-on, the `UVLO` sweep, the `EFF`, `EFF-LOAD` and `IQ` measurements, and
+the whole `TRAN-LINE` run (pre-step, ramp and recovery) (§0.2). Hold EN at board-side GND for `IQ-SD`. For the separate enable
 start, drive the EN ramp below from an ideal source referenced to board-side
 GND with zero series resistance and no added pin capacitance.
 
@@ -2381,7 +2392,7 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `IQ` | Quiescent current (no-load, PFM) | n/b | exp: 35 µA | 60 µA | Average VIN current with the load sink at 0 A, EN high, in PFM, averaged per §0.4. Includes every internal consumer: reference, control-rail regulator, error amplifier, oscillator and comparators at their PFM duty, feedback divider, PFM burst energy. Budget in decision record §5. Report 27 °C typical and 125 °C separately, including the switching, no-load 1.8 V output case. DR §7 compares the published switching condition | C-full at each §0.2 divider setting. Grade 27 and 125 °C at all four VIN values. Report −40 °C at all four VIN values without a limit | P-T | Proposed ([9](decision-records/DR-0001-target-spec.md#residual-9), [18](decision-records/DR-0001-target-spec.md#residual-18)) |
 | `IQ-SD` | Shutdown current | n/b | exp: 0.3 µA | 1 µA at 27 °C; 10 µA at 125 °C | VIN current with EN low and output discharged, settled and probed per §0.4 shutdown-current rule | C-full. Grade 27 and 125 °C at VIN 3.0 and 5.5 V. Report −40 °C at all four VIN values and VIN 3.3 and 5.0 V at 27 and 125 °C without a limit | P-T | Proposed ([18](decision-records/DR-0001-target-spec.md#residual-18)) |
 | `TRAN` | Load-step transient | n/b | exp: 27 mV | 180 mV (10 % of VOUT) deviation; recovery to ±36 mV (2 %) in **50 µs** | At VOUT 1.8 V (other setpoints reported). Step 25 → 225 mA (10 % → 90 %) and back, 1 A/µs, applied after settling; the step **crosses the `MODE` boundary** and is graded as the large-signal, mode-crossing transient it is (it is not the `LOOP` cross-check step); measure deviation and sustained recovery around the settled post-step mean per §0.4. `exp` = ΔI/(2π·fc·Ceff) at fc 150 kHz, Ceff 8 µF | C-full. Only the §0.4 trigger phases are graded; arbitrary step phase awaits a bound | P-T, C_in | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
-| `TRAN-LINE` | Line-step transient | n/b | n/b | 90 mV (5 % of VOUT) deviation; recovery to ±36 mV (2 %) in **100 µs** | At VOUT 1.8 V. Settled VIN pin endpoints 3.0 ↔ 3.6 V and 4.5 ↔ 5.5 V at loads 100 mA and 250 mA. Apply the §0.2 source ramp at each §0.4 trigger. Deviation and recovery as `TRAN` | C-typ at the named VIN points; `ss` and `ff` at −40 and 125 °C. Only the §0.4 trigger phases are graded; arbitrary step phase awaits a bound | P-T, C_in | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
+| `TRAN-LINE` | Line-step transient | n/b | n/b | 90 mV (5 % of VOUT) deviation; recovery to ±36 mV (2 %) in **100 µs** | At VOUT 1.8 V. Settled VIN pin endpoints 3.0 ↔ 3.6 V and 4.5 ↔ 5.5 V at loads 100 mA and 250 mA. Apply the §0.2 source ramp at each §0.4 trigger, with EN tied to the board-side VIN pin throughout (§0.2). Deviation and recovery as `TRAN` | C-typ at the named VIN points; `ss` and `ff` at −40 and 125 °C. Only the §0.4 trigger phases are graded; arbitrary step phase awaits a bound | P-T, C_in | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `LOOP` | Control architecture and stability | Phase margin ≥ 45°, gain margin ≥ 10 dB | PM 60°, GM 15 dB | crossover fc 200 kHz (min 100 kHz) | Voltage-mode PWM with type-III compensation. At 95 % and 100 % of rated load apply §0.4 to every AC contact and check the closed-loop poles. Step between those loads in both directions at 1 A/µs, starting settled. Compare switched and averaged peak deviation and recovery time for the identical step (both within ±30 %, method in DR §6). Confirm CCM at both endpoints and through the step (§0.4). Grade PFM separately by `VRIP-PFM`, `VACC` and `MODE` | C-full × P-T tolerances × VOUT {1.0, 1.8, 2.5 V}; C-rc; MC §0.5 | P-T, C_in | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `DT` | Dead time and shoot-through | 3 ns | 10 ns | 20 ns; shoot-through charge ≤ 0.25 nC per edge | At each commanded commutation, time gate-off to gate-on at the local source-referenced Vth of each switch. Obtain thresholds for the actual device geometry, process, temperature and mismatch sample per DR §3.1. Use VGS for the NMOS and VSG for the PMOS. Require zero simultaneous above-threshold gate drive. Independently integrate direct VIN-to-GND channel current through each edge (DR §3.1), including below-threshold tails, to the charge and timing tolerances of §0.4. Grade idle restart overlap and charge per §0.4. **Joint duty/dead-time check:** at VIN 3.0 V, VOUT at the verified 2.575 V upper edge using the §0.5 reference stimulus, full rated load (250 mA), run each C-full process and temperature corner at that VIN (15 points), each C-rc section and temperature at that VIN with its frozen §0.5 trim code (36 points), each C-skew `sf_<rc>`/`fs_<rc>` section of §0.1 at that VIN and each temperature with its own frozen trim code (21 points), and each high-duty mismatch cell of §0.5, including the `sf_mm` and `fs_mm` cells. `FSW`, `LOOP` and `SS` are graded on C-rc because the on-chip resistor and capacitor corners move the oscillator, so the point with the least low-side on-time can sit there. Record on the same run the achieved VOUT, fsw, both dead times and the low-side on-time left in the cycle, including routing and diode drops. At 2.3 MHz and 91.125 % high-side duty the off-time is 38.59 ns, which two 20 ns dead times (40 ns) exceed, so the arithmetic alone cannot grade the cycle. A resolved cycle with zero low-side on-time fails `DT` under §0.5. At rated load, the 20 ns diode interval gives a nominal loss estimate of 0.75 V × 0.25 A × 2 × 20 ns × 2 MHz = 15 mW | C-full × load {0, 50 mA, 250 mA}; C-rc and C-skew at VIN 3.0 V for the joint check; MC §0.5 | P-T | Proposed ([8](decision-records/DR-0001-target-spec.md#residual-8), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `SS` | Soft start | 100 µs | 500 µs | 1 ms | Time to 90 % of the nominal setpoint, with a maximum 54 mV drop from the running peak of filtered VOUT during the ramp (§0.4). Peak overshoot on unfiltered VOUT ≤ 3 % (30 mV at 1.0 V, 54 mV at 1.8 V, 75 mV at 2.5 V), into 0 load **and** a resistive load whose rated current is 250 mA **at the nominal setpoint** (4.0 Ω at 1.0 V, 7.2 Ω at 1.8 V, 10 Ω at 2.5 V). For both start-up conditions in §0.4, record peak load current (257.5 mA at the allowed 1.854 V peak with 7.2 Ω) and peak inductor current. Require the inductor peak to stay below the `OCP` minimum trip. Grade the peak under the §0.4 soft-start peak convergence rule. Analog ramp on the reference (decision record §6) | C-full **and** C-rc | P-T | Proposed ([18](decision-records/DR-0001-target-spec.md#residual-18)) |
