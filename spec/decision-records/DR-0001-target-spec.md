@@ -8,6 +8,13 @@ The converter targets remain proposed until the evidence in §9 is recorded
 and the rows are ratified in a subsequent decision record.
 
 - **Date**: 2026-12-15
+- **Revision 2026-12-16** (EE review of `8449438`): spec §0.1 adds the
+  C-skew `sf_<rc>`/`fs_<rc>` sections to the high-duty `DT` check and §0.5 adds
+  the 6 `sf_mm`/`fs_mm` high-duty cells (F1, F4); §0.2 fixes the control-rail
+  capacitor's effective C, ESR, connection and use (F2); §0.4 requires
+  converged `SS` peaks (F3). No row bound changed. The market review's
+  findings concern proposed rows outside this record's ratified scope and are
+  not addressed here.
 - **Specification**: [`../target-spec.md`](../target-spec.md)
 - **Supersedes**: the README's DRAFT target table, with the stretch ripple change documented in §2.
 - **Author**: Builder agent (drafted per #1).
