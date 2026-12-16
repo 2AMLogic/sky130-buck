@@ -11,7 +11,7 @@ block's **target** numbers are; it is not a claim that any row is met.
 - **Claims made**: none. This record sets targets, a method, and a set of
   adopt-or-keep decisions. It runs no schematic, simulation or layout. The
   only tool runs behind it are PDK document reads, three `klt pdk` queries and
-  five single-device DC screening probes (appendix), each described where it
+  single-device DC screening probes (appendix), each described where it
   is used. No screening number sets a spec row.
 
 ## 1. Decision
@@ -138,8 +138,8 @@ no capacitor, and keeps every drain voltage in the design at ≤ VIN plus
 ringing.
 
 The price is area. The appendix screening at `tt`, 27 °C, \|VGS\| = 5.0 V gives
-**1.64 Ω·mm for the NMOS and 4.71 Ω·mm for the PMOS** (a 2.9× penalty); at the
-binding gate drive, VIN = 3.0 V, 2.20 and 7.10 Ω·mm (3.2×). This is the largest
+**1.75 Ω·mm for the NMOS and 5.12 Ω·mm for the PMOS** (a 2.9× penalty); at the
+binding gate drive, VIN = 3.0 V, 2.31 and 7.51 Ω·mm (3.3×). This is the largest
 single driver of the power-stage width in §4.1 and the reason `EFF-LOAD` is
 the row most likely to be revisited.
 
@@ -172,8 +172,8 @@ both at L = 0.5 µm, gate drive = VIN.
 
 | Quantity | HS PMOS, 30 mm | LS NMOS, 10 mm |
 |---|---|---|
-| R_on at `tt` / 27 °C, VGS = 3.3 V | 6.53 kΩ·µm / 30 mm = **0.22 Ω** | 2.06 kΩ·µm / 10 mm = **0.21 Ω** |
-| R_on at `ss` / 125 °C, VGS = 3.0 V (binding) | 10.44 kΩ·µm / 30 mm = **0.35 Ω** | 3.48 kΩ·µm / 10 mm = **0.35 Ω** |
+| R_on at `tt` / 27 °C, VGS = 3.3 V | 6.93 kΩ·µm / 30 mm = **0.23 Ω** | 2.17 kΩ·µm / 10 mm = **0.22 Ω** |
+| R_on at `ss` / 125 °C, VGS = 3.0 V (binding) | 9.90 kΩ·µm / 30 mm = **0.33 Ω** | 3.26 kΩ·µm / 10 mm = **0.33 Ω** |
 | Gate capacitance (W·L·C_ox, C_ox = 2.97 fF/µm² from tox = 11.6 nm, plus ≈ 30 % overlap) | ≈ 60 pF | ≈ 20 pF |
 | Gate charge at 3.3 V | ≈ 200 pC | ≈ 66 pC |
 | Driver peak current for a 5 ns edge | ≈ 40 mA | ≈ 13 mA |
@@ -252,7 +252,7 @@ allocation includes the protection circuit.
 
 | Item | Arithmetic | Loss |
 |---|---|---|
-| HS conduction | 0.0129 A² × 0.22 Ω × 0.545 | 1.5 mW |
+| HS conduction | 0.0129 A² × 0.23 Ω × 0.545 | 1.6 mW |
 | LS conduction | 0.0129 A² × 0.22 Ω × 0.455 | 1.3 mW |
 | Inductor DCR | 0.0129 A² × 0.100 Ω | 1.3 mW |
 | Dead-time body diode, 10 ns | 0.75 V × 0.1 A × 2 × 10 ns × 2 MHz | 3.0 mW |
@@ -260,10 +260,10 @@ allocation includes the protection circuit.
 | Gate drive | (200 + 66) pC × 3.3 V × 2 MHz = 1.756 mW, + 15 % driver overhead | 2.0 mW |
 | Controller, reference, regulator | 0.3 mA × 3.3 V | 1.0 mW |
 | Bond wires (§0.3, 2 per net) | VIN, SW, GND terms | 1.0 mW |
-| **Total** | | **≈ 14.4 mW** |
-| **Expectation** | 180 / (180 + 14.4) | **≈ 92.6 %** |
+| **Total** | | **≈ 14.5 mW** |
+| **Expectation** | 180 / (180 + 14.5) | **≈ 92.5 %** |
 
-The estimated margin to the 86 % bound is ≈ 6.6 points at the grading point, which the
+The estimated margin to the 86 % bound is ≈ 6.5 points at the grading point, which the
 hot/slow corner trims by about a point (the conduction terms rise ≈ 1.6×; the
 dead-time and switching terms do not move). At 250 mA the same budget totals
 ≈ 39 mW on 450 mW, ≈ 92 %. Two terms are new relative to a thin-oxide design
@@ -314,6 +314,37 @@ The load-step first-order expectation ΔV ≈ ΔI/(2π·fc·Ceff) = 0.2/(2π × 
 3×); the energy-limited overshoot on unloading is √(1.8² + 2.2 µH × (0.25² −
 0.05²)/8 µF) − 1.8 ≈ 5 mV. The transient rows are deliberately loose: this
 is the block's first loop, and the loop-gain cross-check in §6 is what binds.
+
+### 4.5 Reference passives (§0.2 fixtures)
+
+Named so a bench can be reproduced. Sourced properties are the manufacturer's
+published figures as shown on the cited pages; they are **not** the fixture.
+The fixture is the §0.2 envelope, which these parts are chosen to sit inside.
+
+| Tier | Part | Sourced properties | Fixture assumption it supports |
+|---|---|---|---|
+| P-T inductor | Murata `DFE322520F-2R2M=P2` (3.2 × 2.5 × 2.0 mm) | 2.2 µH ±20 %; DCR 40 mΩ max; rated 3.3 A, Isat 4.4 A as listed by the distributor, −40…125 °C ([DigiKey listing](https://www.digikey.com/en/products/detail/murata-electronics/DFE322520F-2R2M-P2/16892666); Murata sheet [J(E)TE243A-0040](https://pim.murata.com/asset/pim4/inductor/J(E)TE243A-0040_PDF_INDUCTOR)) | 2.2 µH ±20 %, DCR 100 / 180 mΩ, Isat ≥ 2.0 A. The part's DCR is lower, so the fixture DCR is deliberately pessimistic; it is not what the part measures |
+| P-S inductor | Murata `DFE322520F-1R0M=P2` | 1.0 µH ±20 %; DCR 19 mΩ max; 5.4 A rated, 6.7 A Isat as listed by [Farnell](https://it.farnell.com/en-IT/murata/dfe322520f-1r0m-p2/power-inductor-1uh-shielded-6/dp/4062081) and [DigiKey](https://www.digikey.in/en/products/detail/murata-electronics/DFE322520F-1R0M-P2/16892665); same Murata sheet | 1.0 µH ±20 %, DCR 60 / 100 mΩ, Isat ≥ 3.0 A |
+| Output capacitor, both tiers | Murata `GRM21BR71A106KE51`, 10 µF ±10 %, 10 V, X7R, 0805, −55…125 °C | Rating, dielectric and tolerance only, from a distributor reproduction of Murata's sheet | 10 µF nominal, ≥ 5 µF effective at each setpoint, ESR 3 / 10 mΩ, ESL 1 nH |
+| Input capacitor | Same family, 4.7 µF 10 V X7R 0805 | Not individually sourced here | 4.7 µF; fixture ESR/ESL as the output capacitor |
+
+**Not established by these sources, and required before the fixtures are used
+to grade a result:**
+
+- the inductance-versus-DC-bias curve of each inductor through the §0.2
+  incremental floors (1.232 µH out to 1.664 A for P-T, 0.560 µH out to
+  2.781 A for P-S, §4.2). The distributor pages give a saturation current but
+  not how Murata defines it (percent inductance drop, temperature), and no
+  incremental curve. Read it from Murata's published L-versus-current data at
+  125 °C and compare with the floor. If a part does not meet the floor, the
+  floor in the spec stands and the part is not a valid reference;
+- the capacitor's effective capacitance at 1.0, 1.8 and 2.5 V DC bias, at
+  −40 and 125 °C, against the ≥ 5 µF envelope. Murata's DC-bias data was not
+  retrieved for this record;
+- the 0.5 µH P-S inductor case, which a 1.0 µH part can only reach if its
+  incremental inductance falls to 0.56 µH at 2.78 A (§0.2). Whether
+  `DFE322520F-1R0M=P2` does is unverified;
+- the DCR, ESR and ESL of the fixture remain chosen envelopes (residual 12).
 
 ## 5. Internal allocations
 
@@ -559,7 +590,7 @@ cannot sit.
 |---|---|---|---|
 | VIN | 1.8–6.5 V | 2.5–5.5 V | 3.0–5.5 V |
 | IOUT | 750 mA | 1 A | 250 mA (stretch 500 mA) |
-| VOUT | 0.8–3.6 V, set by VSET | 0.6–5.5 V, external divider | 1.8 V, divider-set 1.0–2.5 V |
+| VOUT | 1.8–3.3 V, set by VSET (TPS62841 0.8–1.55 V; TPS62842 1.8–3.6 V) | 0.6–5.5 V, external divider | 1.8 V, divider-set 1.0–2.5 V |
 | Switching frequency | 1.8 MHz | 1.5 MHz | 2.0 MHz ± 15 % |
 | Quiescent current | 60 nA (power-save) | 35 µA (not switching) | ≤ 60 µA at 27 and 125 °C across all four VIN values (stretch ≤ 25 µA), with a typical expectation of 35 µA |
 | Efficiency headline | 80 % at 1 µA load, 3.6 → 1.8 V | up to 95 % | ≥ 86 % at 3.3 → 1.8 V, 100 mA (stretch ≥ 90 %) |
@@ -574,8 +605,12 @@ cannot sit.
 
 Reading of the comparison:
 
-- **Frequency and external parts** are in line with the class: 2 MHz with a
-  2.2 µH inductor and a 10 µF X7R output capacitor is what both parts use.
+- **VOUT coverage.** The named TPS62840 reaches 1.8 V and above, so it does
+  not cover this spec's 1.0 V setpoint; only the TPS62841 variant (0.8–1.55 V)
+  does. Output ranges are from TI's device comparison table, SLVSEC6D.
+- **Frequency and external parts** are in line with the class: the peers
+  switch at 1.8 MHz and 1.5 MHz against this spec's 2.0 MHz (11 % and 33 %
+  higher), and both use a 2.2 µH inductor and a 10 µF output capacitor.
   The P-T fixture (spec §0.2) was derived from that: 2.2 µH ± 20 %, a 10 µF
   X7R 0805 ≥ 10 V part (Murata's GRM21B 10 µF X5R data sheet shows ±10 %
   tolerance and an 85 °C ceiling for X5R, which is why X7R is required for
@@ -607,7 +642,7 @@ Reading of the comparison:
   SW peak limits need a pulse duration, and soft-start comparisons need the
   same end voltage and load. Pad-free macro area and loop margins over this
   passive envelope have no matched public comparison.
-- **On-resistance**: 0.22 Ω expected at 3.3 V against 430 mΩ / 170 mΩ for a
+- **On-resistance**: 0.23 Ω / 0.22 Ω (HS / LS) expected at 3.3 V against 430 mΩ / 170 mΩ for a
   750 mA part in a 1.5 × 2 mm package. A 130 nm 5 V device is larger per ohm;
   the die area row (0.65 mm² for 250 mA) is where that is paid.
 
@@ -689,8 +724,9 @@ that closes it.
 11. **The package model** (spec §0.3) is an assumption; it moves ≈ 1 mW per
     100 mA in §4.3.
 12. **The external fixture's DCR, ESR, ESL** are a chosen envelope for the
-    part class, not one part's data-sheet columns (§7); #3 fixes them in
-    `sim/common/` and should cite the parts it assumes.
+    part class, not one part's data-sheet columns. §4.5 names reference
+    parts and lists what is still unverified for them (bias curves and
+    capacitor derating). The shipped `sim/` fixture does not yet cite them.
 13. **Stretch tier not opened**: the 500 mA / 4 MHz stage may not drive the
     layout until the target closes (`CLAUDE.md`).
 14. **Fault protection and system thermal design.** Verify the HS trip,
@@ -722,6 +758,13 @@ row is set from them.
 
 - PDK: `sky130A`, open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`.
   Simulator: ngspice 47.
+- **Grading model library and geometry (pinned).** The probes load
+  `libs.tech/combined/sky130.lib.spice`, the library `sim/pdk.json` selects
+  for every graded run, with instance parameters `W`, `L` and `nf` only. No
+  `ad`/`as`/`pd`/`ps`/`nrd`/`nrs` is passed, so the library's own default
+  diffusion geometry applies. A graded run and a sizing estimate must use
+  this pair; a different library path or explicit diffusion squares is a
+  different result (see the sensitivity control below).
 - Method: DC transfer characteristic, single device, W = 10 µm, `nf` = 1,
   L = 0.50 µm (the `lmin` bin floor of both devices), bulk tied to source,
   \|VDS\| = 50 mV (deep triode), R_on = \|VDS\| / \|I_D\|, reported as
@@ -736,41 +779,58 @@ row is set from them.
 
 | Corner | T | 2.5 V | 3.0 V | 3.5 V | 4.0 V | 4.5 V | 5.0 V |
 |---|---|---|---|---|---|---|---|
-| `tt` | −40 °C | 2 025 | 1 740 | 1 572 | 1 463 | 1 389 | 1 337 |
-| `tt` | 27 °C | 2 585 | 2 203 | 1 972 | 1 821 | 1 715 | 1 639 |
-| `tt` | 125 °C | 3 532 | 3 000 | 2 668 | 2 442 | 2 280 | 2 160 |
-| `ss` | −40 °C | 2 336 | 1 991 | 1 795 | 1 671 | 1 590 | 1 534 |
-| `ss` | 27 °C | 3 003 | 2 544 | 2 276 | 2 105 | 1 989 | 1 909 |
-| `ss` | 125 °C | 4 110 | 3 480 | 3 098 | 2 846 | 2 670 | 2 544 |
-| `ff` | −40 °C | 1 786 | 1 547 | 1 401 | 1 305 | 1 237 | 1 188 |
-| `ff` | 27 °C | 2 262 | 1 938 | 1 738 | 1 602 | 1 505 | 1 434 |
-| `ff` | 125 °C | 3 077 | 2 624 | 2 332 | 2 129 | 1 979 | 1 864 |
+| `tt` | −40 °C | 2 125 | 1 842 | 1 675 | 1 567 | 1 493 | 1 441 |
+| `tt` | 27 °C | 2 686 | 2 305 | 2 076 | 1 925 | 1 820 | 1 745 |
+| `tt` | 125 °C | 3 631 | 3 104 | 2 774 | 2 550 | 2 390 | 2 270 |
+| `ss` | −40 °C | 2 237 | 1 919 | 1 734 | 1 615 | 1 534 | 1 476 |
+| `ss` | 27 °C | 2 836 | 2 412 | 2 159 | 1 993 | 1 878 | 1 795 |
+| `ss` | 125 °C | 3 839 | 3 256 | 2 894 | 2 650 | 2 476 | 2 347 |
+| `ff` | −40 °C | 2 021 | 1 768 | 1 618 | 1 520 | 1 453 | 1 406 |
+| `ff` | 27 °C | 2 545 | 2 205 | 1 997 | 1 860 | 1 764 | 1 696 |
+| `ff` | 125 °C | 3 437 | 2 960 | 2 660 | 2 454 | 2 306 | 2 196 |
 
 `sky130_fd_pr__pfet_g5v0d10v5`, R_on·W [Ω·µm] (source at 5.5 V):
 
 | Corner | T | 2.5 V | 3.0 V | 3.5 V | 4.0 V | 4.5 V | 5.0 V |
 |---|---|---|---|---|---|---|---|
-| `tt` | −40 °C | 7 102 | 5 720 | 4 926 | 4 413 | 4 056 | 3 796 |
-| `tt` | 27 °C | 8 710 | 7 104 | 6 141 | 5 502 | 5 047 | 4 709 |
-| `tt` | 125 °C | 10 799 | 8 965 | 7 805 | 7 004 | 6 416 | 5 966 |
-| `ss` | −40 °C | 8 365 | 6 631 | 5 657 | 5 038 | 4 612 | 4 304 |
-| `ss` | 27 °C | 10 257 | 8 259 | 7 086 | 6 318 | 5 778 | 5 380 |
-| `ss` | 125 °C | 12 691 | 10 437 | 9 037 | 8 083 | 7 392 | 6 868 |
+| `tt` | −40 °C | 7 505 | 6 125 | 5 332 | 4 821 | 4 466 | 4 207 |
+| `tt` | 27 °C | 9 112 | 7 509 | 6 548 | 5 911 | 5 459 | 5 123 |
+| `tt` | 125 °C | 11 197 | 9 368 | 8 212 | 7 414 | 6 829 | 6 382 |
+| `ss` | −40 °C | 8 015 | 6 469 | 5 593 | 5 034 | 4 647 | 4 366 |
+| `ss` | 27 °C | 9 728 | 7 938 | 6 878 | 6 180 | 5 686 | 5 320 |
+| `ss` | 125 °C | 11 934 | 9 899 | 8 624 | 7 748 | 7 108 | 6 618 |
 
-Cross-check against sky130-ldo DR-003 (PDK `c6d73a35`, VSG = 3.30 V, L = 0.50 µm):
-this screening interpolated to 3.3 V gives 6.53 kΩ·µm at `tt` / 27 °C (DR-003:
-6.88, −5 %) and 9.60 kΩ·µm at `ss` / 125 °C (DR-003: 9.07, +6 %).
+Interpolated to 3.3 V at `tt` / 27 °C: PMOS 6.93 kΩ·µm, NMOS 2.17 kΩ·µm.
+Cross-check against sky130-ldo DR-003 (PDK `c6d73a35`, VSG = 3.30 V,
+L = 0.50 µm): 6.93 kΩ·µm at `tt` / 27 °C (DR-003: 6.88, +0.7 %) and
+9.13 kΩ·µm at `ss` / 125 °C (DR-003: 9.07, +0.7 %).
+
+**Sensitivity control (earlier revisions of this record used the first
+row).** Same devices, `tt` / 27 °C, interpolated to 3.3 V, R_on·W in kΩ·µm:
+
+| Library | Diffusion parameters | PMOS | NMOS |
+|---|---|---|---|
+| `libs.tech/ngspice` (superseded) | `ad=as=10.5 pd=ps=11.0 nrd=nrs=1` | 6.53 | 2.06 |
+| `libs.tech/combined` | same, `nrd=nrs=1` | 36.97 | 11.06 |
+| `libs.tech/combined` (**pinned**) | none (library defaults) | **6.93** | **2.17** |
+
+With `nrd=nrs=1` the combined library adds a series resistance that
+dominates the channel, so those parameters are wrong for this screen there.
+The `ngspice`-library row is the superseded earlier appendix, kept as the
+record of why this one differs. At 30 mm / 10 mm the combined `nrd=nrs=1` row
+would give about 15 mW of switch conduction loss against the ≈ 2.9 mW
+budgeted in §4.3, which is why the geometry is pinned above.
 
 Deck (NMOS shown; the PMOS deck moves the source to 5.5 V, the drain to
 5.45 V, and sweeps the gate from 0.5 V to 3.0 V so that VSG runs 5.0 → 2.5 V;
 the `.lib` line selects the corner):
 
 ```spice
-.lib <PDK_ROOT>/sky130A/libs.tech/ngspice/sky130.lib.spice tt
+.lib <PDK_ROOT>/sky130A/libs.tech/combined/sky130.lib.spice tt
 .temp 27
 Vds d 0 50m
 Vg g 0 2.5
-X1 d g 0 0 sky130_fd_pr__nfet_g5v0d10v5 W=10 L=0.5 nf=1 ad=10.5 as=10.5 pd=11.0 ps=11.0 nrd=1 nrs=1
+X1 d g 0 0 sky130_fd_pr__nfet_g5v0d10v5 W=10 L=0.5 nf=1
 .dc Vg 2.5 5.0 0.5
 .control
 foreach t -40 27 125

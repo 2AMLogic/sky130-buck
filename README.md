@@ -71,7 +71,7 @@ integrator reads first. A ratified row is a design-to target, never "met".
 | `FSW` Switching frequency | 2.0 MHz ± 15 % across PVT (with frequency trim) | 4.0 MHz ± 15 % |
 | `TRIM-F` Frequency trim | one-time, ≥ ±30 % range, ≤ 2 % per step | same |
 | `ILRIP` Inductor ripple (derived) | 0.07 – 0.46 A p-p | 0.075 – 0.50 A p-p |
-| `RON` Power-stage on-resistance | reported, post-layout with extracted metal (expected ≈ 0.22 Ω each at 3.3 V) | reported |
+| `RON` Power-stage on-resistance | reported, post-layout with extracted metal (expected ≈ 0.23 Ω HS / 0.22 Ω LS at 3.3 V) | reported |
 | `EFF` Peak conversion efficiency | ≥ 86 % at 3.3 V → 1.8 V, 100 mA, including wires and extracted metal, excluding inductor core and AC loss | ≥ 90 % at the same point, integrated over whole bursts in PFM |
 | `EFF-LOAD` Efficiency at full load, all corners | reported (no floor ratified) | reported |
 | `VRIP` Output voltage ripple (CCM) | ≤ 20 mVpp at 1.8 V, 20 MHz bandwidth | ≤ 20 mVpp |
