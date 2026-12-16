@@ -50,8 +50,11 @@ is never called measured (`CLAUDE.md`).
 
 ### 0.1 Corner sets
 
-Process corners are the `.lib` sections of `sky130.lib.spice` at the pinned
-PDK. `klt pdk corners --pdk sky130A` reports `tt` as the only complete bundle among the single-family names (the combined `<mos>_<rc>` and `*_mm` sections also report complete);
+Process corners are the `.lib` sections of the pinned
+`sky130A/libs.tech/combined/sky130.lib.spice`, selected by
+[the simulation harness](../sim/pdk.json). `klt pdk corners --pdk sky130A`
+reports `tt` as the only complete bundle among the single-family names
+(the combined `<mos>_<rc>` and `*_mm` sections also report complete);
 `ss`, `ff`, `sf`, `fs` skew the MOS family and leave resistor/capacitor
 typical; `ll`, `hh`, `hl`, `lh` skew resistor/capacitor and leave MOS typical;
 the combined sections `<mos>_<rc>` (e.g. `ss_hh`) skew both.
@@ -128,7 +131,9 @@ parallel winding capacitance; the capacitor as C in series with ESR and ESL.
   selected part must also meet the separate fault floor above; the two checks
   are independent (e.g. 1.50 µH under target bias clears the 1.232 µH fault
   floor but fails the 1.76 µH rated-load minimum).
-- Winding capacitance: 3 pF (both sets). The output and input capacitors are
+- Connect the 3 pF winding capacitance across the board-side SW pin
+  and VOUT at the output capacitor, in parallel with the series L and DCR.
+  Use this connection in both sets. The output and input capacitors are
   Class-II ceramics, X7R dielectric (−55…125 °C), 0805, rated ≥ 10 V,
   capacitance tolerance ±10 % **before** DC-bias and temperature derating,
   which is why the effective-capacitance figures are the ones the loop and
@@ -191,7 +196,10 @@ Use zero mutual inductance (`M = 0`, coupling coefficient `k = 0`) between
 all wires, including wires on different nets, in both fixtures. For equal
 parallel wires the equivalent series R and L per power net are the per-wire
 values divided by N. At typical values the target uses 0.050 Ω and 1.0 nH,
-and stretch uses 0.025 Ω and 0.50 nH. Use one 0.5 pF pad capacitance per pad.
+and stretch uses 0.025 Ω and 0.50 nH. Model pad capacitance as a shunt to the
+board-side GND pin in both fixtures. Connect one 0.5 pF capacitor from each of
+the die-side VIN, SW and GND pads to that pin. The ground-pad capacitor is in
+parallel with the GND wire bank.
 
 Re-ground these numbers when a package is chosen; until then, every
 efficiency figure carries them as an assumption.
@@ -258,9 +266,13 @@ loads between them. At each load, require all valleys above +1 mA and
 one SW pulse per oscillator cycle for ≥ 100 consecutive settled periods.
 Divide the number of complete periods by the elapsed time between the
 first and last SW rising edges. Count the first crossing of half the local
-supply on each commanded high-side pulse. If the bracket or continuous
-PWM window is missing, record the failed condition and leave that point
-ungraded.
+supply on each commanded high-side pulse. Rated load requires CCM even if the
+bracket cannot be found. At every load that requires CCM, confirmed skipping
+or a valley at or below +1 mA on a settled trace fails `MODE`. An invalid
+trace leaves that mode check ungraded. If the bracket is missing, leave the
+endpoint and any loads that depend on it ungraded. If there is no qualifying
+PWM window at a required load, leave `FSW` there ungraded and record the
+reason and the separate `MODE` result (§0.7).
 
 **Soft-start ramp (`SS`, both tiers).** Begin with the output discharged.
 For power-on, assert EN before applying VIN. Ramp the board-side VIN pin
@@ -291,17 +303,21 @@ post-ramp interval.
 **PFM ripple fixture (both tiers).** Use an additional load of 0.90 × the
 measured I_ZC at each corner. After start-up, confirm recurring skipped
 switching opportunities on the SW trace before collecting the settled burst window.
-Use a 200-PWM-period observation at this near-boundary load to confirm
-skipping. If skipping is absent, record the mode-check failure and leave
-that ripple point ungraded. At I_ZC itself, record the mode and valley
-current without a burst-count or ripple requirement.
+Observe the settled SW pulses and oscillator timing at this load for
+200 periods of the PWM frequency at the confirmed CCM endpoint.
+Settled continuous PWM throughout that observation fails `MODE` and leaves
+`VRIP-PFM` ungraded. A trace that
+cannot establish either behaviour leaves the mode check and ripple ungraded.
+At I_ZC itself, record the mode and valley current without a burst-count or
+ripple requirement. If I_ZC is zero, report the derived point as ungraded
+and run the separately specified fixed-load PFM tests.
 
 ### 0.5 Statistical matrix
 
-Of the 51 sections in the pinned `sky130.lib.spice`, 25 enable only
-per-instance mismatch (`mc_mm_switch`, the `*_mm` sections), one enables
-only global process variation (`mc_pr_switch`, the `mc` section), and
-25 disable both switches.
+The pinned `sky130A/libs.tech/combined/sky130.lib.spice` has 49 sections.
+Of these, 24 enable only per-instance mismatch (`mc_mm_switch`, the `*_mm`
+sections), one enables only global process variation (`mc_pr_switch`, the
+`mc` section), and 24 disable both switches.
 
 | Kind | Library section | Samples N | Cells | Rows |
 |---|---|---|---|---|
@@ -330,8 +346,10 @@ only global process variation (`mc_pr_switch`, the `mc` section), and
   output edge by the same procedure. Use zero test offset for `VACC`.
 - Repeat the seed list with the sampled variation disabled and every other
   condition fixed. The all-disabled control distribution must have zero spread
-  at each test condition. A row's bound must hold at **mean ± 3σ** in every
-  cell. Report σ and the yield per §0.7.
+  across runs at identical conditions. At die-dependent loads, compare each
+  all-disabled trace with a reference run at the same load, using a fixed
+  seed declared before sampling. Apply the applicable **mean ± 3σ** bounds
+  in every cell. Report σ and the yield per §0.7.
 - **Joint statistical grade.** The pinned library enables global variation
   in `mc` and local variation in `*_mm` separately. Their marginal spreads
   cannot establish a combined bound when process or trim code changes
@@ -354,15 +372,24 @@ only global process variation (`mc_pr_switch`, the `mc` section), and
   varies across dies. For `OCP`, grade the trip current in amperes against
   both ends of its window. Report yield by §0.7 for every cell.
 - Verify variation separately for `tt_mm`, `ss_mm`, `ff_mm`, `mc` and both
-  sources of variation in the joint ensemble. Record a fingerprint of each
-  die's sampled parameters or use a variation-sensitive witness on the netlist,
-  such as a fixed-bias device current. Require a distinct fingerprint for
-  each enabled seed and the same fingerprint for every all-disabled seed.
-  For a circuit witness, measure at identical bias and temperature across dies.
-  Require spread above the documented numerical repeatability tolerance
-  and zero spread in the paired all-disabled control. If a single witness
+  sources of variation in the joint ensemble. Before sampling, list the
+  instances and parameter families each metric relies on for each source
+  of variation. Record a fingerprint of those sampled parameters or
+  variation-sensitive witnesses covering the listed families. For `FSW`
+  and `TRIM-F`, include the oscillator's timing resistors and capacitors
+  separately, using their sampled values or effective resistance and
+  capacitance at fixed conditions. A fixed-bias FET current can witness
+  device variation. For each required source and family, verify spread
+  above the documented numerical repeatability tolerance with that source
+  enabled and reproducibility when it is disabled with other sources
+  held fixed. Evaluate circuit witnesses at identical bias and temperature.
+  Require the combined fingerprint or witness values to distinguish each
+  enabled seed and repeat across all-disabled seeds. If the measurements
   cannot distinguish the enabled draws at that tolerance, add witness
-  values or inspect the sampled parameters. Reject repeated draws.
+  values or inspect the sampled parameters. Reject repeated draws. If a
+  variation source required by a metric is absent or cannot be verified
+  for a listed parameter family, leave that metric open until the model
+  covers it or a decision record justifies treating that family as fixed.
 - Sample each die once. Keep the expanded parameters fixed through trim,
   temperature and supply changes, or reload the frozen sampled parameters.
   Verify the same fingerprint at each condition or, when using a circuit
@@ -390,34 +417,82 @@ seed list at all three temperatures within each local-mismatch MOS corner.
   runs are separate from the 72 grading points. Record the section and
   selected code, and use that code for all six temperature and supply
   combinations of that section. Keep the C-full calibrations separate.
-- **Global process and joint runs.** At calibration, measure the SW
+- **Monte Carlo calibration.** At calibration, measure the SW
   fundamental over ≥ 100 consecutive settled PWM periods per §0.4 for
-  both the enabled die and its same-seed all-disabled control.
+  the enabled die and each paired control. Pair local-mismatch and global
+  runs with their same-seed all-disabled control. For joint residual
+  mismatch use the process-matched control defined above, and retain the
+  joint all-disabled control for the variation check.
   For each, record the default-code frequency, verify that the available
   codes bracket nominal, select the closest code and freeze it. Record
   the calibration error against the ±2 % trim allocation.
-- With the selected code, measure `FSW` at the confirmed upper CCM endpoint,
-  the intervening tabulated loads and rated load per §0.4. Do this for the
-  enabled and control runs at the global cell (27 °C, VIN 3.3 V) and at
-  every joint cell. At each load report the enabled distribution of
-  (f_SW − f_nominal) / f_nominal and grade its mean ± 3σ against ±15 %.
-  Record the control separately and apply §0.7 to missing PWM windows.
-- **Local mismatch:** Select each enabled sample's code and its paired
-  disabled control's code at the calibration point, then keep both fixed.
-  For each of the nine cells, calculate total `FSW` error as
-  (frequency − nominal frequency) / nominal frequency and grade it against
-  ±15 %. To isolate residual mismatch, subtract each run's own calibration
-  frequency from its cell frequency, then subtract the control's change from
-  the enabled sample's change. Divide the difference by the tier's nominal
-  frequency and grade it against ±1 %. Apply mean ± 3σ to both metrics in
-  each cell. Report the error from nominal at calibration separately against
-  the ±2 % trim-quantisation allocation.
+
+**Post-trim loads and populations.** At each local, global or joint cell
+and for each setpoint and fixture, find the enabled and control CCM brackets
+separately with the codes frozen. Use the same VIN, temperature, setpoint,
+fixture and load for the two frequency traces in each drift calculation.
+Apply §0.4 to each trace.
+
+1. **Rated load** requires CCM in both traces for every attempted die.
+   Compute a fixed-load distribution over the enabled dies and, for local
+   and joint mismatch, over the pairs for the residual mismatch metric.
+2. **Tabulated loads below rated** are the tier's `VACC` loads. Require
+   CCM and grade total frequency error at every load at or above the
+   enabled die's upper endpoint. When the load also reaches the control's
+   upper endpoint, require a CCM control measurement and grade paired drift
+   in the local and joint mismatch cells. For each metric, grade a
+   fixed-load distribution if the load is required for the full cohort.
+   A load below the relevant upper endpoint is inapplicable for that die
+   or pair. If a load is inapplicable for part of the cohort, report the
+   applicable measurements and individual grades as a subset. A missing
+   bracket leaves applicability unresolved unless the other trace already
+   establishes inapplicability for that pair. An unresolved entry stays
+   ungraded and leaves a potentially full-cohort statistical grade open.
+3. **CCM endpoints** give separate distributions for total and paired
+   error. For total frequency error, take one value per enabled die at
+   its own upper endpoint. For local and joint residual mismatch, measure
+   both traces at the **higher of the two upper endpoints** and take one
+   drift difference per pair.
+   This common load can vary across pairs. Both traces must show CCM
+   there. Either missing bracket leaves the paired endpoint ungraded.
+
+Calculate total `FSW` error as (f_SW − f_nominal) / f_nominal and grade it
+against ±15 %. For residual mismatch, subtract each run's own rated-load
+calibration frequency from its frequency at the common cell load. Subtract
+the control's change from the enabled die's change, divide by the tier's
+nominal frequency, and grade against ±1 %. Apply mean ± 3σ separately to
+each required distribution and report the calibration errors separately.
+
+Before sampling, list the fixed loads, the two endpoint rules and the
+attempted seed list for each cell. At each load and endpoint statistic
+report counts of graded-pass, graded-fail, ungraded and inapplicable dies
+or pairs against the full attempted list. Every required distribution
+uses that full cohort as its §0.7 yield denominator. For a subset report
+the applicable count and dispositions. Missing calibration or a missing
+required PWM window counts as ungraded for the affected frequency metric
+and stays in the attempted count. Keep a valid enabled-die grade even if
+its paired measurement is ungraded. Record a demonstrated enabled-die
+mode failure separately per §0.7. A missing or out-of-mode control window
+leaves the paired metric ungraded even when both brackets predict CCM.
+
+For P-T at 3.3 V in, 1.8 V out and 2.2 µH, the ideal +1 mA
+valley loads at 2.04 MHz and 1.96 MHz are 92.15 and 95.87 mA. If the
+measured upper endpoints are 93 mA for the enabled die and 96 mA for its
+control, grade the enabled endpoint at 93 mA. The control can skip there.
+Use 96 mA for both traces in the paired endpoint calculation, and also
+test both traces at 100 and 250 mA. If a required control window is missing,
+keep that pair in the attempted count and leave the affected paired value
+ungraded.
 
 ### 0.6 Signed device voltages (`VABS`, both tiers)
 
 Use the drawn terminals, with VDS = VD − VS, VGS = VG − VS and VBS = VB − VS.
-Assert all three pairs at every instance, including the drivers, level shifters
-and core. These are the documented SPICE operating ranges. [SkyWater device tables](https://github.com/google/skywater-pdk/tree/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/device-details)
+Save the local drain, gate, body and source traces at every instance,
+including the drivers, level shifters and core. Save the actual connected
+node waveform for a tied terminal as well. Record each pair's signed minimum
+and maximum and the time of each, and check both ends against the documented
+SPICE operating range below. A missing body trace leaves the VBS check ungraded.
+[SkyWater device tables](https://github.com/google/skywater-pdk/tree/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/device-details)
 
 | Device in `sky130_fd_pr` | VDS (V) | VGS (V) | VBS (V) |
 |---|---|---|---|
@@ -425,6 +500,10 @@ and core. These are the documented SPICE operating ranges. [SkyWater device tabl
 | `pfet_g5v0d10v5` | −11 … 0 | −5.5 … 0 | 0 … +5.5 |
 | `nfet_01v8` | 0 … +1.95 | 0 … +1.95 | −1.95 … +0.30 |
 | `pfet_01v8` | −1.95 … 0 | −1.95 … 0 | −0.10 … +1.95 |
+
+The [smoke stress helper](../sim/harness/stressmeas.py) screens the largest
+magnitudes of VGS, VGD and VDS. Its VGD threshold is a smoke screening
+threshold. The signed device ranges above govern `VABS`, including body bias.
 
 Flag every excursion. For a power switch whose VDS reverses, record peak
 signed voltage, duration, gate state, channel current and junction current.
@@ -440,14 +519,18 @@ assertions still apply during these intervals.
 
 ### 0.7 Disposition of required points and dies
 
-Several rules above let a point go ungraded (a CCM bracket that does not
-close, a missing `FSW` PWM window, absent PFM skipping, an unreachable
-high-duty edge). An ungraded point is never a pass.
+Record a demonstrated limit or mode violation as a failure of the affected
+row. A dependent quantity can still be ungraded. For example, continuous
+PWM at 0.90 × I_ZC fails `MODE` and leaves `VRIP-PFM` ungraded. Confirmed
+skipping at a required CCM point fails `MODE` and leaves the dependent
+PWM frequency or ripple ungraded. Missing or inconclusive evidence leaves
+the affected check ungraded.
 
 - Before a run, list every required point (corner × VIN × load × setpoint
   × fixture endpoint) and every attempted die for the row. Report the count
   of each by disposition: graded-pass, graded-fail, or ungraded with the
-  failed condition.
+  failed condition. For conditional frequency loads, report inapplicable
+  entries separately under §0.5.
 - A row **fails** if a required point, attempted die or statistical bound
   fails. Otherwise it stays **open** if any required point or die is
   ungraded, a required ensemble lacks a qualified model, or a cell has

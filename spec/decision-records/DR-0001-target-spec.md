@@ -454,11 +454,13 @@ Choose each code at 27 °C and VIN 3.3 V, then hold it and the Monte Carlo
 parameter draw fixed across temperature and supply. Calibrate each of the
 12 C-rc sections there before running its six grading points. Spec §0.5
 grades total frequency error from nominal separately from residual mismatch.
-The global-process run measures SW frequency after trim at the specified
-CCM loads and reports calibration error separately. Residual mismatch is
-the difference in drift between the enabled die and its individually
-trimmed control with local mismatch disabled. The joint run retains the
-same global process draw in that control.
+The enabled die contributes its own CCM endpoint to the total frequency
+error distribution. The residual mismatch statistic compares drift at
+the same load in both traces, using the higher of their two CCM endpoints
+for the paired endpoint measurement. The control is trimmed independently
+with local mismatch disabled and retains the same global process draw in
+the joint run. Spec §0.5 defines the fixed-load populations, yield
+denominators and calibration checks.
 
 No sky130 oscillator evidence exists in the sibling set (gf180-buck's
 oscillator decision is a gf180 sibling's, `gf180-rcosc`), so the temperature
@@ -789,7 +791,8 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
 7. <a name="residual-7"></a>**`VABS`'s 6.5 V switch-node peak** needs the pad-to-switch inductance and
    the dead-time and edge-rate choices before it can be called achievable.
    Record signed terminal and switch-node traces with the implemented
-   drivers, the extracted path and the specified fixture. Qualify the
+   drivers, the extracted path and the specified fixture. Include the body
+   nodes and both signed extrema for VGS, VDS and VBS. Qualify the
    reverse-channel and junction characteristics for the signed excursions
    of spec §0.6, including normal LS freewheel.
 8. <a name="residual-8"></a>**`DT`'s 3–20 ns window** sits on gate nodes charged by 40 mA drivers that
@@ -807,13 +810,16 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     net, typical R, 3.3 V → 1.8 V; it scales with I_rms²). Close `PKG` with
     a selected package and a sourced or characterized parasitic model for
     each tier's wire count, including mutual inductance and pad capacitance.
-    Until then spec §0.3 uses zero coupling for both wire counts.
+    Until then spec §0.3 uses zero coupling for both wire counts and
+    models each die pad's capacitance as a shunt to the board-side GND pin.
 12. <a name="residual-12"></a>**The external fixture's DCR, ESR, ESL** are a chosen envelope for the
     part class, not one part's data-sheet columns. §4.5 names reference
     parts and lists what is still unverified for them (bias curves and
     capacitor derating). Qualify the selected parts against spec §0.2 and
-    implement the specified 3 pF winding and 0.5 pF pad capacitances and
-    tier-specific bond-wire counts in the runnable benches.
+    implement the winding and pad shunts of spec §0.2 and §0.3, along with
+    the tier-specific bond-wire counts, in the runnable benches. The
+    [shared smoke fixture](../../sim/common/lc_parasitics.spice) omits
+    those shunts.
 13. <a name="residual-13"></a>**Stretch tier not opened**: the 500 mA / 4 MHz stage may not drive the
     layout until the target closes (`CLAUDE.md`).
 14. <a name="residual-14"></a>**Fault protection and system thermal design.** Verify the HS trip,
@@ -874,6 +880,8 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
 20. <a name="residual-20"></a>**Statistical execution.** Run spec §0.5 for `VACC`, `FSW`, `TRIM-F`,
     `OCP`, `DT` and `LOOP`. Record seeds, enabled and same-seed disabled
     controls, sample counts, variation witnesses and per-cell statistics.
+    Verify the parameter families each metric depends on, including
+    oscillator timing resistance and capacitance for `FSW` and `TRIM-F`.
     Verify draw retention across supply and temperature and preserve each
     die's calibration code for the rows with trim.
     For `VACC`, `FSW`, `TRIM-F` and `OCP`, qualify the joint model and
