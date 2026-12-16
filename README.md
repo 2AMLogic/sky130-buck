@@ -61,10 +61,10 @@ integrator reads first. A ratified row is a design-to target, never "met".
 
 | Parameter | Target | Stretch |
 |---|---|---|
-| `VIN` Input voltage | 3.0 V – 5.5 V (5 V-rated `sky130_fd_pr` devices in the power stage and level shifters) | — |
+| `VIN` Input voltage | 3.0 V – 5.5 V (5 V-rated `sky130_fd_pr` devices in the power stage and level shifters) | same |
 | `VABS` Device terminal maximum | SW −1.0 to +6.5 V. Signed VDS, VGS and VBS limits for all four device models in spec §0.6. Reverse channel and diode operation require qualification | same |
 | `DEV` Power-stage devices | HS `pfet_g5v0d10v5`, LS `nfet_g5v0d10v5`; 1.8 V controller on an internal rail; gate-drive rail ≤ 5.0 V | same devices, re-sized |
-| `VOUT` Regulated output | 1.8 V nominal (divider-set 1.0 V – 2.5 V) | — |
+| `VOUT` Regulated output | 1.8 V nominal (divider-set 1.0 V – 2.5 V) | same |
 | `VACC` Output voltage accuracy | ±3 % over line, load and temperature, both modes (untrimmed) | ±2 % (trimmed reference) |
 | `IOUT` Continuous load current | 0 – 250 mA | 500 mA |
 | `MODE` Light-load behaviour | PFM pulse-skipping with zero-current detection; PWM above | same |
@@ -82,7 +82,7 @@ integrator reads first. A ratified row is a design-to target, never "met".
 | `TRAN-LINE` Line-step transient | ≤ 5 % deviation, back within ±2 % of the settled output in 100 µs | same |
 | `LOOP` Control and stability | Voltage-mode PWM, type-III, PM ≥ 45°, GM ≥ 10 dB, crossover 100–200 kHz. CCM cross-check at 237.5 ↔ 250 mA | 200–400 kHz, 475 ↔ 500 mA |
 | `DT` Dead time and shoot-through | 3–20 ns at corner thresholds, zero overlap, ≤ 0.25 nC direct shoot-through per edge | 2 – 10 ns, ≤ 0.25 nC |
-| `SS` Soft start | 100 µs – 1 ms, monotonic, overshoot ≤ 3 % | 50 µs – 500 µs |
+| `SS` Soft start | 100 µs – 1 ms to 90 % of setpoint, ≤ 54 mV drop from running peak on filtered VOUT, ≤ 3 % unfiltered overshoot | 50 µs – 500 µs, ≤ 27 mV drop, same overshoot limit |
 | `OCP` Cycle-by-cycle current limit | 0.55–1.4 A high-side trip, ≤ 2.0 A actual inductor peak on every short-circuit pulse | 0.9–2.2 A trip, ≤ 3.0 A actual peak |
 | `UVLO` Undervoltage lockout | 2.4 – 2.8 V rising, ≥ 100 mV hysteresis | same |
 | `TSD` Thermal shutdown | system thermal protection required, sized from fault dissipation (2.0 A inductor peak limit) | 150 °C trip, 10 – 25 °C hysteresis |

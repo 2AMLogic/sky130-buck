@@ -315,6 +315,14 @@ Whether the draft’s 10 mV would be met remains open. Grade the peak-to-peak
 of the combined capacitor-terminal waveform after the 20 MHz first-order
 filter. Report the 2.5 V waveform separately.
 
+For the typical estimates, use 3.3 V → 1.8 V, Ceff 8 µF, ESR 3 mΩ and ESL
+1 nH. Form the capacitor current i_C = i_L − IOUT from the ideal triangular
+CCM inductor current. Sum the capacitor voltage ∫i_C dt / Ceff, the ESR
+voltage ESR × i_C and the ESL voltage ESL × di_C/dt before applying the
+20 MHz filter. Take the resulting periodic waveform's peak-to-peak value.
+This gives **1.85 mV** at 2 MHz and 2.2 µH (P-T), and **3.7 mV** at 4 MHz
+and 1.0 µH (P-S).
+
 The load-step first-order expectation ΔV ≈ ΔI/(2π·fc·Ceff) = 0.2/(2π × 150 kHz
 × 8 µF) = **27 mV** against a 180 mV bound (5 % of VOUT would be 90 mV, still
 3×); the energy-limited overshoot on unloading the target step (225 → 25 mA
@@ -496,10 +504,10 @@ the high end of `VACC` as well as the other operating corners. **Duty feasibilit
 0.9113 / 0.9046 duties leave 38.59 ns / 20.74 ns of off-time, against two 20 ns /
 two 10 ns allowed dead times (40 / 20 ns). The separate maxima may not coincide
 on one die; the joint duty/dead-time condition in the spec `DT` rows records achieved VOUT, fsw,
-both dead times and low-side on-time on one run, and the duty bound is not
-closed until it passes. The switched
-runs include dead time, ripple and current distribution for the final
-current calculation.
+both dead times and low-side on-time on one run. Residual 15 defines the
+evidence for closure and the change to pursue if the timing does not fit.
+Include dead time, ripple and current distribution in the switched runs
+used for the final current calculation.
 
 Size the VIN-to-HS path initially at the tier’s full rated load, equivalent to
 unity duty for the inductor contribution. Use full load for the SW path. The
@@ -784,6 +792,20 @@ that closes it.
     must act. Verify that it clears the fault before the junction limit, or
     that the limited dissipation keeps the junction within its limit
     indefinitely. The 1 ms bench alone leaves this protection unqualified.
+15. **Joint duty and dead-time feasibility.** Close with RC-extracted
+    switching traces for each tier at VIN 3.0 V, the upper `VACC` edge of
+    the 2.5 V setpoint and rated load. Use the tier's package and passive
+    limits and the corner and mismatch checks in its `DT` row. Measure
+    regulation, frequency, high-side duty, both dead times and positive
+    low-side conduction time together. Apply the zero-overlap and
+    shoot-through charge limits on the same runs. If off-time is
+    insufficient, first adjust the commutation within the existing `DT`
+    limits. If off-time still falls short, propose a lower high-duty
+    `FSW` ceiling in a new decision record, preserving the `DT`, `VACC`
+    and `VOUT` bounds.
+    Set the ceiling from the measured time budget, allowing margin for
+    positive low-side on-time across corners, and regrade the
+    frequency-dependent rows with the proposed ceiling.
 
 ## 10. Acceptance cross-check
 
