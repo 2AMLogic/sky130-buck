@@ -1071,7 +1071,9 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     filtered ripple in each mode using the complete fixture. Record the
     load and line steps and the separate CCM switched-step and averaged-loop
     comparison under the `LOOP` conditions. Limit deterministic loop and
-    transient claims to the 145 fixtures in spec §0.2. VDDC endpoints with
+    transient claims to the 145 fixtures in spec §0.2 and, for `TRAN` and
+    `TRAN-LINE`, to the §0.4 trigger phases; arbitrary step phase stays open
+    until bounded for the whole period. VDDC endpoints with
     non-typical output parts remain outside that coverage.
 18. <a name="residual-18"></a>**Bias, startup and shutdown.** Record settled no-load switching
     current and shutdown leakage at the specified line and temperature
