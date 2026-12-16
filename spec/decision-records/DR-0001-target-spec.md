@@ -29,6 +29,9 @@ and the rows are ratified in a subsequent decision record.
 - **Revision 2026-12-16d** (EE review of `ed581b7`) carries each die's
   joint charge interval for a transfer direction into the sampled-cohort
   mean + 3s calculation in spec §0.5.
+- **Revision 2026-12-16e** (EE review of `725f9ad`) checks the lowest
+  directional cohort mean + 3s allowed by those intervals before leaving
+  the charge endpoint open, including when a die's upper bound is unbounded.
 - **Specification**: [`../target-spec.md`](../target-spec.md)
 - **Supersedes**: the README's DRAFT target table, with the stretch ripple change documented in §2.
 - **Author**: Builder agent (drafted per #1).

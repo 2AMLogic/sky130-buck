@@ -1519,10 +1519,10 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   resolved value from every die before computing the mean and sample
   standard deviation. Compare mean − 3σ
   to each lower limit and mean + 3σ to each upper limit. Apply the §0.5
-  numerical uncertainty rule to each sample endpoint and leave it open while
-  its interval straddles the limit. When at least one die is confirmed
-  inapplicable, apply the individual bounds to every
-  applicable die and mark the full-cohort direction statistic N/A.
+  numerical uncertainty rule to each sample endpoint, including the
+  one-sided through-charge check before leaving that endpoint open. When at
+  least one die is confirmed inapplicable, apply the individual bounds to
+  every applicable die and mark the full-cohort direction statistic N/A.
   Unknown applicability or an unresolved required edge grade keeps the
   affected check open unless a failure is established. With zero applicable
   dies and no unknowns, the direction has no applicable grade at that
@@ -1632,10 +1632,10 @@ For **maximum through-charge**, compute the §0.4 joint allocation interval
 [Lᵢ, Hᵢ] for each die's required transfers in the graded direction at each
 matched resolution. This charge interval takes precedence over the
 individual-edge endpoint rule. Include the §0.4 numerical error bounds
-in the allocation constraints. Use the midpoint as xᵢ and the half-width
-as uᵢ in the cohort widening below.
-An unbounded interval leaves the cohort endpoint open. Preserve any
-established individual, directional or whole-die failure.
+in the allocation constraints. When every interval at all three matched
+resolutions is finite, use each midpoint as xᵢ and half-width as uᵢ in
+the cohort widening below. Preserve any established individual,
+directional or whole-die failure.
 
 For example, suppose two transfers in the same direction share exactly
 502 pC on one die, with no other contributors, charge or uncertainty.
@@ -1644,9 +1644,11 @@ at 251 pC, and assigning all the charge to one transfer maximizes it at
 502 pC. The direction fails the 250 pC limit. Its input to the cohort
 mean + 3s calculation is [251, 502] pC (xᵢ = 376.5 pC, uᵢ = 125.5 pC).
 
-For each required full-cohort bound recompute the mean and sample standard
-deviation s at each resolution over the identical declared membership.
-If any required die lacks an error bound, the endpoint stays open.
+For the cohort widening, recompute the mean and sample standard deviation s
+at each resolution over the identical declared membership. This calculation
+requires a finite error bound for every required die. If a bound is missing,
+apply the one-sided through-charge check below for that statistic and leave
+other endpoints open.
 Widen each finest mean ± 3s endpoint by mean(u) +
 3√(Σu²/(N − 1)) on either side. The first term bounds the change in mean.
 The second bounds the change in 3s because subtracting the mean cannot
@@ -1661,9 +1663,34 @@ remaining settling error limits the decision. This widening covers
 measurement uncertainty for the same frozen dies. Even with exact
 measurements, another independent cohort can give a different mean and s.
 A sample endpoint whose widened interval straddles its limit stays open,
-even when every individual die passes at every resolution. Archive the
-steps, raw measurements, uncertainty intervals and dispositions (§0.7).
-Retain independently resolved failures.
+even when every individual die passes at every resolution, subject to the
+one-sided through-charge check below. Archive the steps, raw measurements,
+uncertainty intervals and dispositions (§0.7). Retain independently resolved
+failures.
+
+**One-sided cohort failure for maximum through-charge.** Before leaving the
+full-cohort directional mean + 3s endpoint open, test whether all values
+allowed by the per-die joint intervals exceed the inclusive 250 pC limit.
+At each of the three matched resolutions, keep the same applicable dies and
+take a certified lower bound on the minimum of mean(q) + 3s(q), subject to
+Lᵢ ≤ qᵢ ≤ Hᵢ for every die. For Hᵢ = +∞, keep the lower constraint and leave
+qᵢ free above it. The objective is convex because s(q) is the Euclidean
+norm of the mean-centered vector divided by √(N − 1). Use a convex solver
+with a certified lower bound or a direct inequality, allowing for solver
+and rounding error. An unresolved die stays in the calculation with its
+supported interval, including [0, +∞] where necessary.
+
+If the certified lower bound exceeds 250 pC at all three resolutions, fail
+the cohort endpoint. Otherwise keep it open. This decision leaves each
+die's own charge grade governed by §0.4. Record the intervals, lower bounds
+and their derivation at each resolution with the cohort disposition.
+
+For example, at each resolution 149 disjoint pairs of dies have maximum
+charges of 10 and 210 pC, one further die has 10 pC, and the last die has
+[0, +∞] pC. For any cohort mean, each pair contributes at least
+2 × (100 pC)² to the sum of squared deviations. With N = 300 and a
+nonnegative mean, mean + 3s is at least 3√(149 × 20,000 / 299) pC, above
+299 pC. The cohort fails while the last die's own charge grade stays open.
 
 **Feedback-divider accuracy (both tiers).** The external divider contributes
 at most ±0.20 % to VOUT through the feedback gain 1 + R1/R2. Keep R2 (FB to
@@ -2017,9 +2044,11 @@ unobserved. Keep the independent, unfiltered peak grade.
   bound fails. Otherwise the row stays **open** if any required measurement
   is ungraded, applicability is unresolved, a required model is missing, or
   a mandatory full-cohort statistic has fewer than **300 graded dies**
-  (300 graded pairs for a paired metric). Every attempted member of a
-  mandatory distribution must be graded, even when more than 300 are
-  attempted. Apply mean ± 3σ to the complete distribution. The rated-load
+  (300 graded pairs for a paired metric). To pass, grade every attempted
+  member of a mandatory distribution, even when more than 300 are attempted.
+  Apply mean ± 3σ to the complete distribution. The §0.5 one-sided
+  directional charge check can establish a statistical failure while a
+  die's individual grade stays open. The rated-load
   and endpoint frequency statistics and the required `VACC` and `LOOP`
   distributions in §0.5 are mandatory in each applicable cell.
   A row passes once all its required individual and statistical grades pass.
