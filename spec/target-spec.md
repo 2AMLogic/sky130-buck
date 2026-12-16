@@ -1030,10 +1030,14 @@ at t, so final entry, if it occurs, must be later than t. For example,
 with A exactly 4.00 µs, a strictly outside value at exactly 5.20 µs
 proves late recovery. A confirmed final entry at 5.20 µs meets the limit.
 
-For the §0.5 cohort retain the closed one-sided interval with upper end
-1.30 × A_hi − t_lo (rounded outward) and unbounded lower end at each
-resolution. In the example its upper end is zero. An excursion at
-t_lo = 6.00 µs instead gives −0.80 µs. Keep the unconfirmed switched
+For the §0.5 cohort retain the one-sided interval with unbounded lower end
+and upper end 1.30 × A_hi − t_lo (rounded outward) at each resolution. That
+upper end is **excluded**: the continuous switched mean is strictly outside
+the band at t, so final entry is strictly later than t and M is strictly
+below the bound, not merely at most the bound. In the example the interval
+is M < 0 (upper end zero, not attained). An excursion at
+t_lo = 6.00 µs instead gives M < −0.80 µs. Do not replace the open end by a
+closed one, which would admit the impossible M = 0. Keep the unconfirmed switched
 entry time unknown and grade peak deviation independently. If neither the
 two-time comparison nor the failure rules resolve recovery, leave it
 ungraded (§0.7).
@@ -1948,9 +1952,14 @@ recovery time separately. Apply §0.4 to each die's margin M for that
 metric, retaining independently established equalities as zero. If a
 switched entry is unconfirmed after a proven deadline failure, keep that
 die in the cohort and use its one-sided recovery margin interval in the
-cohort failure check at each matched resolution, including a zero upper
-bound for an outside observation exactly at the deadline. The individual
-failure stands while the cohort decision uses its own bound.
+cohort failure check at each matched resolution, treating the upper
+end of that interval as excluded. If every die's M is strictly
+negative, every completion has mean(M) − 3s(M) ≤ mean(M) < 0, so the cohort
+fails even when the supremum of the bound equals zero. As for a
+strict limit, a certified bound of zero on the unattainable side
+establishes failure; do not leave a proven failure open because the
+closed-interval supremum equals the limit. The individual failure stands
+while the cohort decision uses its own bound.
 With finite bounds for all dies, compute B = mean(M) − 3s(M) at each of the last three matched
 refinement levels on the same frozen dies. Use each die's supported §0.4
 margin error bound as its u in the widening of B. Compare before rounding.

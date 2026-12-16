@@ -844,7 +844,8 @@ Use the spec §0.4 interval for each comparison margin. A lower endpoint
 of zero meets the inclusive limit. An exact 30 % difference established
 independently gives a zero margin. Carry each die's supported margin
 interval into the spec §0.5 statistic for that metric. Keep dies with
-one-sided intervals in the cohort failure check. Keep peak and recovery
+one-sided intervals in the cohort failure check; a proven deadline failure's
+upper end is excluded (M strictly below it). Keep peak and recovery
 grades independent.
 Use all 145 fixtures (129 plus the 16 VDDC endpoint-pair runs of spec §0.2) per deterministic operating point and the all-typical
 fixture and per-cell distributions in spec §0.5 for local mismatch. The large
