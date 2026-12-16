@@ -134,13 +134,22 @@ Two consequences are pinned in `VABS`:
 
 **Dead-time detector.** Use 0.5 V gate crossings as a diagnostic screen.
 For the `DT` timing and overlap verdict use the actual corner thresholds.
-Record a DC probe per switch using its unit-finger geometry, body bias,
-temperature, process and the device's own sampled model parameters in MC.
-Sweep the gate at 50 mV forward drain bias and read the magnitude of VGS at
-100 nA × W/L of drain current (W and L in the same units). Apply the
-resulting VGS threshold to the LS waveform and VSG threshold to the HS.
-A switch is an array of extracted segments (fingers), each with its own local,
-source-referenced gate voltage and its own sampled threshold. Define a
+For each segment (finger), use its geometry, temperature, process and
+frozen model parameters, including its own mismatch draw. Save its local
+VBS(t) = VB(t) − VS(t) at the drawn terminals throughout commutation.
+Obtain a threshold magnitude Vth(b) at each required body bias b by DC
+gate sweep with VBS = b and forward drain bias of VDS = +50 mV for LS
+or −50 mV for HS. Read VGS (LS) or VSG (HS) where the drain-current
+magnitude reaches 100 nA × W/L (W and L in the same units). A demonstrated
+local body/source short permits a single probe at b = 0 for that segment.
+
+At each time use the segment's local gate drive minus Vth(VBS(t)).
+Positive values define its on-intervals. A tabulated sweep must bracket
+the full observed body-bias range. Include threshold extraction and
+interpolation uncertainty in the spec §0.4 crossing-time bounds. A
+missing body trace or unqualified threshold over part of an edge leaves
+the dependent timing grade open under §0.7. Record the bias range,
+probe results and crossing bounds for each segment. Define a
 switch's on-interval as the **union** over its segments of the intervals in
 which that segment's local gate drive is above its own threshold. Its turn-on
 is the start of the union and its turn-off is the end of the union. The paired
