@@ -687,7 +687,7 @@ comparison ungraded under spec §0.7.
 For both peak deviation and recovery time, the absolute switched/averaged
 difference must be at most 30 % of the averaged value. For example,
 final entries at 4 µs (averaged) and 8 µs (switched) fail the comparison.
-Use all 129 fixtures per deterministic operating point and the all-typical
+Use all 145 fixtures (129 plus the 16 VDDC endpoint-pair runs of spec §0.2) per deterministic operating point and the all-typical
 fixture and per-cell distributions in spec §0.5 for local mismatch. The large
 mode-crossing step remains in `TRAN`; `MODE`, `VACC` and `VRIP-PFM` cover
 light-load operation. For the separate `VRIP` test, 1.2 × the boundary may
@@ -929,8 +929,14 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     switching traces for each tier at VIN 3.0 V, the upper `VACC` edge of
     the 2.5 V setpoint and rated load. Use the tier's package and passive
     limits. Use the deterministic C-full and C-rc corners in its `DT` row
-    (C-rc at VIN 3.0 V with its frozen trim codes) and the nine
-    high-duty mismatch cells of spec §0.5 per tier. Each 3.0 V cell uses
+    (C-rc at VIN 3.0 V with its frozen trim codes), the 21 C-skew
+    points of spec §0.1 (7 sections × 3 temperatures, each with its frozen
+    C-skew trim code) and all fifteen high-duty mismatch cells of spec §0.5
+    per tier (nine `tt`/`ss`/`ff` cells and six `sf_mm`/`fs_mm` skew cells).
+    Record the `sf_lh` disposition here: a justified bound from the run data,
+    a qualified substitute, or an explicit open `DT` grade under spec §0.7.
+    Closing this item without all 21 points and 15 cells, or without that
+    disposition, leaves it open. Each 3.0 V cell uses
     the die draws and trim codes from the matching 3.3 V cell. Apply the
     static reference offset and verify the achieved output per spec §0.5,
     then measure frequency, high-side duty, both dead times and the minimum

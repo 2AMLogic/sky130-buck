@@ -254,9 +254,16 @@ parallel winding capacitance; the capacitor as C in series with ESR and ESL.
     it and grades nothing.
   - *Use*: calibration, trim and the §0.5 Monte Carlo populations use the
     typical C (1.0 µF) and typical ESR (10 mΩ). Deterministic `VACC`, `LOOP`,
-    `TRAN`, `TRAN-LINE`, `SS` and the VDDC-rail checks of `DEV` add the four
-    endpoint pairs {0.5, 1.1 µF} × {0, 20 mΩ} to the §0.2 fixture set and
-    report the worst. Record C, ESR and the VDDC wire R/L with each grade.
+    `TRAN`, `TRAN-LINE`, `SS` and the VDDC-rail checks of `DEV` **add** the
+    four endpoint pairs {0.5, 1.1 µF} × {0, 20 mΩ} as a union, not a
+    product: each pair runs with the all-typical external-part fixture at each
+    of the four §0.3 package endpoints (4 × 4 = **16 additional runs** per
+    tier and operating point), and the other external-part combinations keep
+    the typical VDDC. For `LOOP`, `TRAN` and `TRAN-LINE` the set is therefore
+    129 + 16 = **145** fixtures per tier and operating point. `VACC`, `SS` and
+    `DEV` do not use the 129-fixture set: each runs its own fixtures plus the
+    same 16 runs. Report the worst result over the whole set. Record C, ESR
+    and the VDDC wire R/L with each grade.
 - **Excluded from every efficiency number**: inductor core and AC (skin /
   proximity) loss, and capacitor dielectric loss beyond ESR. They are not
   modelled here, so an efficiency figure in this spec is "efficiency excluding
@@ -317,7 +324,7 @@ number. They are fixed here once; a result record must restate them.
 | Steady-state test (PWM) | the run is "settled" when two **consecutive 20-cycle windows** differ by **< 0.1 %** in mean VOUT **and** < 1 % in peak inductor current. The record states the window start. Measurements use the **last 20 cycles of a settled run** |
 | Ripple and efficiency (PWM) | averaged over ≥ 20 settled cycles (efficiency: whole cycles only, ending on a cycle boundary) |
 | PFM rows | Use complete burst-to-burst intervals, including the idle time. Two successive groups of 20 bursts must meet the PWM settling tolerances on mean VOUT and peak inductor current. Use ≥ 100 complete intervals for efficiency, ≥ 100 and ≥ 1 ms for IQ, and ≥ 20 for ripple. Record the interval boundaries and count |
-| Load step | Apply the step at each trigger defined below after settling. Run ≥ 100 switching periods after the step. For `TRAN` and `TRAN-LINE`, center the recovery band on the settled post-step mean VOUT, determined with the PWM or PFM settling windows above. Measure peak deviation from that mean and recovery from the start of the step to the final entry into the band. Confirm that VOUT stays inside the band for ≥ 20 consecutive switching cycles in PWM or ≥ 20 complete burst intervals in PFM |
+| Load step | Apply the step at each trigger defined below after settling. Run ≥ 100 switching periods after the step. For `TRAN` and `TRAN-LINE`, center the recovery band on the settled post-step mean VOUT, determined with the PWM or PFM settling windows above. Measure peak deviation from that mean and recovery from the start of the step to the final entry into the band, both on the **unfiltered** capacitor-terminal VOUT trace, refined per the step-convergence rule below. Confirm Confirm that VOUT stays inside the band for ≥ 20 consecutive switching cycles in PWM or ≥ 20 complete burst intervals in PFM |
 | Line step | as the load step, at the loads named in the row |
 | Loop gain | **both** of: (a) an AC loop-gain from an **averaged** (state-space / behavioural switch) model, and (b) a switched `.tran` load step. They are cross-checked (row `LOOP`). Neither alone closes the stability row |
 | Mode of a test point | Use the settled descending-load search below at each corner, VOUT setpoint and passive fixture. Record both endpoints for the mode-dependent test currents |
@@ -340,6 +347,20 @@ run. If any limit decision changes, withhold the affected grade until two
 further halvings meet both the tolerances and the same decision. Record
 the steps, extrema, charges, timings and decisions, and grade the finest
 trace. An unresolved edge stays ungraded under §0.7.
+
+**Step-response convergence (`TRAN` and `TRAN-LINE`, both tiers).** The
+SW-to-VOUT ringing timescale (3 pF winding capacitance, 1 nH output ESL,
+about 0.34 ns) is shorter than the T/200 step, so the peak deviation and the
+band-entry instant depend on sampling. Grade them on the unfiltered
+capacitor-terminal trace, with the T/200 step plus the `VABS`/`DT` refinement
+window (starting `tmax` as in the `SS` rule below) around every SW edge and
+around each candidate peak and band crossing from the step to the final band
+entry. Halve `tmax` and rerun the step. For **two consecutive halvings**,
+require the peak deviation to change by at most 1 mV and the final band-entry
+time by at most one switching period / 200, with no change in any limit
+decision. If a decision changes, withhold the grade until two further
+halvings agree. Record the steps, peak, entry time and decisions, and grade
+the finest trace. An unresolved step stays ungraded under §0.7.
 
 **Soft-start peak convergence (`SS`, both tiers).** The 3 pF winding
 capacitance carries C·dV/dt from each SW edge into VOUT, and the output ESL
@@ -601,7 +622,7 @@ comparison limit for both peak deviation and recovery time. The margin
 is 0.30 × averaged value − |switched value − averaged value|. Require
 each margin and its lower 3σ endpoint to be ≥ 0. A missing required
 comparison stays in the attempted cohort as ungraded. The paired
-all-disabled controls validate sampling. The 129 deterministic fixtures
+all-disabled controls validate sampling. The 145 deterministic fixtures
 still apply under §0.2.
 
 **Reference trim (stretch `VACC`).** Calibrate once per deterministic
