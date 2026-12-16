@@ -332,9 +332,11 @@ The load-step first-order expectation ΔV ≈ ΔI/(2π·fc·Ceff) = 0.2/(2π × 
 average inductor current, ripple ignored) is √(1.8² + 2.2 µH × (0.225² −
 0.025²)/8 µF) − 1.8 ≈ 3.82 mV. If release occurs at the ripple peak of the
 nominal 186 mA p-p (225 + 93 = 318 mA) and settles to 25 mA, the same
-expression gives ≈ 7.7 mV. The bench records the actual inductor current
-and switching phase at release. The transient rows are deliberately loose: this
-is the block's first loop, and the loop-gain cross-check in §6 is what binds.
+expression gives ≈ 7.7 mV. Spec §0.4 therefore grades both high-side edges
+in PWM and uses burst-relative triggers in PFM. Report the initial inductor
+current for each trigger and the worst peak and recovery across triggers.
+The transient rows are deliberately loose: this is the block's first loop,
+and the loop-gain cross-check in §6 is what binds.
 
 ### 4.5 Reference passives (§0.2 fixtures)
 
@@ -348,7 +350,7 @@ use ideal zero-resistance endpoints for DCR and ESR to test low damping.
 | P-T inductor | Murata `DFE322520F-2R2M=P2` (3.2 × 2.5 × 2.0 mm) | 2.2 µH ±20 %; DCR 40 mΩ max; rated 3.3 A, Isat 4.4 A as listed by the distributor, −40…125 °C ([DigiKey listing](https://www.digikey.com/en/products/detail/murata-electronics/DFE322520F-2R2M-P2/16892666); Murata sheet [J(E)TE243A-0040](https://pim.murata.com/asset/pim4/inductor/J(E)TE243A-0040_PDF_INDUCTOR)) | 2.2 µH ±20 %, DCR 0 / 100 / 180 mΩ, Isat ≥ 2.0 A |
 | P-S inductor | Murata `DFE322520F-1R0M=P2` | 1.0 µH ±20 %; DCR 19 mΩ max; 5.4 A rated, 6.7 A Isat as listed by [Farnell](https://it.farnell.com/en-IT/murata/dfe322520f-1r0m-p2/power-inductor-1uh-shielded-6/dp/4062081) and [DigiKey](https://www.digikey.in/en/products/detail/murata-electronics/DFE322520F-1R0M-P2/16892665); same Murata sheet | 1.0 µH ±20 %, DCR 0 / 60 / 100 mΩ, Isat ≥ 3.0 A |
 | Output capacitor, both tiers | Murata `GRM21BR71A106KE51`, 10 µF ±10 %, 10 V, X7R, 0805, −55…125 °C | Rating, dielectric and tolerance only, from a distributor reproduction of Murata's sheet | 10 µF nominal, 5–12 µF effective at each setpoint, ESR 0 / 3 / 10 mΩ, ESL 1 nH |
-| Input capacitor | Same family, 4.7 µF 10 V X7R 0805 | Not individually sourced here | 4.7 µF; fixture ESR/ESL as the output capacitor |
+| Input capacitor | Same family, 4.7 µF 10 V X7R 0805 | Not individually sourced here | 4.7 µF across board-side VIN and GND, with the §0.2 source and ESR/ESL |
 
 **Not established by these sources, and required before the fixtures are used
 to grade a result:**
@@ -818,9 +820,10 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     the 2.5 V setpoint and rated load. Use the tier's package and passive
     limits. Use the deterministic corners in its `DT` row and the nine
     high-duty mismatch cells of spec §0.5 per tier. Each 3.0 V cell uses
-    the die draws and trim codes from the matching 3.3 V cell. Measure
-    regulation, frequency, high-side duty, both dead times and positive
-    low-side conduction time together. Apply the zero-overlap and
+    the die draws and trim codes from the matching 3.3 V cell. Apply the
+    static reference offset and verify the achieved output per spec §0.5,
+    then measure frequency, high-side duty, both dead times and positive
+    low-side conduction time on that trace. Apply the zero-overlap and
     shoot-through charge limits on the same runs. If off-time is
     insufficient, first adjust the commutation within the existing `DT`
     limits. If off-time still falls short, propose a lower high-duty
