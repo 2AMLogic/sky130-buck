@@ -2,7 +2,8 @@
 
 **Status: RATIFIED** for the verification plan on merge of the pull request
 that carries this record (issue #1). The scope covers the grading conventions
-and fixtures in spec §0.1–§0.6 and the `PVT` and `MC` matrices in both tiers.
+and fixtures in spec §0.1–§0.7, including the disposition of required
+points and dies, and the `PVT` and `MC` matrices in both tiers.
 The converter targets remain proposed until the evidence in §9 is recorded
 and the rows are ratified in a subsequent decision record.
 
@@ -453,9 +454,11 @@ Choose each code at 27 °C and VIN 3.3 V, then hold it and the Monte Carlo
 parameter draw fixed across temperature and supply. Calibrate each of the
 12 C-rc sections there before running its six grading points. Spec §0.5
 grades total frequency error from nominal separately from residual mismatch.
-Residual mismatch is the difference in frequency drift between each enabled
-sample and its individually trimmed disabled control. Report the calibration
-frequency error separately.
+The global-process run measures SW frequency after trim at the specified
+CCM loads and reports calibration error separately. Residual mismatch is
+the difference in drift between the enabled die and its individually
+trimmed control with local mismatch disabled. The joint run retains the
+same global process draw in that control.
 
 No sky130 oscillator evidence exists in the sibling set (gf180-buck's
 oscillator decision is a gf180 sibling's, `gf180-rcosc`), so the temperature
@@ -693,10 +696,17 @@ Reading of the comparison:
   leaves margin for the unmeasured thick-oxide switching terms.
 - **Comparison limits.** The 100 mA efficiency fixture excludes inductor
   core/winding AC loss. Full-load efficiency is report-only. Ripple and
-  recovery need matched load, slew and bandwidth before comparing waveforms.
-  SW peak limits need a pulse duration, and soft-start comparisons need the
-  same end voltage and load. Pad-free macro area and loop margins over this
-  passive envelope have no matched public comparison.
+  recovery comparisons need matched VIN, VOUT, load, slew, mode and
+  bandwidth. Report peak excursion and settling time separately. For SW,
+  the proposed voltage window applies throughout the trace. Record the
+  peak and duration of each excursion at the ≤ 100 ps edge resolution
+  of spec §0.4 before comparing it with a peer's pulsed rating. Compare IQ
+  at the same switching state and temperature, and accuracy in the same mode
+  and at the same setpoint. Match the startup load and voltage endpoint for
+  soft start, and gate drive and temperature for on-resistance. Label
+  typical values and guaranteed limits separately.
+  Pad-free macro area and loop margins over this passive envelope have
+  no matched public comparison.
 - **On-resistance**: 0.23 Ω / 0.22 Ω (HS / LS) expected at 3.3 V against 430 mΩ / 170 mΩ for a
   750 mA part in a 1.5 × 2 mm package. A 130 nm 5 V device is larger per ohm;
   the die area row (0.65 mm² for 250 mA) is where that is paid.
@@ -762,7 +772,11 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
    to `ss` / 125 °C. Comparing the §4.1 sizing points (`ss` / 125 °C at
    3.0 V versus `tt` / 27 °C at 3.3 V) gives 1.43× and 1.50×, respectively.
    Record the extracted efficiency at each load and corner named in
-   `EFF-LOAD` and use that evidence to evaluate a full-load floor.
+   `EFF-LOAD`. For market comparison, also report package-pin to load
+   efficiency at 100 mA and rated load using a named inductor with
+   characterized core and AC winding losses. Publish those results
+   alongside the fixture grades and use the worst full-load result to
+   propose a minimum in a subsequent decision record.
 5. <a name="residual-5"></a>**`FSW` ±15 % rests on allocations** (§5.3); no sky130 oscillator evidence
    exists in the sibling set. Closes with: an oscillator characterization
    over C-rc and the §0.5 Monte Carlo, and the `TRIM-F` interface it needs.
@@ -811,7 +825,10 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     operating junction temperature to determine how quickly protection
     must act. Verify that it clears the fault before the junction limit, or
     that the limited dissipation keeps the junction within its limit
-    indefinitely. The 1 ms bench alone leaves this protection unqualified.
+    indefinitely. Record the qualified fault duration at VIN 5.5 V and
+    the protective device's worst-case clearing time, or the equilibrium
+    junction temperature for continuous current limiting. The 1 ms bench
+    alone leaves this protection unqualified.
     For stretch `TSD`, qualify the sensor model over the full specified
     junction-temperature sweep and record the up/down trip and release
     traces.
@@ -848,6 +865,8 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     current and shutdown leakage at the specified line and temperature
     points. Verify the soft-start ramp, peak current and overshoot under
     both startup conditions and the rising and falling UVLO thresholds.
+    Retain the matching 1 V/ms rising-threshold trace for every C-rc
+    power-on timing measurement (spec §0.4).
 19. <a name="residual-19"></a>**Physical verification.** Record the floorplan and final macro
     dimensions, check `AREA` and `AREA-EFF` from the GDS, and record DRC and
     LVS results. Run EM against the qualified limits in item 6 and regrade
@@ -857,10 +876,12 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     controls, sample counts, variation witnesses and per-cell statistics.
     Verify draw retention across supply and temperature and preserve each
     die's calibration code for the rows with trim.
-    Combine the mismatch and process ensembles by the linear rule of spec
-    §0.5 (the pinned library has no section enabling both), and report
-    every required point and attempted die by disposition per spec §0.7;
-    a row with any ungraded point stays open.
+    For `VACC`, `FSW`, `TRIM-F` and `OCP`, qualify the joint model and
+    grade each metric on the joint dies per spec §0.5. The pinned library's
+    separate ensembles cannot resolve process-dependent mismatch or changes
+    in trim code. Keep each combined grade open until joint evidence is
+    available. Report the disposition of every required point and attempted
+    die, including the yield denominator, per spec §0.7.
 
 ## 10. Acceptance cross-check
 

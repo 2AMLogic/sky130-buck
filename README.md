@@ -95,7 +95,7 @@ the evidence to collect in the DR-0001 residual register. The ratified
 | `EM` Electromigration budget | LEF DC limits × 0.8, VIN-to-HS sized from 250 mA and graded at worst extracted currents. Pending 125 °C qualification and li1/licon limits (DR-0001 §5.4) | same method with 500 mA initial VIN-to-HS sizing | Proposed ([6](spec/decision-records/DR-0001-target-spec.md#residual-6), [19](spec/decision-records/DR-0001-target-spec.md#residual-19)) |
 | `PKG` Package model | 2 uncoupled bond wires per power net (0.10 Ω, 2 nH each, typ) | 4 uncoupled wires per net | Proposed ([11](spec/decision-records/DR-0001-target-spec.md#residual-11)) |
 | `PVT` PVT corner set | 5 MOS corners × −40/27/125 °C × 4 VIN points = 60 (plus 72 R/C grading points and 12 separate trim calibrations where a row names C-rc) | same | Ratified |
-| `MC` Statistical matrix | Mismatch Monte Carlo N ≥ 300 in 9 cells at 3.3 V and 9 high-duty `DT` cells at 3.0 V with the same dies; process Monte Carlo N ≥ 300; bounds at 3σ | same | Ratified |
+| `MC` Statistical matrix | Mismatch Monte Carlo N ≥ 300 in 9 cells at 3.3 V and 9 high-duty `DT` cells at 3.0 V with the same dies; process Monte Carlo N ≥ 300. Combined grades require qualified joint process/mismatch runs, N ≥ 300 per cell at 3.3 V and −40/27/125 °C. Bounds at 3σ | same | Ratified |
 | `SIGNOFF` Signoff | DRC, LVS, EM-checked, post-layout re-verified | same | Proposed ([6](spec/decision-records/DR-0001-target-spec.md#residual-6), [19](spec/decision-records/DR-0001-target-spec.md#residual-19)) |
 
 The EE and market reviewers independently record their reviews against the
