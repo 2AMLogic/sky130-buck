@@ -137,15 +137,16 @@ or the grade stays open under spec §0.7.
 This follows the distinction between screening and grading in
 [gf180-buck DR 0007](https://github.com/2AMLogic/gf180-buck/blob/0aff28c2/spec/decision-records/0007-deadtime-detector-vs-corner-vth.md).
 
-Independently integrate direct cross-conduction over each complete
-commutation and idle restart, over the event window of spec §0.4 (bounded by
-the next recorded command or 50 ns, with the charge after the settling
-marker integrated and any tail beyond the window carried as a conservative
-upper bound), with the steady background current subtracted as an interval
-[b_lo, b_hi] as defined there. A charge interval that straddles 0.25 nC
-leaves the edge open under spec §0.7. With channel currents positive
-VIN → SW (HS) and SW → GND (LS), the common through-current is
-max(0, min(I_HS, I_LS)).
+For each commanded transfer and idle restart, integrate the excess direct
+channel current attributable to that event under spec §0.4. With currents
+positive VIN → SW (HS) and SW → GND (LS), the common through-current is
+max(0, min(I_HS, I_LS)). Follow the saved tail across the 50 ns or
+next-command boundary. Bound background leakage and the charge from
+other commands on each shared segment, then bound the event's remaining
+charge beyond the record. Grade the resulting interval against the
+inclusive 0.25 nC maximum. A lower bound above it establishes failure,
+an upper bound at or below it establishes a pass, and an interval
+admitting both outcomes leaves the charge grade open under spec §0.7.
 Use channel currents separated from diode, gate and capacitive currents.
 Report the worst charge and gate-overlap interval by direction. For an
 idle restart, apply the zero-overlap and per-edge charge limits and report

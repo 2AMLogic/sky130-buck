@@ -704,60 +704,78 @@ An unresolved edge stays ungraded under §0.7. For high-duty `DT`, also
 refine both complete voltage windows and verify the stimulus per §0.5
 before grading timing.
 
-**Charge event window and leakage (`DT`).** Integrate through-charge over
-fixed, non-overlapping event windows defined against the observed gate
-commands. An event window starts at the event's first gate transition and
-ends at the earlier of the next recorded command's first gate transition and
-50 ns after the first transition. Windows are never delayed or shortened to
-wait for a previous tail to clear, so the start of every edge is kept.
+**Charge per commutation or idle restart (`DT`, both tiers).** Use the
+direct channel current I = max(0, min(I_HS, I_LS)) defined in DR §3.1.
+Mark the first gate transition of each commanded transfer or restart.
+Its initial window starts there and ends at the next event's start or
+50 ns later, whichever comes first. Continue tracking each event's charge
+beyond its initial window, including below-threshold current and later
+ringing. Save the history on both sides of the grading window to cover
+incoming and outgoing tails.
 
-*Background.* Take the background as the median of max(0, min(I_HS, I_LS))
-over the latest quiet 5 ns interval that ends at or before the first gate
-transition of the event and contains no gate transition of either switch.
-Do not shorten it or accept a partly quiet one. Qualify the background
-independently of any charge cutoff: report the minimum and maximum of
-max(0, min(I_HS, I_LS)) over that interval as [b_lo, b_hi] (a tail from the
-previous event inside the interval widens it). Bound the event's excess
-charge from above with b_lo and from below with b_hi, and when the interval overlaps the previous event's window or its
-observed tail (t_tail below) take b_lo = 0 regardless of the measured
-minimum, so residual current
-from a prior event is carried as an uncertainty and is never subtracted as
-if it were the new edge's own background. If no quiet 5 ns interval exists
-(for example a low-side on-time under 5 ns between two commutations in the
-high-duty `DT` cell), the charge grade of that edge stays open under §0.7:
-the edge neither passes nor fails on the charge limit.
+*Background.* Record the median and range of I in the latest complete,
+transition-free 5 ns interval before the command. A missing quiet
+interval leaves the edge's charge grade open (§0.7). To subtract
+leakage, establish lower and upper bounds b_lo(t) and b_hi(t) for
+background alone at the biases reached during integration. A quiet
+pre-command range alone cannot establish those bounds after a command.
+For example, bound leakage with the same die's static channel currents
+over the observed off-state bias range. In an interval where leakage
+could be mixed with a previous tail, use zero as its lower bound unless
+independent evidence supports a positive minimum. Where no upper bound
+tighter than the measured common current is established, allow all of I
+as possible background in the lower charge estimate.
 
-*Charge and omitted tail.* Integrate the excess over the whole event window.
-The settling instant t_s is the first instant at or after both switches'
-on-interval unions (above) have settled at which the excess stays below
-0.25 pC/ns (±1 % of the 0.25 nC limit per 10 ns) through t_s only as a
-marker: it does not end the integral. Charge after t_s up to the window end
-is integrated. Charge beyond the window end (a tail that crosses into the
-next event or past 50 ns) is bounded conservatively by
-0.25 pC/ns × (t_tail − t_end), where t_tail is the last instant the excess
-is observed at or above 0.025 pC/ns, or, when that cannot be established
-from the saved waveform, by 0.25 pC/ns × the remaining record length. The
-reported charge is the interval [Q_lo, Q_hi] from the integral, the
-omitted-tail bound and the [b_lo, b_hi] background uncertainty, plus the
-§0.5 numerical uncertainty. The tail belongs to the event that started it:
-its omitted charge is added to that event's upper bound and is not
-subtracted again from the next window. Pass only if Q_hi is below the
-limit, fail only if Q_lo is at or above it, and leave the edge open under
-§0.7 if the interval straddles the 0.25 nC limit. This applies to commanded
-transfers and idle restarts in both tiers and to the per-die maximum used by
-`MC`, which takes the maximum of each die's resolved charge interval and
-stays open if any endpoint straddles. Record the background interval and
-its [b_lo, b_hi], the window ends, t_s and the tail bound.
+*Charge on the saved trace.* Partition the trace at commands and window
+ends. For each segment from an event's start onward, enclose the total
+excess charge by integrating max(0, I − b_hi) for E_lo and
+max(0, I − b_lo) for E_hi. Use all saved solver points and interpolate
+at boundaries and crossings. For the event being graded, bound the part
+of that excess attributable to **all other commands together** on the
+same segment by [O_lo, O_hi]. Include earlier tails during a new
+command and later commands during the event's own tail. Its attributable
+charge on the segment lies in `[max(0, E_lo − O_hi), E_hi − O_lo]`.
 
-For `DT`, grade the first high-side turn-on after each idle interval as a
-restart. Start the edge window at the idle baseline immediately before
-the turn-on transient and extend it to the event window end defined above, with the
-omitted-tail bound and background interval of that rule. Check for zero simultaneous
-above-threshold gate drive using the on-interval unions of the DR §3.1
-detector (every segment's local gate voltage against its own threshold). Independently integrate the direct VIN-to-GND channel current
-(DR §3.1) over the restart edge window and apply the 0.25 nC per-edge
-limit, including below-threshold tails. Apply the edge convergence tests
-above to overlap and charge. Record both results for each restart.
+If only the event being graded can contribute, assign it [E_lo, E_hi].
+If its contribution has provably ended, assign it zero thereafter.
+Where ownership is unknown, use [0, E_hi] for the other commands,
+giving [0, E_hi] for this event too. Narrow this range only with evidence
+valid in the loaded, switching circuit, for example a bound on the prior
+ringing current through the new command. Integrate that bound over the
+shared segment to cap the prior edge's contribution and subtract that cap
+when bounding the new edge from below. Include any other contributing
+edges in O_hi. Using a replay with a command suppressed requires evidence
+that its bounds cover the actual switching states. Each possible allocation must share the measured excess
+among the contributing events once. The same ambiguous charge can enter
+several events' upper bounds. It cannot be counted as certain charge for
+each. For example, 252 pC of measured excess with 0–4 pC attributable to
+a preceding edge gives [248, 252] pC for the new edge. If the preceding
+edge is established to supply all 4 pC, the new edge contributes 248 pC.
+
+*Charge beyond the record.* Sum the event's segment bounds through the
+saved trace. Include an isolated tail in both bounds even below the
+smallest current used to detect a transition. Add [0, R] for any
+remaining charge after the record ends at T. Justify R over **all** later
+times, including subsequent commands that could excite ringing. For
+example, if the circuit model bounds the attributable current by
+A·exp(−(t−T)/τ) for all t ≥ T, then R = Aτ. Record the basis and units
+for A and τ. A quiet last sample or a decay fitted to saved points
+supplies no such bound. Extend the acquisition if needed. Without a
+finite supported R, retain the observed lower bound and use +∞ for the
+upper bound. For example, an isolated edge has accumulated 249 pC at
+50 ns. Another 100 ns at 0.020 mA adds 2 pC. The resulting 251 pC
+lower bound already establishes failure, even if more tail follows.
+
+*Decision.* Widen the summed bounds for the §0.4 numerical errors,
+including integration and boundary locations, and apply the switching-edge
+refinement checks to each finite endpoint. Compare the unrounded
+interval [Q_lo, Q_hi] with the inclusive 250 pC maximum. Pass when
+Q_hi ≤ 250 pC, fail when Q_lo > 250 pC, and otherwise leave the charge
+grade open (§0.7). Record the background evidence, command and integration
+boundaries, segment and remainder bounds, and the resulting interval.
+Apply the same rule to both transfer directions and to the first HS
+turn-on after each idle. For each restart, also grade zero overlap using
+the DR §3.1 on-interval unions. Record overlap and charge separately.
 Only a commanded transfer between switches supplies a paired dead-time
 sample. Log idle intervals and skipped opportunities separately.
 
@@ -1425,13 +1443,18 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   requires at least 300 attempts per cell. When all attempted dies are
   applicable, the direction requires the full cohort. Each die
   supplies its minimum and maximum dead time, maximum overlap duration
-  and maximum integrated through-charge. For each quantity, require a
-  resolved value from every die before computing its mean and sample
-  standard deviation. Compare mean − 3σ to each lower limit and mean + 3σ
-  to each upper limit. Apply the §0.5 numerical uncertainty rule to each
-  sample endpoint and leave it open while its interval straddles the limit.
-  When at least
-  one die is confirmed inapplicable, apply the individual bounds to every
+  and maximum integrated through-charge. For charge, take
+  [max(Q_lo), max(Q_hi)] over all required edges in the group, including
+  those with uncertain ownership. A missing required edge contributes
+  [0, +∞]. Apply the inclusive §0.4 decision to this interval. A proven
+  violation on one edge therefore survives an open grade on another.
+  Carry the full per-die interval into the cohort uncertainty calculation
+  below. For each quantity, require a resolved value from every die
+  before computing its mean and sample standard deviation. Compare mean − 3σ
+  to each lower limit and mean + 3σ to each upper limit. Apply the §0.5
+  numerical uncertainty rule to each sample endpoint and leave it open while
+  its interval straddles the limit. When at least one die is confirmed
+  inapplicable, apply the individual bounds to every
   applicable die and mark the full-cohort direction statistic N/A.
   Unknown applicability or an unresolved required edge grade keeps the
   affected check open unless a failure is established. With zero applicable
