@@ -144,22 +144,31 @@ Crossing them with C-rc gives 360, before load and fixture combinations.
 Treat each extraction as a distinct physical case. Perform the §0.5 trim
 calibrations once per section or sampled die **within each style**, then
 use the frozen codes for that case. Replay the same MC draw list for each
-style and grade each population separately.
+style and grade each sampled cohort separately.
 
 Grade each **C-full** row at its worst combination of §0.2 external-part
-tolerances. For deterministic `LOOP`, `TRAN` and `TRAN-LINE`, report the
-worst result over the 145 named fixtures. That claim covers only this set.
-For `VACC` and `SS`, the worst-combination claim covers only the **17 base
-output-part tuples** below plus the 16 VDDC-endpoint runs of §0.2, 33 fixtures
-per tier, corner, setpoint and load. The base tuples are the 16 combinations
-of minimum and maximum output L, output C, inductor DCR and output ESR, plus
-the all-typical tuple. Hold input C at 4.7 µF, input ESR at 3 mΩ, VDDC
-C/ESR at 1.0 µF / 10 mΩ and the §0.3 package at its typical pair (0.10 Ω,
-2.0 nH) in all 17. Both tiers use the same rule with their own P-T or P-S
-values. Report the tuple giving each worst result. A VDDC endpoint combined
-with non-typical output parts (for example 0.5 µF at VDDC with a 5 µF
-output capacitor) is not run for those rows and is ungraded, unless a
-decision record shows how the tested fixtures bound it.
+tolerances unless the row specifies a finite fixture set. For a finite set,
+identify the fixture giving each worst result. Extending that grade to
+untested combinations requires a bound covering them.
+
+The **17 base output-part tuples** are the Cartesian product of the low
+and high values of (L, effective output C, inductor DCR, output ESR) in §0.2,
+plus the all-typical tuple. Hold input C/ESR at 4.7 µF / 3 mΩ, VDDC C/ESR
+at 1.0 µF / 10 mΩ and the §0.3 package at 0.10 Ω / 2.0 nH per wire in
+all 17. Use the tier's P-T or P-S values and retain its specified parasitics.
+
+- For `VRIP` and `VRIP-PFM`, run all 17 tuples at each C-full point and
+  setpoint, for each applicable extraction. Measure the mode boundary
+  separately on each tuple and run the row's fixed and boundary-derived
+  loads on that same tuple. At 1.8 V the grade covers these tuples only.
+  Report the other setpoints on the same fixtures. Intermediate L or C
+  can change the pulse count in a PFM burst, so endpoint runs alone leave
+  the ripple there open.
+- For `VACC` and `SS`, add the 16 VDDC-endpoint runs of §0.2 to the 17
+  base tuples (33 fixtures per tier, corner, setpoint and load).
+- Deterministic `LOOP`, `TRAN` and `TRAN-LINE` cover the 145 fixtures in
+  §0.2. For these three rows, `VACC` and `SS`, combinations of a VDDC
+  endpoint with non-typical output parts remain ungraded until bounded.
 
 ### 0.2 External parts (the parts every efficiency, ripple, transient and stability number assumes)
 
@@ -346,12 +355,12 @@ the die-side FB pad through **one** wire with the run's per-wire R and L, like
 the VDDC wire. Connect one 0.5 pF capacitor from the die-side FB pad to the
 board-side GND pin. Count pad capacitance once: when an extracted netlist
 already contains the FB pad capacitance, use that value in place of the 0.5 pF
-shunt and record it. Use this FB network, with the same divider, in the
-averaged, switched and Monte Carlo `LOOP` grades, and in `TRAN` and `TRAN-LINE`.
+shunt and record it. Use this FB network in every fixture with the §0.2
+divider, including the averaged, switched and Monte Carlo `LOOP` grades.
 
 **Package selection.** This fixture assumes the same wire geometry on VIN,
 SW and GND. Choose one per-wire R and one per-wire L for a run and apply
-that pair to every power wire and to the single VDDC wire. Sweep R and L
+that pair to every power wire and to the VDDC and FB wires. Sweep R and L
 independently over {0.075, 0.125} Ω × {1.5, 2.5} nH. Keep the tier's
 wire count, pad capacitances and zero coupling fixed. Use all four pairs for deterministic
 `LOOP`, `TRAN` and `TRAN-LINE` as specified in §0.2. Use all four also
@@ -519,13 +528,37 @@ Halve the maximum step and rerun the same edges. For **two consecutive
 halvings**, require each signed SW and device-terminal minimum and maximum
 to change by at most 1 mV, each integrated through-charge by at most 2.5 pC
 (1 % of the 0.25 nC limit), and each graded low-side on-time, dead-time
-or overlap interval by at most 10 ps, as applicable. Apply the row limits directly to each
-run. If any limit decision changes, withhold the affected grade until two
-further halvings meet both the tolerances and the same decision. Record
-the steps, extrema, charges, timings and decisions, and grade the finest
-trace. An unresolved edge stays ungraded under §0.7. For high-duty `DT`,
-also refine both complete voltage windows and verify the stimulus per
-§0.5 before grading timing.
+or overlap interval by at most 10 ps, as applicable. Require each limit
+decision to agree on all three traces. For `VABS`, also apply the voltage
+interval rule below to each signed minimum and maximum independently.
+Record the steps, extrema, intervals, charges, timings and decisions.
+An unresolved edge stays ungraded under §0.7. For high-duty `DT`, also
+refine both complete voltage windows and verify the stimulus per §0.5
+before grading timing.
+
+**Numerical intervals for voltage limits (`VABS`, `VRIP`, `VRIP-PFM`).**
+For three matched resolutions, let x₀, x₁ and x₂ be the unrounded values
+from coarsest to finest for one signed extremum or filtered peak-to-peak.
+Use [x₂ − u, x₂ + u], with u at least max(|x₂ − x₁|, |x₁ − x₀|).
+Record how the remaining timestep error is bounded and enlarge u to cover
+it. For example, if subsequent absolute changes on halving are bounded by
+a factor 0 ≤ q < 1 times the preceding change, their sum is at most
+|x₂ − x₁| q/(1 − q). Justify q for the resolved edge or burst using a
+validated convergence rate for that observable. An independently bounded
+reference solution can also supply the error bound. For two pins on the
+same netlist node, their voltage difference is identically zero. A single
+observed ratio or three identical rounded readings cannot establish a
+bound for a varying waveform.
+
+Compare before rounding. For an inclusive maximum, pass when the upper
+interval endpoint is at or below the limit and record a violation when
+the lower endpoint is above it. For an inclusive minimum, pass when the
+lower endpoint is at or above the limit and record a violation when the
+upper endpoint is below it. Refine while the interval includes both
+allowed and disallowed values or the error estimate lacks support.
+If either remains unresolved, leave
+that check ungraded under §0.7 and retain any independently resolved
+violation. Apply §0.6 to resolved reverse-voltage excursions.
 
 For `DT`, grade the first high-side turn-on after each idle interval as a
 restart. Start the edge window at the idle baseline immediately before
@@ -754,18 +787,17 @@ values that include these points. Sampling-error bounds do not replace them.
 ripple window with the T/200 step plus the `VABS`/`DT` refinement window
 (starting `tmax` as in the `SS` rule above) around every SW edge through its
 complete charge tail and ringing, keep the refinement active across the whole
-graded window, and save every accepted point. Halve `tmax`, rerun the same
-window and recompute the filtered peak-to-peak. For **two consecutive
+graded window, and save every accepted point. Halve both the background
+and edge-window steps. Match settled cycle or complete burst indices
+across reruns and recompute the filtered peak-to-peak. For **two consecutive
 halvings**, require it to change by at most 0.2 mV (`VRIP`) or 0.5 mV
 (`VRIP-PFM`). At the bounded 1.8 V setpoint, all three runs must give the
-same pass/fail decision against the row's maximum. For `VRIP` the maximum
-is 20 mV in both tiers. For `VRIP-PFM` it is 54 mV in P-T and 27 mV in
-P-S. At report-only setpoints apply the numerical tolerance and report
-the converged value. Apply the settling tests of §0.4 to the finest run.
-If a decision changes or a tolerance is missed, withhold the grade until
-two successive halvings meet the applicable criteria.
-Record the steps, peak-to-peak values and decisions, and grade the finest
-trace. An unresolved ripple window leaves the row ungraded under §0.7.
+same limit decision and the §0.4 numerical interval for the peak-to-peak
+must resolve it. The `VRIP` maximum is 20 mV in both tiers. The
+`VRIP-PFM` maximum is 54 mV in P-T and 27 mV in P-S. At report-only setpoints apply the numerical tolerance and report
+the finest value and its numerical interval. Check settling on the finest
+trace and record the steps, windows, peak-to-peak values and intervals.
+An unresolved ripple window stays ungraded under §0.7.
 
 **Step triggers (`TRAN`, `TRAN-LINE` and the switched `LOOP` test).** For
 each direction, run a settled trace at the initial load and VIN without
@@ -1049,8 +1081,9 @@ capacitor-terminal trace over the entire start-up run, including the
 post-ramp interval.
 
 **PFM ripple fixture (both tiers).** Use an additional load of 0.90 × the
-measured I_ZC at each corner. After start-up, confirm recurring skipped
-switching opportunities on the SW trace before collecting the settled burst window.
+measured I_ZC for each §0.1 ripple tuple, corner and setpoint. After
+start-up, confirm recurring skipped switching opportunities on the SW
+trace before collecting the settled burst window.
 Observe the settled SW pulses and oscillator timing at this load for
 200 periods of the PWM frequency at the confirmed CCM endpoint.
 Settled continuous PWM throughout that observation fails `MODE` and leaves
@@ -1191,9 +1224,9 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   and maximum integrated through-charge. For each quantity, require a
   resolved value from every die before computing its mean and sample
   standard deviation. Compare mean − 3σ to each lower limit and mean + 3σ
-  to each upper limit, each with its widened interval under the population
-  uncertainty rule in §0.5, and leave an endpoint open while that interval
-  straddles its limit. When at least
+  to each upper limit. Apply the §0.5 numerical uncertainty rule to each
+  sample endpoint and leave it open while its interval straddles the limit.
+  When at least
   one die is confirmed inapplicable, apply the individual bounds to every
   applicable die and mark the full-cohort direction statistic N/A.
   Unknown applicability or an unresolved required edge grade keeps the
@@ -1238,7 +1271,7 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   series-inductor current sampled at the unblanked sense crossing and both
   endpoints of its enabled full-cohort mean ± 3σ in amperes against the
   trip window. Require a resolved interval for both
-  endpoints under the population uncertainty rule in §0.5 before grading;
+  sample endpoints under the §0.5 numerical uncertainty rule before grading;
   an endpoint whose widened interval straddles the limit of the tier being
   graded (0.55 A or 1.40 A for target, 0.90 A or 2.20 A for stretch) stays
   open. Keep the paired controls
@@ -1270,8 +1303,10 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   must repeat within the documented tolerance. If a replay is needed, set
   the seed before the netlist is loaded and verify the draw. A matching seed
   alone does not establish that the draw was retained.
-- A 3σ bound from N = 300 is itself an estimate: the record reports the
-  sample count and never quotes a bound tighter than the sample supports.
+- Every mean ± 3σ grade in this plan applies only to the declared, sampled
+  cohort. Here σ denotes its sample standard deviation s (denominator N − 1).
+  Report N, the sample mean and s. A population mean ± 3σ claim stays open
+  until a separate analysis bounds sampling uncertainty in the endpoint.
 - For `VACC`, include the reference, its on-chip 0.600 V tap and the error
   amplifier at that input common mode. Archive the netlist revision, seeds,
   enabled and disabled-control samples, variation witnesses and per-cell
@@ -1285,7 +1320,7 @@ require the individual limit decision to agree at all three resolutions.
 An interval wholly inside an inclusive limit passes. An interval wholly
 beyond one limit fails. Refine an interval that straddles a limit.
 
-**Population uncertainty for every full-cohort bound.** This rule covers
+**Numerical uncertainty of sampled-cohort endpoints.** This rule covers
 accuracy, frequency, the two transient `LOOP` margins, both `OCP` trip-current
 endpoints, every `DT` statistic (minimum and maximum dead time, overlap
 duration, through-charge and the high-duty low-side on-time) and the AC `LOOP`
@@ -1304,12 +1339,14 @@ endpoint and all three estimates to give the same decision against its
 applicable limit. The AC `LOOP` statistics come from the averaged model and
 have no timestep ladder: for them the widened endpoint alone (with u the
 contact-bracket width) decides, and "all three estimates" does not apply.
-Continue halving for an ambiguous individual or cohort
-decision. A population endpoint whose widened interval
-straddles its limit is open and ungraded, even when every individual die
-passes at every resolution. Preserve any independently resolved failure
-and leave only the ambiguous endpoint open. Archive the steps, raw measurements, uncertainty intervals and
-dispositions (§0.7), retaining each independently resolved failure.
+For an ambiguous individual or cohort decision, halve the timestep again
+or refine the AC contact brackets, as applicable. This widening covers
+numerical error for the same frozen dies. Even with zero numerical
+error, another independent cohort can give a different mean and s.
+A sample endpoint whose widened interval straddles its limit stays open,
+even when every individual die passes at every resolution. Archive the
+steps, raw measurements, uncertainty intervals and dispositions (§0.7).
+Retain independently resolved failures.
 
 **Feedback-divider accuracy (both tiers).** The external divider contributes
 at most ±0.20 % to VOUT through the feedback gain 1 + R1/R2. Keep R2 (FB to
@@ -1371,7 +1408,9 @@ checks to each die. For each tier, cell, setpoint, load and extraction style,
 use one minimum phase margin, one lowest crossover and one highest crossover
 per enabled die. Compare the lower 3σ endpoints of the first two quantities
 with their lower limits and the upper 3σ endpoint of the highest crossover
-with the upper band edge. Widen each endpoint under the §0.5 population uncertainty rule, propagating each die's contact brackets as its u, and leave an endpoint open while its widened interval straddles its limit.
+with the upper band edge. Apply the §0.5 numerical uncertainty rule to
+each sample endpoint, propagating each die's contact brackets as its u.
+Leave an endpoint open while its widened interval straddles its limit.
 
 For gain margin, use **one reciprocal linear gain margin** q per die for
 the cohort statistic. It is the largest |L| at a negative-real contact,
@@ -1389,8 +1428,8 @@ step direction, trigger and extraction style. Grade peak deviation and
 recovery time separately. Apply §0.4 to each die's margin M for that
 metric, retaining resolved equalities as zero. At each of the last three
 matched refinement levels compute B = mean(M) − 3s(M) on the same frozen
-dies. Use each die's §0.4 variation δ as its u in the population uncertainty
-rule above. Compare before rounding. Pass the cohort bound if all three
+dies. Use each die's §0.4 variation δ as its u in the numerical
+uncertainty rule above. Compare before rounding. Pass the cohort bound if all three
 B values and the lower end of the widened finest interval are ≥ 0. Fail
 it if all three B values and the upper end are < 0. Otherwise refine the
 whole cohort together, even when every individual margin passes. Leave the bound ungraded under §0.7
@@ -1583,9 +1622,10 @@ Use the drawn terminals, with VDS = VD − VS, VGS = VG − VS and VBS = VB − 
 Save the local drain, gate, body and source traces at every instance,
 including the drivers, level shifters and core. Save the actual connected
 node waveform for a tied terminal as well. Record each pair's signed minimum
-and maximum and the time of each on the converged §0.4 traces. Check both
-ends against the documented SPICE operating range below. A missing body
-trace leaves the VBS check ungraded.
+and maximum, time of occurrence and §0.4 numerical interval for each
+extremum. Compare the minimum interval to the lower limit and the maximum
+interval to the upper limit of the documented SPICE operating range below.
+A missing body trace leaves the VBS check ungraded.
 [SkyWater device tables](https://github.com/google/skywater-pdk/tree/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/device-details)
 
 | Device in `sky130_fd_pr` | VDS (V) | VGS (V) | VBS (V) |
@@ -1692,9 +1732,10 @@ unobserved. Keep the independent, unfiltered peak grade.
   When k = n this is 0.05^(1/n), giving 5.0 % for 1/1 and 99.01 % for
   300/300. In the 299-pass example above, the demonstrated-pass bound
   is 98.43 % for 299/300 and the conditional-yield bound is 99.00 %
-  for 299/299. Mean ± 3σ describes the distribution of the circuit
-  metric. A conditional population-yield claim requires at least 300
-  applicable graded draws. A smaller applicable cohort keeps its
+  for 299/299. These confidence bounds apply only to pass probabilities.
+  Record the separate mean ± 3s verdict as a sampled-cohort result even
+  when all attempted dies pass. A conditional population-yield claim
+  requires at least 300 applicable graded draws. A smaller applicable cohort keeps its
   observed fraction and bound and leaves that claim open.
 - Retry an ungraded die with its original frozen draw. Retain its run
   history and count the die once. Additional draws cannot replace missing
@@ -1720,8 +1761,8 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `RON` | Power-stage on-resistance | n/b | exp: 0.23 Ω HS / 0.22 Ω LS | n/b | HS and LS on-resistance at VIN 3.3 V, tt / 27 °C, gate drive per `DEV`, **post-layout including the extracted power-path metal routing resistance**. Reported at every C-full point. Expectation from the device screening and the sizing of decision record §4 | C-full (reported) | n/a (on-die) | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3), [7](decision-records/DR-0001-target-spec.md#residual-7)) |
 | `EFF` | Peak conversion efficiency | 86 % | exp: 92.4 % (nominal PWM loss budget, DR §4.3) | n/b | η = delivered load energy / input energy over the same settled interval (§0.4) at **VIN 3.3 V → VOUT 1.8 V, IOUT 100 mA** (the README's grading point), in **the mode the converter is actually in at that point** (the record states PWM or PFM, from the corner's own boundary; PFM uses total delivered and input energy over ≥ 100 complete burst intervals), input energy measured at the board-side VIN port (§0.2). Includes: on-die conduction (extracted power path), gate drive, controller, reference and control-rail quiescent, dead-time body-diode loss, inductor DCR, capacitor ESR. **Excludes** inductor core/AC loss (§0.2). Post-layout, extracted | C-typ (tt, 27 °C, VIN 3.3 V) | P-T, §0.3, C_in | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3)) |
 | `EFF-LOAD` | Efficiency at full load, all corners | rep | rep | n/b | Same definition as `EFF` at IOUT 250 mA, and reported at {10, 50, 100, 250 mA}. **No floor is ratified**: a floor needs switch sizing and extracted routing resistance this issue does not have (decision record §9) | C-full | P-T, §0.3, C_in | Proposed ([4](decision-records/DR-0001-target-spec.md#residual-4)) |
-| `VRIP` | Output voltage ripple (CCM) | n/b | exp: 1.85 mV p-p (nominal 3.3 V → 1.8 V, 2 MHz, 2.2 µH, 8 µF, 3 mΩ, 1 nH, summed ideal triangular-current ripple through the 20 MHz filter) | 20 mV p-p | Peak-to-peak of VOUT at the capacitor terminals, **VOUT 1.8 V (other setpoints reported)**, PWM at test loads above the corner's `MODE` boundary (§0.4), settled, after a 20 MHz first-order low-pass (removes switching-edge spikes; keeps the ΔIL/(8fC), ESR and fsw-rate ESL terms), ≥ 20 settled cycles; filter and convergence per §0.4. Analytic worst case with P-T at Ceff 5 µF, f 1.7 MHz, ESR 10 mΩ, ΔIL 0.405 A: 5.96 + 4.05 = 10.01 mV, plus the ESL term of §0.2 (3.13 mV p-p) = 13.14 mV | C-full at rated load (250 mA) and at 1.2 × the corner boundary when within rating. At the other setpoints report full-load ripple and observed mode even when the second load is unavailable | P-T | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
-| `VRIP-PFM` | Output voltage ripple (PFM) | n/b | exp: 25 mV p-p | 54 mV p-p (3 % of VOUT) | Peak-to-peak of VOUT in PFM, **VOUT 1.8 V (the 3 % / 1.5 % bound is of 1.8 V; other setpoints reported)**, 20 MHz low-pass; filter and convergence per §0.4. Confirm skipped pulses and take the peak-to-peak across ≥ 20 complete settled burst intervals with idle time (§0.4) | C-full × {0, 1, 10 mA, 0.90 × I_ZC}. Report mode and valley at I_ZC | P-T | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
+| `VRIP` | Output voltage ripple (CCM) | n/b | exp: 1.85 mV p-p (nominal 3.3 V → 1.8 V, 2 MHz, 2.2 µH, 8 µF, 3 mΩ, 1 nH, summed ideal triangular-current ripple through the 20 MHz filter) | 20 mV p-p | Peak-to-peak of VOUT at the capacitor terminals, **VOUT 1.8 V (other setpoints reported)**, PWM at test loads above the corner's `MODE` boundary (§0.4), settled, after a 20 MHz first-order low-pass (removes switching-edge spikes; keeps the ΔIL/(8fC), ESR and fsw-rate ESL terms), ≥ 20 settled cycles; filter and convergence per §0.4. Analytic worst case with P-T at Ceff 5 µF, f 1.7 MHz, ESR 10 mΩ, ΔIL 0.405 A: 5.96 + 4.05 = 10.01 mV, plus the ESL term of §0.2 (3.13 mV p-p) = 13.14 mV | C-full × 17 §0.1 tuples at rated load (250 mA) and at 1.2 × the tuple’s measured boundary when within rating. At the other setpoints report full-load ripple and observed mode even when the second load is unavailable | P-T | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
+| `VRIP-PFM` | Output voltage ripple (PFM) | n/b | exp: 25 mV p-p | 54 mV p-p (3 % of VOUT) | Peak-to-peak of VOUT in PFM, **VOUT 1.8 V (the 3 % / 1.5 % bound is of 1.8 V; other setpoints reported)**, 20 MHz low-pass; filter and convergence per §0.4. Confirm skipped pulses and take the peak-to-peak across ≥ 20 complete settled burst intervals with idle time (§0.4) | C-full × 17 §0.1 tuples × {0, 1, 10 mA, 0.90 × that tuple’s I_ZC}. Report mode and valley at I_ZC | P-T | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `IQ` | Quiescent current (no-load, PFM) | n/b | exp: 35 µA | 60 µA | Average VIN current with the load sink at 0 A, EN high, in PFM, averaged per §0.4. Includes every internal consumer: reference, control-rail regulator, error amplifier, oscillator and comparators at their PFM duty, feedback divider, PFM burst energy. Budget in decision record §5. Report 27 °C typical and 125 °C separately, including the switching, no-load 1.8 V output case. DR §7 compares the published switching condition | C-full at each §0.2 divider setting. Grade 27 and 125 °C at all four VIN values. Report −40 °C at all four VIN values without a limit | P-T | Proposed ([9](decision-records/DR-0001-target-spec.md#residual-9), [18](decision-records/DR-0001-target-spec.md#residual-18)) |
 | `IQ-SD` | Shutdown current | n/b | exp: 0.3 µA | 1 µA at 27 °C; 10 µA at 125 °C | VIN current with EN low and output discharged, settled and probed per §0.4 shutdown-current rule | C-full. Grade 27 and 125 °C at VIN 3.0 and 5.5 V. Report −40 °C at all four VIN values and VIN 3.3 and 5.0 V at 27 and 125 °C without a limit | P-T | Proposed ([18](decision-records/DR-0001-target-spec.md#residual-18)) |
 | `TRAN` | Load-step transient | n/b | exp: 27 mV | 180 mV (10 % of VOUT) deviation; recovery to ±36 mV (2 %) in **50 µs** | At VOUT 1.8 V (other setpoints reported). Step 25 → 225 mA (10 % → 90 %) and back, 1 A/µs, applied after settling; the step **crosses the `MODE` boundary** and is graded as the large-signal, mode-crossing transient it is (it is not the `LOOP` cross-check step); measure deviation and sustained recovery around the settled post-step mean per §0.4. `exp` = ΔI/(2π·fc·Ceff) at fc 150 kHz, Ceff 8 µF | C-full. Only the §0.4 trigger phases are graded; arbitrary step phase awaits a bound | P-T, C_in | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
@@ -1736,8 +1777,8 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `AREA-EFF` | Layout efficiency | utilization ≥ 0.40; dead margins ≤ 20 µm on any edge; largest empty region ≤ 15 % of the bbox | | bbox tightness = 1.0 | `klt economy --area-eff-min-utilization 0.40 --area-eff-max-dead-margin-um 20 --area-eff-max-empty-region-fraction 0.15 --area-eff-require-bbox-tightness` on the final GDS, plus an `economy-review` verdict recorded beside it (decision record §5) | n/a | n/a | Proposed ([19](decision-records/DR-0001-target-spec.md#residual-19)) |
 | `EM` | Electromigration strap and via budget | per-layer DC limits of decision record §5 (the PDK tech-LEF limits at the pin, × 0.8 design margin), pending source qualification at 125 °C | | | Size VIN → HS initially at 250 mA. Grade each segment and via bank using its worst settled mean current from the extracted circuit including the package (DR §5.4). If it exceeds its allocation, resize that path, re-extract and re-grade. Check the qualified current-density and per-cut limits with `klt power`; the li1 and licon limits remain open (DR §9) | C-full and C-rc × VOUT {1.0, 1.8, 2.5 V}, `VACC` range and loads through rated load | P-T, §0.3 | Proposed ([6](decision-records/DR-0001-target-spec.md#residual-6), [19](decision-records/DR-0001-target-spec.md#residual-19)) |
 | `PKG` | Package model | R 0.075 / 0.10 / 0.125 Ω per wire; L 1.5 / 2.0 / 2.5 nH per wire | | | §0.3, 2 wires per power net | n/a | n/a | Proposed ([11](decision-records/DR-0001-target-spec.md#residual-11)) |
-| `PVT` | PVT corner set | C-full: 60 device points. Where required, C-rc adds 72 grading points and 12 separate trim calibrations. High-duty `DT` adds 21 C-skew points (7 sections × 3 temperatures at VIN 3.0 V) and 7 separate C-skew trim calibrations. Repeat the applicable points for each of five post-layout extraction styles (§0.1). Deterministic `LOOP`, `TRAN` and `TRAN-LINE` cover only the 145 fixtures in §0.2. | | | §0.1; every recorded result is graded on it unless its row names a narrower set | n/a | n/a | Ratified |
-| `MC` | Statistical corner matrix | local mismatch N ≥ 300 in 9 cells at 3.3 V, with the same dies in 9 high-duty `DT` cells at 3.0 V plus 6 `sf_mm`/`fs_mm` skew cells (same die count and seed list) and 18 frequency cells across 3.0 and 5.5 V; global process N ≥ 300 and qualified joint process/mismatch N ≥ 300 per cell, including 6 joint frequency replays across 3.0 and 5.5 V. Bounds at mean ± 3σ in the units of §0.5, including reciprocal linear gain margin for `LOOP`. The statistical `VACC` grade covers the all-typical fixture at VIN 3.3 V only. C-full covers the VIN endpoints deterministically (§0.5). At high duty, `sf_mm`/`fs_mm` use nominal R/C. The timing grade for skewed R/C with local mismatch stays open pending a demonstrated bound. | | | §0.5 | n/a | n/a | Ratified |
+| `PVT` | PVT corner set | C-full: 60 device points. Where required, C-rc adds 72 grading points and 12 separate trim calibrations. High-duty `DT` adds 21 C-skew points (7 sections × 3 temperatures at VIN 3.0 V) and 7 separate C-skew trim calibrations. Repeat the applicable points for each of five post-layout extraction styles (§0.1). The ripple grades cover the 17 tuples in §0.1. Deterministic `LOOP`, `TRAN` and `TRAN-LINE` cover only the 145 fixtures in §0.2. | | | §0.1; every recorded result is graded on it unless its row names a narrower set | n/a | n/a | Ratified |
+| `MC` | Statistical corner matrix | local mismatch N ≥ 300 in 9 cells at 3.3 V, with the same dies in 9 high-duty `DT` cells at 3.0 V plus 6 `sf_mm`/`fs_mm` skew cells (same die count and seed list) and 18 frequency cells across 3.0 and 5.5 V; global process N ≥ 300 and qualified joint process/mismatch N ≥ 300 per cell, including 6 joint frequency replays across 3.0 and 5.5 V. Grade sample mean ± 3s only for the sampled cohort in the units of §0.5, including reciprocal linear gain margin for `LOOP`. The statistical `VACC` grade covers the all-typical fixture at VIN 3.3 V only. C-full covers the VIN endpoints deterministically (§0.5). At high duty, `sf_mm`/`fs_mm` use nominal R/C. The timing grade for skewed R/C with local mismatch stays open pending a demonstrated bound. | | | §0.5 | n/a | n/a | Ratified |
 | `SIGNOFF` | Signoff | DRC clean, LVS clean, EM-checked, post-layout re-verified | | | DRC with the full sky130 rule deck (density rules included); LVS match; EM against `EM` once 125 °C applicability and the li1/licon limits are established; every row above re-run on the RC-extracted netlist | n/a | n/a | Proposed ([6](decision-records/DR-0001-target-spec.md#residual-6), [19](decision-records/DR-0001-target-spec.md#residual-19)) |
 
 ## 2. Stretch tier
@@ -1762,8 +1803,8 @@ larger power stage drive the layout before the target closes).
 | `RON` | Power-stage on-resistance | n/b | exp: 0.11 Ω each (HS and LS) | n/b | As target `RON`; double the target-tier width for half the resistance | C-full (reported) | n/a | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3), [7](decision-records/DR-0001-target-spec.md#residual-7)) |
 | `EFF` | Peak conversion efficiency | 90 % | n/b | n/b | At VIN 3.3 V → VOUT 1.8 V, 100 mA, P-S, the ideal nominal boundary estimate is 102 mA. For PFM, divide the integral of VOUT × Iload by the integral of VIN × Iin over the same ≥ 100 complete settled burst intervals (§0.4). Record pulse count, peak and RMS inductor current, and interval length. Use the target whole-cycle method if observed in PWM. The 90 % floor applies in the observed mode. External loss exclusions and extraction as target | C-typ | P-S, §0.3, C_in | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3)) |
 | `EFF-LOAD` | Efficiency at full load, all corners | rep | rep | n/b | As target `EFF-LOAD` at 500 mA; reported at {50, 250, 500 mA} | C-full | P-S, §0.3, C_in | Proposed ([4](decision-records/DR-0001-target-spec.md#residual-4)) |
-| `VRIP` | Output voltage ripple (CCM) | n/b | exp: 3.7 mV p-p (nominal 3.3 V → 1.8 V, 4 MHz, 1 µH, 8 µF, 3 mΩ, 1 nH, summed ideal triangular-current ripple through the 20 MHz filter) | 20 mV p-p | As target `VRIP`. Analytic worst case: ΔIL 0.445 A, f 3.4 MHz, Ceff 5 µF, ESR 10 mΩ → 3.27 + 4.45 = 7.72 mV, plus the §0.2 ESL term for P-S (6.88 mV p-p; L halves, so the term doubles against the target) = 14.60 mV, 5.4 mV inside the bound; at VOUT 2.5 V the analytic worst case is 3.68 + 5.01 + 6.88 = 15.57 mV and is **reported, not graded** | C-full at rated load (500 mA) and at 1.2 × the corner boundary when within rating, with the same setpoint reporting as target | P-S | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
-| `VRIP-PFM` | Output voltage ripple (PFM) | n/b | exp: 25 mV p-p | 27 mV p-p (1.5 % of VOUT) | As target `VRIP-PFM`, using the measured stretch corner boundary | C-full × {0, 1, 10 mA, 0.90 × I_ZC}. Report mode and valley at I_ZC | P-S | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
+| `VRIP` | Output voltage ripple (CCM) | n/b | exp: 3.7 mV p-p (nominal 3.3 V → 1.8 V, 4 MHz, 1 µH, 8 µF, 3 mΩ, 1 nH, summed ideal triangular-current ripple through the 20 MHz filter) | 20 mV p-p | As target `VRIP`. Analytic worst case: ΔIL 0.445 A, f 3.4 MHz, Ceff 5 µF, ESR 10 mΩ → 3.27 + 4.45 = 7.72 mV, plus the §0.2 ESL term for P-S (6.88 mV p-p; L halves, so the term doubles against the target) = 14.60 mV, 5.4 mV inside the bound; at VOUT 2.5 V the analytic worst case is 3.68 + 5.01 + 6.88 = 15.57 mV and is **reported, not graded** | C-full × 17 §0.1 tuples at rated load (500 mA) and at 1.2 × the tuple’s measured boundary when within rating, with the same setpoint reporting as target | P-S | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
+| `VRIP-PFM` | Output voltage ripple (PFM) | n/b | exp: 25 mV p-p | 27 mV p-p (1.5 % of VOUT) | As target `VRIP-PFM`, using each stretch fixture’s measured boundary | C-full × 17 §0.1 tuples × {0, 1, 10 mA, 0.90 × that tuple’s I_ZC}. Report mode and valley at I_ZC | P-S | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `IQ` | Quiescent current (no-load, PFM) | n/b | exp: 15 µA | 25 µA | As target `IQ` | Same graded and report-only C-full cells as target `IQ` | P-S | Proposed ([9](decision-records/DR-0001-target-spec.md#residual-9), [18](decision-records/DR-0001-target-spec.md#residual-18)) |
 | `IQ-SD` | Shutdown current | n/b | exp: 0.2 µA | 0.5 µA at 27 °C; 5 µA at 125 °C | As target `IQ-SD` | Same graded and report-only C-full cells as target `IQ-SD` | P-S | Proposed ([18](decision-records/DR-0001-target-spec.md#residual-18)) |
 | `TRAN` | Load-step transient | n/b | exp: 20 mV | 90 mV (5 % of VOUT) deviation; recovery to ±18 mV (1 %) in **25 µs** | At VOUT 1.8 V. Step 50 → 450 mA (10 % → 90 %) and back, 2 A/µs; mode-crossing, with deviation and recovery as target `TRAN`. `exp` = 0.4/(2π × 400 kHz × 8 µF) at the top of the `LOOP` band | C-full. Only the §0.4 trigger phases are graded; arbitrary step phase awaits a bound | P-S, C_in | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
@@ -1778,7 +1819,7 @@ larger power stage drive the layout before the target closes).
 | `AREA-EFF` | Layout efficiency | utilization ≥ 0.50; dead margins ≤ 10 µm on any edge; largest empty region ≤ 8 % of the bbox | | bbox tightness = 1.0 | As target `AREA-EFF` with these bounds | n/a | n/a | Proposed ([19](decision-records/DR-0001-target-spec.md#residual-19)) |
 | `EM` | Electromigration strap and via budget | as target `EM` limits (× 0.8) | | | As target `EM` with VIN → HS sized initially at 500 mA and the stretch budget in DR §5.4 | As target `EM` with stretch `VACC` and rated load | P-S, §0.3 | Proposed ([6](decision-records/DR-0001-target-spec.md#residual-6), [19](decision-records/DR-0001-target-spec.md#residual-19)) |
 | `PKG` | Package model | as target `PKG` | | | §0.3, 4 wires per net | n/a | n/a | Proposed ([11](decision-records/DR-0001-target-spec.md#residual-11)) |
-| `PVT` | PVT corner set | C-full: 60 device points. C-rc: 72 grading points and 12 separate trim calibrations. C-skew (high-duty `DT`): 21 points and 7 separate trim calibrations. Five post-layout extraction styles as in the target tier. Deterministic `LOOP`, `TRAN` and `TRAN-LINE` cover only the 145 fixtures in §0.2. | | | §0.1 | n/a | n/a | Ratified |
+| `PVT` | PVT corner set | C-full: 60 device points. C-rc: 72 grading points and 12 separate trim calibrations. C-skew (high-duty `DT`): 21 points and 7 separate trim calibrations. Five post-layout extraction styles as in the target tier. The ripple grades cover the 17 tuples in §0.1. Deterministic `LOOP`, `TRAN` and `TRAN-LINE` cover only the 145 fixtures in §0.2. | | | §0.1 | n/a | n/a | Ratified |
 | `MC` | Statistical corner matrix | as target `MC` | | | §0.5 | n/a | n/a | Ratified |
 | `SIGNOFF` | Signoff | as target `SIGNOFF` | | | As target `SIGNOFF` | n/a | n/a | Proposed ([6](decision-records/DR-0001-target-spec.md#residual-6), [19](decision-records/DR-0001-target-spec.md#residual-19)) |
 

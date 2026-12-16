@@ -396,6 +396,11 @@ Whether the draft’s 10 mV would be met remains open. Grade the peak-to-peak
 of the combined capacitor-terminal waveform after the 20 MHz first-order
 filter. Report the 2.5 V waveform separately.
 
+At the 20 mV limit, for example, successive results of 19.70, 19.86 and
+19.94 mV change by 0.16 and 0.08 mV. The spec §0.4 interval has half-width
+at least 0.16 mV and spans at least 19.78–20.10 mV. The grade stays open.
+If those increments continue halving, the limiting ripple is 20.02 mV.
+
 For the typical estimates, use 3.3 V → 1.8 V, Ceff 8 µF, ESR 3 mΩ and ESL
 1 nH. Form the capacitor current i_C = i_L − IOUT from the ideal triangular
 CCM inductor current. Sum the capacitor voltage ∫i_C dt / Ceff, the ESR
@@ -774,7 +779,8 @@ light-load operation. For the separate `VRIP` test, 1.2 × the boundary may
 exceed rated load (273.5 mA in the worst target corner at 2.5 V). Report
 the full-load point and omit only that out-of-rating second point. For
 `VRIP-PFM`, measure I_ZC on the settled inductor-current waveform at each
-corner. Use 0.90 × that load, confirm skipped pulses there and report the
+corner, setpoint and output-part tuple in spec §0.1. Use 0.90 × that tuple's
+boundary load, confirm skipped pulses there and report the
 observed mode at I_ZC (spec §0.4).
 
 **Run length, step, steady state** are fixed once in the spec §0.4 and
@@ -973,9 +979,9 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
    the dead-time and edge-rate choices before it can be called achievable.
    Record signed terminal and switch-node traces with the implemented
    drivers, the extracted path and the specified fixture. Include the body
-   nodes and both signed extrema for VGS, VDS and VBS. Qualify the
-   reverse-channel and junction characteristics for the signed excursions
-   of spec §0.6, including normal LS freewheel.
+   nodes and the spec §0.4 numerical interval for each signed SW, VGS, VDS and
+   VBS extremum. Qualify the reverse-channel and junction characteristics
+   for the signed excursions of spec §0.6, including normal LS freewheel.
 8. <a name="residual-8"></a>**`DT`'s 3–20 ns window** sits on gate nodes charged by 40 mA drivers that
    are not designed, with delays that spread over C-full and mismatch.
    Record the commutation intervals, overlap and direct shoot-through charge
@@ -1068,7 +1074,9 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     `MODE` at that point or die. Leave inconclusive mode traces and
     measurements that require settled PWM ungraded (spec §§0.4, 0.7).
     Check the derived `ILRIP` envelope against switched traces and record
-    filtered ripple in each mode using the complete fixture. Record the
+    filtered ripple in each mode on the 17 output-part tuples of spec §0.1.
+    Report the worst tuple for each bounded ripple grade. Ripple between
+    tested tuples stays open pending a bound that covers it. Record the
     load and line steps and the separate CCM switched-step and averaged-loop
     comparison under the `LOOP` conditions. Limit deterministic loop and
     transient claims to the 145 fixtures in spec §0.2 and, for `TRAN` and
@@ -1102,8 +1110,11 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
 20. <a name="residual-20"></a>**Statistical execution.** Run spec §0.5 for `VACC`, `FSW`, `TRIM-F`,
     `OCP`, `DT` and `LOOP`. Record seeds, enabled and same-seed disabled
     controls, sample counts, variation witnesses and per-cell statistics.
-    Verify the parameter families each metric depends on, including
-    oscillator timing resistance and capacitance for `FSW` and `TRIM-F`.
+    Each mean ± 3s verdict covers only the sampled cohort. Numerical
+    refinement reuses those dies. A population endpoint requires a
+    separate bound on sampling uncertainty. Verify the parameter families
+    each metric depends on, including oscillator timing resistance and
+    capacitance for `FSW` and `TRIM-F`.
     Verify draw retention across supply and temperature and preserve each
     die's calibration code for the rows with trim.
     For `VACC`, `FSW`, `TRIM-F` and `OCP`, qualify the joint model and
