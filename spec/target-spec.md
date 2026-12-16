@@ -399,6 +399,18 @@ grades open (§0.7), because the FB pad network of the next paragraph sets
 the phase lag at the crossover and the cases differ in that lag. The wire-bank/pad period and `tmax` ceiling of §0.4 use the
 pad capacitance actually in the graded netlist.
 
+**EN pin (the sixth pin, outside the five-pad rule).** EN is a logic input
+with no bond-wire bank and no fixture pad shunt: the board-side EN pin and the
+die-side EN input are **one ideal node** (zero wire R and L, no 0.5 pF
+capacitor). Its only load is the die's own EN input network (the input device
+and any extracted capacitance, which stays as extracted and is never replaced
+or supplemented by the fixture shunt). When EN is tied to VIN (§0.2) that node
+is the board-side VIN pin, so its leakage and charging current flow through
+the single feed-current probe of §0.2 and are counted once. For the enable
+start, the 50 % crossing of the EN ramp is read at this node, which equals the
+ideal ramp source's output because the source has zero series resistance.
+Record that the run used this ideal EN connection.
+
 **Feedback pin.** The board-side FB node (the divider tap of §0.2) reaches
 the die-side FB pad through **one** wire with the run's per-wire R and L, like
 the VDDC wire. Connect one 0.5 pF capacitor from the die-side FB pad to the

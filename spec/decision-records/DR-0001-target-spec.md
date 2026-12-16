@@ -180,17 +180,39 @@ limit of the sequence is 20.007 ns. Even a verified contraction bound of
 
 The alternative, an NMOS high-side switch, was rejected for the reason
 gf180-buck rejected it, which sky130 only narrows: its gate must be driven
-above VIN, to VIN + VGS. With VIN = 5.5 V and any useful VGS that node sits at
-10–10.5 V, and the bootstrap-referenced level shifter must hold it across a
-`g5v0d10v5` device whose drain ceiling is 11.0 V — 0.5–1 V of margin before
-switch-node ringing. Clamping the bootstrap lower to buy margin starves the
-high-side device exactly where its on-resistance already binds, at VIN = 3.0 V,
-where the capacitor can only charge to VIN. It would also add an external
-bootstrap capacitor: a usefully large one (≥ 100 × the 60 pF gate capacitance
-of §4.1, i.e. ≥ 6 nF) cannot be integrated at this PDK's ≈ 2 fF/µm² MIM
-density. A PMOS high-side switch is driven between VIN and VIN − VDRV, needs
-no capacitor, and keeps every drain voltage in the design at ≤ VIN plus
-ringing.
+above VIN, to VIN + VGS. Hand arithmetic (feasibility, not simulation; no
+`sim/` record exists for it) follows.
+
+**Boosted-node voltage and the level shifter (limiting state).** The bootstrap
+capacitor charges from VDRV (clamped to ≤ 5.0 V, §1) while SW is low, then
+rides on SW. With the high-side on, SW = VIN = 5.5 V and the boosted node is
+BST = 5.5 V + VDRV ≈ 10.5 V at VDRV = 5.0 V (10.0 V at VDRV = 4.5 V). That is
+a voltage relative to ground, not across the device. The device that sees it is
+the BST-domain level shifter: its pull-down is a `nfet_g5v0d10v5` with source
+at die GND and its drain pulled to BST through the shifter load. In the
+limiting state (high-side on, shifter pull-down off) its drain-to-source
+voltage is V_DS = BST − GND ≈ 10.5 V against the 11.0 V drain ceiling of §0.6:
+**0.5 V of margin (1.0 V at VDRV = 4.5 V) before switch-node ringing**, which
+adds directly to BST. A stacked shifter would split V_DS but adds a device
+and a bias rail; this record assumes the single device, which is the stated
+limit of the claim.
+
+**Bootstrap capacitor.** The high-side NMOS sized for the PMOS's resistance,
+R_on·W = 2.17 kΩ·µm at 3.3 V (§4.1) over W = 10 mm, gives 0.22 Ω with
+≈ 20 pF gate capacitance and ≈ 66 pC of gate charge at 3.3 V (§4.1 LS column;
+60 pF and 200 pC belong to the 30 mm PMOS and are not used here). Per switching
+cycle the capacitor supplies that charge Q_g, so for an allowed droop
+ΔV = 0.1 V (the gate drive is already binding at VIN = 3.0 V, where it can
+only charge to VIN) C_boot ≥ Q_g / ΔV = 66 pC / 0.1 V ≈ **660 pF**. This is a
+lower bound: it omits level-shifter and driver charge and the refresh limit at
+100 % duty. At the ≈ 2 fF/µm² MIM density of §4.1 that is ≈ 0.33 mm², against
+≈ 0.05 mm² saved by the narrower switch (0.075 mm² PMOS array less ≈ 0.025 mm²
+NMOS array): the capacitor costs ≈ 6.6× the area it saves and, off-chip,
+adds a pin and a part. Clamping the bootstrap lower to buy V_DS margin starves
+the high-side device exactly where its on-resistance already binds, at
+VIN = 3.0 V. A PMOS high-side switch is driven between VIN and VIN − VDRV,
+needs no capacitor, and keeps every drain voltage in the design at ≤ VIN
+plus ringing.
 
 The price is area. The appendix screening at `tt`, 27 °C, \|VGS\| = 5.0 V gives
 **1.75 Ω·mm for the NMOS and 5.12 Ω·mm for the PMOS** (a 2.9× penalty); at the
