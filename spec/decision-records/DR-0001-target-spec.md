@@ -790,9 +790,10 @@ Reading of the comparison:
   condition. Verify that the junction stays within its qualified limit
   through clearing and cooldown, and hold the input off while the fault
   persists. A continuously limiting supply must meet that junction limit
-  in steady state as well. Report the pre-fault junction temperature,
-  the sourced junction limit and the resulting thermal headroom in °C.
-  At zero headroom, any positive rise exceeds the limit. A finite clearing
+  in steady state as well. Report the sourced junction limit, the pre-fault
+  junction temperature and the peak through clearing and cooldown. Subtract
+  each temperature from the limit to report initial and remaining headroom
+  in °C. At zero initial headroom, any positive rise exceeds the limit. A finite clearing
   time needs demonstrated headroom or evidence that junction temperature
   does not rise above its initial value. The cutoff time and allowed watts
   remain open until item 14 supplies the fault and thermal data.
@@ -814,7 +815,10 @@ Reading of the comparison:
   (3.6 V in, 25 °C). This design budgets 35 µA typical at 3.3 V and 27 °C.
   Target maxima at 27 °C and 125 °C are 60 µA each (25 µA each at stretch)
   across all four C-full supply voltages and the three divider settings.
-  These allocations still need characterization.
+  For a matched comparison with the TPS62260, also measure the 3.6 V,
+  25 °C switching point with EN high and zero external load. Record shutdown
+  leakage with EN low separately at room temperature and 125 °C. Identify
+  the peer's supply, temperature and EN conditions alongside each comparison.
   The maximum at 3.3 V allows 198 µW of no-load power. That is about 1 %
   of the 18 mW delivered at a 10 mA load and about 11 % at 1 mA. At zero
   external load the consumption can reach 198 µW at the specified limit. A tighter room limit
@@ -830,7 +834,8 @@ Reading of the comparison:
   and line-step traces with VIN at the pins, load endpoints, slew, mode,
   measurement bandwidth, peak excursion, recovery band and time to
   re-enter and stay in that band. Use a common in-range stimulus for both
-  parts. Identify any peer trace outside the target's 250 mA or 3.0–5.5 V
+  parts and match the inductor L/DCR and effective capacitor C/ESR.
+  Identify any peer trace outside the target's 250 mA or 3.0–5.5 V
   operating range as an unmatched comparison.
 - The 100 mA efficiency fixture excludes inductor
   core/winding AC loss. Full-load efficiency is report-only. For a board
@@ -987,8 +992,9 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     traces.
 15. <a name="residual-15"></a>**Joint duty and dead-time feasibility.** Close with RC-extracted
     switching traces for each tier at VIN 3.0 V, the upper `VACC` edge of
-    the 2.5 V setpoint and rated load. Use the tier's package and passive
-    limits. Use the deterministic C-full and C-rc corners in its `DT` row
+    the 2.5 V setpoint and rated load. Use the 64 output-part and package
+    combinations in spec §0.5 for each high-duty point and die/control pair.
+    Use the deterministic C-full and C-rc corners in its `DT` row
     (C-rc at VIN 3.0 V with its frozen trim codes), the 21 C-skew
     points of spec §0.1 (7 sections × 3 temperatures, each with its frozen
     C-skew trim code) and all fifteen high-duty mismatch cells of spec §0.5
