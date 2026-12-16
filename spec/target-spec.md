@@ -377,12 +377,20 @@ board-side GND pin in both fixtures. Connect one 0.5 pF capacitor from each of
 the die-side VIN, SW and GND pads to that pin. The ground-pad capacitor is in
 parallel with the GND wire bank. **Count pad capacitance once, on every pad
 (VIN, SW, GND, VDDC and FB).** The pad-model boundary is the die-side pad
-node; its return is the board-side GND pin. When the extracted netlist already
-contains that pad's capacitance to ground or to the GND net (a drawn pad
-structure, or a pad-ring extraction), omit that pad's 0.5 pF shunt, use the
-extracted value in its place and record it per pad. Otherwise the 0.5 pF shunt
+node; its return is the board-side GND pin. The return node is part of the model:
+the fixture capacitor returns to the **board-side GND pin**, not die GND, and
+die GND and board GND are separated by the GND wire bank, so a die-GND-return
+capacitor carries current when die GND moves. An extracted capacitor
+replaces the fixture shunt only if one terminal is the die-side pad node and
+the other is the board-side GND pin. An extracted capacitor from the pad to die
+GND (or any other net) does not satisfy the fixture: keep it as extracted, and
+still add the 0.5 pF shunt to the board-side GND pin, so both networks are
+present; record the endpoint pair of each. Never merge the two returns. Record
+per pad the die-side pad node, the return node (board-side GND pin or die
+net) and the capacitance of each element, so two benches construct the same
+network. With no extracted pad capacitance the 0.5 pF shunt
 is the only pad capacitance. A run records, for each of the five pads, which
-of the two applies; a run that cannot tell leaves its `VABS` and `DT` grades
+case applies; a run that cannot tell leaves its `VABS` and `DT` grades
 open (§0.7). The wire-bank/pad period and `tmax` ceiling of §0.4 use the
 pad capacitance actually in the graded netlist.
 
@@ -695,12 +703,28 @@ An unresolved edge stays ungraded under §0.7. For high-duty `DT`, also
 refine both complete voltage windows and verify the stimulus per §0.5
 before grading timing.
 
+**Charge event window and leakage (`DT`).** Integrate through-charge over
+fixed, non-overlapping event windows. Subtract the steady background first:
+take the background as the median of max(0, min(I_HS, I_LS)) over the 5 ns
+before the first gate transition of the event, and integrate the excess
+above it. An event window starts at that first transition and ends at the
+first instant at or after both switches' on-interval unions (above) have
+settled, at which the excess stays within ±1 % of the 0.25 nC limit
+per 10 ns (equivalently, below 0.25 pC/ns) through the end of the window, but
+never later than the next event's start or 50 ns after the first transition,
+whichever is earlier. A tail that crosses the end of a window belongs to
+the event that started it (the following event's window then starts after
+the tail is cut and its background is taken again). The charge is reported for
+that window with the background excluded, so a window length change cannot move the
+result by more than the 2.5 pC tolerance of the convergence test. Record the
+background and the window ends.
+
 For `DT`, grade the first high-side turn-on after each idle interval as a
 restart. Start the edge window at the idle baseline immediately before
 the turn-on transient and extend it through the full charge tails and
-ringing. Check for zero simultaneous
-above-threshold gate drive using both local gate voltages and the probed
-thresholds. Independently integrate the direct VIN-to-GND channel current
+ringing, ending at the boundary defined below. Check for zero simultaneous
+above-threshold gate drive using the on-interval unions of the DR §3.1
+detector (every segment's local gate voltage against its own threshold). Independently integrate the direct VIN-to-GND channel current
 (DR §3.1) over the restart edge window and apply the 0.25 nC per-edge
 limit, including below-threshold tails. Apply the edge convergence tests
 above to overlap and charge. Record both results for each restart.

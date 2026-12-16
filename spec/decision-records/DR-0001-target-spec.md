@@ -125,12 +125,22 @@ temperature, process and the device's own sampled model parameters in MC.
 Sweep the gate at 50 mV forward drain bias and read the magnitude of VGS at
 100 nA × W/L of drain current (W and L in the same units). Apply the
 resulting VGS threshold to the LS waveform and VSG threshold to the HS.
+A switch is an array of extracted segments (fingers), each with its own local,
+source-referenced gate voltage and its own sampled threshold. Define a
+switch's on-interval as the **union** over its segments of the intervals in
+which that segment's local gate drive is above its own threshold. Its turn-on
+is the start of the union and its turn-off is the end of the union. The paired
+dead time, the zero-overlap test and the overlap statistics all use these
+unions. A bench that probes fewer than all segments must show that its probes
+bound the union (the earliest turn-on and latest turn-off over all segments),
+or the grade stays open under spec §0.7.
 This follows the distinction between screening and grading in
 [gf180-buck DR 0007](https://github.com/2AMLogic/gf180-buck/blob/0aff28c2/spec/decision-records/0007-deadtime-detector-vs-corner-vth.md).
 
 Independently integrate direct cross-conduction over each complete
-commutation and idle restart, with the current window extending through
-the tails on both sides of the edge. With channel currents positive
+commutation and idle restart, over the event window of spec §0.4 (fixed
+boundaries, not "through the tails"), with the steady background current
+subtracted as defined there. With channel currents positive
 VIN → SW (HS) and SW → GND (LS), the common through-current is
 max(0, min(I_HS, I_LS)).
 Use channel currents separated from diode, gate and capacitive currents.
