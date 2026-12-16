@@ -75,9 +75,9 @@ integrator reads first. A ratified row is a design-to target, never "met".
 | `EFF` Peak conversion efficiency | ≥ 86 % at 3.3 V → 1.8 V, 100 mA, including wires and extracted metal, excluding inductor core and AC loss | ≥ 90 % at the same point, integrated over whole bursts in PFM |
 | `EFF-LOAD` Efficiency at full load, all corners | reported (no floor ratified) | reported |
 | `VRIP` Output voltage ripple (CCM) | ≤ 20 mVpp at 1.8 V, 20 MHz bandwidth | ≤ 20 mVpp |
-| `VRIP-PFM` Output voltage ripple (PFM) | ≤ 54 mVpp at 1.8 V over confirmed bursts, including at 90 % of the corner boundary load | ≤ 27 mVpp with the same method |
-| `IQ` Quiescent current (no-load / PFM) | ≤ 60 µA across C-full, including 27 and 125 °C | ≤ 25 µA across C-full |
-| `IQ-SD` Shutdown current | ≤ 1 µA at 27 °C, ≤ 10 µA at 125 °C | ≤ 0.5 µA, ≤ 5 µA |
+| `VRIP-PFM` Output voltage ripple (PFM) | ≤ 54 mVpp at 1.8 V over confirmed bursts, including at 90 % of the measured corner boundary load | ≤ 27 mVpp with the same method |
+| `IQ` Quiescent current (no-load / PFM) | ≤ 60 µA at 27 and 125 °C across all four VIN values | ≤ 25 µA at the same points |
+| `IQ-SD` Shutdown current | ≤ 1 µA at 27 °C and ≤ 10 µA at 125 °C, both at VIN 3.0 and 5.5 V | ≤ 0.5 µA and ≤ 5 µA at the same points |
 | `TRAN` Load-step transient | 10 % → 90 % step: ≤ 10 % deviation, back within ±2 % of the settled output in 50 µs | ≤ 5 % deviation, back within ±1 % of the settled output in 25 µs |
 | `TRAN-LINE` Line-step transient | ≤ 5 % deviation, back within ±2 % of the settled output in 100 µs | same |
 | `LOOP` Control and stability | Voltage-mode PWM, type-III, PM ≥ 45°, GM ≥ 10 dB, crossover 100–200 kHz. CCM cross-check at 237.5 ↔ 250 mA | 200–400 kHz, 475 ↔ 500 mA |

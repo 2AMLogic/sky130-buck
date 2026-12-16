@@ -277,9 +277,10 @@ continuous PWM at 3.3 V. Recomputed stretch budget at 100 mA, 4 MHz, PWM:
 conduction 1.5 mW, DCR 0.8, dead time 5 ns 3.0, HS switching 3.3, gate drive
 8.1, controller 1.0, wires 1.0 (I²R in the bond wires depends on the load
 current) = **18.7 mW**, η ≈ **90.6 %** for the illustrative continuous-PWM
-case. At nominal the 100 mA load is below the stretch boundary of 102 mA.
+case. The ideal nominal boundary estimate is 102 mA. Measure the boundary
+and confirm the mode at 100 mA per spec §0.4.
 PFM changes both pulse rate and peak and RMS current. The PWM sum gives
-no bound or typical estimate for burst efficiency. Grade the 90 % floor
+no bound or typical estimate for burst efficiency. In PFM, grade the 90 % floor
 from load energy divided by input energy over the same ≥ 100 complete
 settled burst intervals, including idle input current, extracted switch and
 wire losses, and the protection circuit. With 180 mW output the allowed
@@ -344,7 +345,8 @@ says what that is worth.
 ### 5.2 Quiescent current (`IQ`)
 
 60 µA × 3.3 V = 198 µW is the whole no-load power. Allocations (target /
-stretch), each the maximum over C-full:
+stretch) are maxima for the graded `IQ` cells at 27 and 125 °C. The −40 °C
+cells are report-only (spec §1–§2).
 
 | Consumer | Target | Stretch |
 |---|---|---|
@@ -539,8 +541,9 @@ mode-crossing step remains in `TRAN`; `MODE`, `VACC` and `VRIP-PFM` cover
 light-load operation. For the separate `VRIP` test, 1.2 × the boundary may
 exceed rated load (273.5 mA in the worst target corner at 2.5 V). Report
 the full-load point and omit only that out-of-rating second point. For
-`VRIP-PFM`, the near-boundary load is 0.90 × I_ZC. Confirm skipped pulses
-there and report the observed mode at I_ZC (spec §0.4).
+`VRIP-PFM`, measure I_ZC on the settled inductor-current waveform at each
+corner. Use 0.90 × that load, confirm skipped pulses there and report the
+observed mode at I_ZC (spec §0.4).
 
 **Run length, step, steady state** are fixed once in the spec §0.4 and
 restated in every result record.
@@ -558,7 +561,7 @@ cannot sit.
 | IOUT | 750 mA | 1 A | 250 mA (stretch 500 mA) |
 | VOUT | 0.8–3.6 V, set by VSET | 0.6–5.5 V, external divider | 1.8 V, divider-set 1.0–2.5 V |
 | Switching frequency | 1.8 MHz | 1.5 MHz | 2.0 MHz ± 15 % |
-| Quiescent current | 60 nA (power-save) | 35 µA (not switching) | ≤ 60 µA over C-full incl. 125 °C, no separate 27 °C limit (stretch ≤ 25 µA); typical 35 µA expected |
+| Quiescent current | 60 nA (power-save) | 35 µA (not switching) | ≤ 60 µA at 27 and 125 °C across all four VIN values (stretch ≤ 25 µA), with a typical expectation of 35 µA |
 | Efficiency headline | 80 % at 1 µA load, 3.6 → 1.8 V | up to 95 % | ≥ 86 % at 3.3 → 1.8 V, 100 mA (stretch ≥ 90 %) |
 | Output accuracy | ±1.5 % (PWM, VOUT ≥ 1.8 V) | not extracted here | ±3 % (stretch ±2 %) |
 | Power stage | PMOS high-side 430 mΩ, NMOS low-side 170 mΩ typ at VIN 3.6 V | 150 mΩ / 100 mΩ | PMOS high-side, NMOS low-side, 5 V devices |
