@@ -321,10 +321,10 @@ number. They are fixed here once; a result record must restate them.
 | Analysis | ngspice `.tran`. ngspice has no periodic steady-state analysis, so steady state is reached by running, not solved for |
 | Max time step | **T/200** (2.5 ns at 2 MHz, 2.9 ns at 1.7 MHz, 1.25 ns at 4 MHz); `.tran … uic` off. For switching-edge windows use the refinement rule below |
 | Start-up run | from `VIN = 0` (power-on) and from VIN applied with EN low (enable), through the soft-start time of the tier, then ≥ 200 further switching cycles |
-| Steady-state test (PWM) | the run is "settled" when two **consecutive 20-cycle windows** differ by **< 0.1 %** in mean VOUT **and** < 1 % in peak inductor current. The record states the window start. Measurements use the **last 20 cycles of a settled run** |
+| Steady-state test (PWM) | the run is "settled" when two **consecutive 20-cycle windows** differ by **< 0.1 %** in mean VOUT **and** < 1 % in peak inductor current, **and** the window is period-one: the peak inductor current of every cycle in the window is within 1 % of the window's mean cycle peak, and the high-side on-time of every cycle is within 1 % of the window mean (an alternating long/short pattern, i.e. a period-2 limit cycle, fails both). A run that cannot meet the period-one test is not settled; it is recorded as subharmonic and every row graded from it is ungraded under §0.7, not passed. The record states the window start. Measurements use the **last 20 cycles of a settled run** |
 | Ripple and efficiency (PWM) | averaged over ≥ 20 settled cycles (efficiency: whole cycles only, ending on a cycle boundary) |
-| PFM rows | Use complete burst-to-burst intervals, including the idle time. Two successive groups of 20 bursts must meet the PWM settling tolerances on mean VOUT and peak inductor current. Use ≥ 100 complete intervals for efficiency, ≥ 100 and ≥ 1 ms for IQ, and ≥ 20 for ripple. Record the interval boundaries and count |
-| Load step | Apply the step at each trigger defined below after settling. Run ≥ 100 switching periods after the step. For `TRAN` and `TRAN-LINE`, center the recovery band on the settled post-step mean VOUT, determined with the PWM or PFM settling windows above. Measure peak deviation from that mean and recovery from the start of the step to the final entry into the band, both on the **unfiltered** capacitor-terminal VOUT trace, refined per the step-convergence rule below. Confirm Confirm that VOUT stays inside the band for ≥ 20 consecutive switching cycles in PWM or ≥ 20 complete burst intervals in PFM |
+| PFM rows | Use complete burst-to-burst intervals, including the idle time. Two successive groups of 20 bursts must meet the PWM settling tolerances on mean VOUT and peak inductor current, and the burst-to-burst peak inductor current and burst length of every burst in the group must be within 1 % of the group mean (an alternating burst pattern fails and leaves the PFM row ungraded under §0.7). Use ≥ 100 complete intervals for efficiency, ≥ 100 and ≥ 1 ms for IQ, and ≥ 20 for ripple. Record the interval boundaries and count |
+| Load step | Apply the step at each trigger defined below after settling. Run ≥ 100 switching periods after the step. For `TRAN` and `TRAN-LINE`, center the recovery band on the settled post-step mean VOUT, determined with the PWM or PFM settling windows above. Measure peak deviation from that mean and recovery from the start of the step to the final entry into the band, both on the **unfiltered** capacitor-terminal VOUT trace, refined per the step-convergence rule below. Confirm that VOUT stays inside the band for ≥ 20 consecutive switching cycles in PWM or ≥ 20 complete burst intervals in PFM |
 | Line step | as the load step, at the loads named in the row |
 | Loop gain | **both** of: (a) an AC loop-gain from an **averaged** (state-space / behavioural switch) model, and (b) a switched `.tran` load step. They are cross-checked (row `LOOP`). Neither alone closes the stability row |
 | Mode of a test point | Use the settled descending-load search below at each corner, VOUT setpoint and passive fixture. Record both endpoints for the mode-dependent test currents |
@@ -355,7 +355,7 @@ band-entry instant depend on sampling. Grade them on the unfiltered
 capacitor-terminal trace, with the T/200 step plus the `VABS`/`DT` refinement
 window (starting `tmax` as in the `SS` rule below) around every SW edge and
 around each candidate peak and band crossing from the step to the final band
-entry. Halve `tmax` and rerun the step. For **two consecutive halvings**,
+entry. Extend the refinement window through the whole confirmation interval (the ≥ 20 cycles or burst intervals inside the band), so that a later excursion between T/200 points cannot escape, and recompute the final band entry and peak after each halving. Halve `tmax` and rerun the step. For **two consecutive halvings**,
 require the peak deviation to change by at most 1 mV and the final band-entry
 time by at most one switching period / 200, with no change in any limit
 decision. If a decision changes, withhold the grade until two further
@@ -376,7 +376,7 @@ tail and ringing, and ±20 ns about the peak. Elsewhere keep the T/200 step.
 Save every accepted point at VOUT, and halve the window `tmax` until, for
 **two consecutive halvings**, the unfiltered VOUT maximum changes by at most
 1 mV, the time to 90 % by at most 1 ns, and the maximum filtered running-peak
-drop by at most 1 mV, with the same limit decision for each. If a decision
+drop by at most 1 mV, with the same limit decision for each, and the peak inductor current (the quantity compared with the `OCP` minimum trip) by at most 5 mA, with the trip-limit decision unchanged. The inductor current is read from the same refined trace as VOUT, not the T/200 trace. The soft-start refinement window covers every SW edge through the full graded start-up tail, not only the ramp. If a decision
 changes, withhold the grade until two further halvings agree. An unresolved
 peak leaves `SS` ungraded under §0.7; an unconverged trace is not a pass.
 Apply this to both the 0-load and resistive-load starts and to every
@@ -489,6 +489,14 @@ sections), one enables only global process variation (`mc_pr_switch`, the
 | Joint process and local mismatch | qualified model required below | ≥ 300 joint dies per cell | same dies at −40, 27 and 125 °C, VIN 3.3 V | `VACC`, post-trim `FSW`, `TRIM-F`, `OCP` |
 | Joint variation, frequency at supply endpoints | same qualified model and joint dies | ≥ 300 per cell | same temperatures × VIN {3.0, 5.5 V} = 6 additional frequency cells | post-trim `FSW`, paired `TRIM-F` residual mismatch |
 
+- **Supply scope of the `VACC` statistical grade.** Every `VACC` population
+  above is drawn and graded at VIN 3.3 V only. The `MC` matrix therefore does
+  **not** bound the sampled regulation error at VIN 3.0 V or 5.5 V; those
+  endpoints are covered by the deterministic C-full `VACC` grade alone, which
+  carries no mismatch draw. Bounding sampled `VACC` at the endpoints needs the
+  frozen dies and trim codes replayed at VIN 3.0 V and 5.5 V; until that replay
+  is added by a later decision record the statistical `VACC` claim is limited
+  to VIN 3.3 V and the endpoint grade stays open.
 - For the joint high-duty `DT` check, use VIN 3.0 V, rated load and the
   tier's package/passive limits. Apply the following stimulus at every
   deterministic high-duty corner and on each retained 3.3 V mismatch die and
@@ -863,7 +871,7 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `EM` | Electromigration strap and via budget | per-layer DC limits of decision record §5 (the PDK tech-LEF limits at the pin, × 0.8 design margin), pending source qualification at 125 °C | | | Size VIN → HS initially at 250 mA. Grade each segment and via bank using its worst settled mean current from the extracted circuit including the package (DR §5.4). If it exceeds its allocation, resize that path, re-extract and re-grade. Check the qualified current-density and per-cut limits with `klt power`; the li1 and licon limits remain open (DR §9) | C-full and C-rc × VOUT {1.0, 1.8, 2.5 V}, `VACC` range and loads through rated load | P-T, §0.3 | Proposed ([6](decision-records/DR-0001-target-spec.md#residual-6), [19](decision-records/DR-0001-target-spec.md#residual-19)) |
 | `PKG` | Package model | R 0.075 / 0.10 / 0.125 Ω per wire; L 1.5 / 2.0 / 2.5 nH per wire | | | §0.3, 2 wires per power net | n/a | n/a | Proposed ([11](decision-records/DR-0001-target-spec.md#residual-11)) |
 | `PVT` | PVT corner set | C-full: 60 device points. Where required, C-rc adds 72 grading points and 12 separate trim calibrations. High-duty `DT` adds 21 C-skew points (7 sections × 3 temperatures at VIN 3.0 V) and 7 separate C-skew trim calibrations. Repeat the applicable points for each of five post-layout extraction styles (§0.1) | | | §0.1; every recorded result is graded on it unless its row names a narrower set | n/a | n/a | Ratified |
-| `MC` | Statistical corner matrix | local mismatch N ≥ 300 in 9 cells at 3.3 V, with the same dies in 9 high-duty `DT` cells at 3.0 V plus 6 `sf_mm`/`fs_mm` skew cells (same die count and seed list) and 18 frequency cells across 3.0 and 5.5 V; global process N ≥ 300 and qualified joint process/mismatch N ≥ 300 per cell, including 6 joint frequency replays across 3.0 and 5.5 V. Bounds at mean ± 3σ | | | §0.5 | n/a | n/a | Ratified |
+| `MC` | Statistical corner matrix | local mismatch N ≥ 300 in 9 cells at 3.3 V, with the same dies in 9 high-duty `DT` cells at 3.0 V plus 6 `sf_mm`/`fs_mm` skew cells (same die count and seed list) and 18 frequency cells across 3.0 and 5.5 V; global process N ≥ 300 and qualified joint process/mismatch N ≥ 300 per cell, including 6 joint frequency replays across 3.0 and 5.5 V. Bounds at mean ± 3σ. The statistical `VACC` grade is limited to VIN 3.3 V; the VIN endpoints are covered by C-full only (§0.5). | | | §0.5 | n/a | n/a | Ratified |
 | `SIGNOFF` | Signoff | DRC clean, LVS clean, EM-checked, post-layout re-verified | | | DRC with the full sky130 rule deck (density rules included); LVS match; EM against `EM` once 125 °C applicability and the li1/licon limits are established; every row above re-run on the RC-extracted netlist | n/a | n/a | Proposed ([6](decision-records/DR-0001-target-spec.md#residual-6), [19](decision-records/DR-0001-target-spec.md#residual-19)) |
 
 ## 2. Stretch tier
