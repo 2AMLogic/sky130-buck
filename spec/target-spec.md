@@ -390,8 +390,9 @@ per pad the die-side pad node, the return node (board-side GND pin or die
 net) and the capacitance of each element, so two benches construct the same
 network. With no extracted pad capacitance the 0.5 pF shunt
 is the only pad capacitance. A run records, for each of the five pads, which
-case applies; a run that cannot tell leaves its `VABS` and `DT` grades
-open (§0.7). The wire-bank/pad period and `tmax` ceiling of §0.4 use the
+case applies; a run that cannot tell leaves its `VABS`, `DT` and `LOOP`
+grades open (§0.7), because the FB pad network of the next paragraph sets
+the phase lag at the crossover and the cases differ in that lag. The wire-bank/pad period and `tmax` ceiling of §0.4 use the
 pad capacitance actually in the graded netlist.
 
 **Feedback pin.** The board-side FB node (the divider tap of §0.2) reaches
@@ -705,9 +706,15 @@ before grading timing.
 
 **Charge event window and leakage (`DT`).** Integrate through-charge over
 fixed, non-overlapping event windows. Subtract the steady background first:
-take the background as the median of max(0, min(I_HS, I_LS)) over the 5 ns
-before the first gate transition of the event, and integrate the excess
-above it. An event window starts at that first transition and ends at the
+take the background as the median of max(0, min(I_HS, I_LS)) over a quiet
+5 ns interval that ends at or before the first gate transition of the event,
+and integrate the excess above it. The interval is quiet only if it lies
+wholly after the end of the preceding event's window (below) and contains no
+gate transition of either switch; take the latest such interval. Do not
+shorten it or accept a partly quiet one. If no quiet 5 ns interval exists
+(for example a low-side on-time under 5 ns between two commutations in the
+high-duty `DT` cell), the charge grade of that edge stays open under §0.7:
+the edge neither passes nor fails on the charge limit. An event window starts at that first transition and ends at the
 first instant at or after both switches' on-interval unions (above) have
 settled, at which the excess stays within ±1 % of the 0.25 nC limit
 per 10 ns (equivalently, below 0.25 pC/ns) through the end of the window, but
