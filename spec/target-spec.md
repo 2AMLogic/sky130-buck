@@ -58,9 +58,17 @@ the combined sections `<mos>_<rc>` (e.g. `ss_hh`) skew both.
 | Set | Process | Temperature | Input supply | Points |
 |---|---|---|---|---|
 | **C-full** (default) | `tt`, `ss`, `ff`, `sf`, `fs` | −40, 27, 125 °C | VIN 3.0, 3.3, 5.0, 5.5 V | 5 × 3 × 4 = **60** |
-| **C-rc** | `tt`, `ss`, `ff` × `ll`, `hh`, `hl`, `lh` | −40, 27, 125 °C | VIN 3.0, 5.5 V | 3 × 4 × 3 × 2 = **72** |
+| **C-rc** | 12 sections from the table below | −40, 27, 125 °C | VIN 3.0, 5.5 V | 12 × 3 × 2 = **72** |
 | **C-typ** | `tt` | 27 °C | VIN named in the row | 1 |
 | **C-ex** | the extremes of C-full that bind the row, named per row | | | stated in row |
+
+Use these exact `.lib` section names for C-rc in both tiers.
+
+| MOS corner | R/C `ll` | R/C `hh` | R/C `hl` | R/C `lh` |
+|---|---|---|---|---|
+| `tt` | `ll` | `hh` | `hl` | `lh` |
+| `ss` | `ss_ll` | `ss_hh` | `ss_hl` | `ss_lh` |
+| `ff` | `ff_ll` | `ff_hh` | `ff_hl` | `ff_lh` |
 
 C-full is the PDK-corner × supply × −40…125 °C set that `CLAUDE.md` and the
 issue ask for. The supply points are the two ends of the input range and the
@@ -79,11 +87,19 @@ tolerances** of §0.2 at their worst combination for that row, not at nominal.
 Two sets, one per tier. The inductor is modelled as L in series with DCR and a
 parallel winding capacitance; the capacitor as C in series with ESR and ESL.
 
-| Set | Used by | Inductor L (tolerance) | DCR typ / max | Isat (L −30 %) | Output capacitor C nominal / **effective at each VOUT setpoint, −40…125 °C** | ESR typ / max | ESL |
+| Set | Used by | Inductor L (tolerance) | DCR min / typ / max | Isat (L −30 %) | Output capacitor C nominal / **effective at each VOUT setpoint, −40…125 °C** | ESR min / typ / max | ESL |
 |---|---|---|---|---|---|---|---|
-| **P-T** | target | 2.2 µH (±20 %) | 100 / 180 mΩ | ≥ 2.0 A | 10 µF / **≥ 5 µF** (typ 8 µF, max 12 µF) | 3 / 10 mΩ | 1 nH |
-| **P-S** | stretch | 1.0 µH (±20 %) | 60 / 100 mΩ | ≥ 3.0 A | 10 µF / **≥ 5 µF** (typ 8 µF, max 12 µF) | 3 / 10 mΩ | 1 nH |
+| **P-T** | target | 2.2 µH (±20 %) | 0 / 100 / 180 mΩ | ≥ 2.0 A | 10 µF / **≥ 5 µF** (typ 8 µF, max 12 µF) | 0 / 3 / 10 mΩ | 1 nH |
+| **P-S** | stretch | 1.0 µH (±20 %) | 0 / 60 / 100 mΩ | ≥ 3.0 A | 10 µF / **≥ 5 µF** (typ 8 µF, max 12 µF) | 0 / 3 / 10 mΩ | 1 nH |
 
+- **Damping endpoints.** Zero DCR and ESR are ideal low-loss fixture limits.
+  Short only the zero-valued series resistor in the model and keep L, ESL,
+  winding capacitance and the specified package parasitics. For the
+  deterministic `LOOP`, `TRAN` and `TRAN-LINE` grades, test all combinations
+  of minimum and maximum inductor L, output C, inductor DCR and output ESR.
+  Where the row includes the input capacitor, vary its ESR independently
+  over the same 0 and 10 mΩ endpoints. Also test the typical fixture and
+  report the combination that gives each worst result.
 - **ESL convention (ripple rows).** The ESL term of `VRIP` is the full peak-to-peak
   of the ESL voltage square wave, ESL × VIN(max) / L(min) = ESL × (VIN − VOUT)/L +
   ESL × VOUT/L, with L at its −20 % tolerance: 1 nH × 5.5 V / 1.76 µH = **3.13 mV**
@@ -143,6 +159,12 @@ wire is 25 µm gold, 2 mm long: R = ρL/A = 2.44·10⁻⁸ × 2·10⁻³ / 4.91�
 | L per wire | 1.5 nH | 2.0 nH | 2.5 nH |
 | Wires per power net | target 2, stretch 4 | | |
 
+Use zero mutual inductance (`M = 0`, coupling coefficient `k = 0`) between
+all wires, including wires on different nets, in both fixtures. For equal
+parallel wires the equivalent series R and L per power net are the per-wire
+values divided by N. At typical values the target uses 0.050 Ω and 1.0 nH,
+and stretch uses 0.025 Ω and 0.50 nH. Use one 0.5 pF pad capacitance per pad.
+
 Re-ground these numbers when a package is chosen; until then, every
 efficiency figure carries them as an assumption.
 
@@ -162,8 +184,28 @@ number. They are fixed here once; a result record must restate them.
 | Load step | Apply the step after settling. Run ≥ 100 switching periods after the step. For `TRAN` and `TRAN-LINE`, center the recovery band on the settled post-step mean VOUT, determined with the PWM or PFM settling windows above. Measure peak deviation from that mean and recovery from the start of the step to the final entry into the band. Confirm that VOUT stays inside the band for ≥ 20 consecutive switching cycles in PWM or ≥ 20 complete burst intervals in PFM |
 | Line step | as the load step, at the loads named in the row |
 | Loop gain | **both** of: (a) an AC loop-gain from an **averaged** (state-space / behavioural switch) model, and (b) a switched `.tran` load step. They are cross-checked (row `LOOP`). Neither alone closes the stability row |
-| Mode of a test point | At each corner, VOUT setpoint and passive fixture, use the ideal ΔIL/2 from `ILRIP` as the starting estimate, with the PWM frequency measured at rated load. Step the load down from settled CCM and refine the load bracket between strictly positive inductor valleys and valleys that reach zero. Set I_ZC to the highest measured load at which the valley reaches zero and use it to select the test currents. Confirm CCM from strictly positive valleys and unskipped cycles. At I_ZC, PWM with a zero valley is allowed. Record the bracketing loads, I_ZC, valley current, test currents and observed modes |
+| Mode of a test point | Use the settled descending-load search below at each corner, VOUT setpoint and passive fixture. Use its measured I_ZC to select the mode-dependent test currents |
 | Post-layout | the same rows re-run on the RC-extracted netlist with the extracted power path (pad to switch), per `CLAUDE.md` |
+
+**Zero-current search (both tiers).** Measure signed inductor current,
+positive from SW to VOUT. Read the minimum over active switching cycles in
+the settled PWM or PFM window, including the end of freewheel and excluding
+the idle time between bursts. A valley at or below +1 mA counts as reaching
+zero, including a crossing into reverse current. The CCM side must have all
+valleys above +1 mA and no skipped cycles. Begin at settled rated load and
+step down. Use the ideal ΔIL/2 from
+`ILRIP`, with the frequency measured at rated load, as the first trial load
+if it lies inside the operating range. Use zero external load as the lowest
+trial if needed to find the zero-valley side.
+
+Bisect between a lower load that reaches zero and an upper load confirmed
+in CCM. Start each midpoint trial at the settled upper load, then settle
+again at the midpoint. Stop when the two loads are no more than 1 mA apart,
+then set I_ZC to the lower endpoint. PWM with a zero valley is allowed at
+that endpoint. Record both loads, their valley currents and modes, I_ZC
+and the derived test loads. If a valid bracket cannot be obtained or the
+classification is unstable, leave the boundary-dependent points ungraded
+and report what prevented the bracket from closing.
 
 **Soft-start ramp (`SS`, both tiers).** Begin with the output discharged.
 Time the ramp from VIN crossing the measured rising UVLO threshold with EN
@@ -197,17 +239,41 @@ global process Monte Carlo (`mc_pr_switch`, the `mc` section).
 | Kind | Library section | Samples N | Cells | Rows |
 |---|---|---|---|---|
 | Local mismatch | `<mos>_mm`, `mc_mm_switch = 1` | ≥ 300 per cell | {`tt`, `ss`, `ff`} × {−40, 27, 125 °C} × VIN 3.3 V = 9 | `VACC`, `FSW`, `TRIM-F`, `OCP`, `DT`, `LOOP` |
+| Local mismatch, high duty | same `<mos>_mm` sections and dies | ≥ 300 per cell | same MOS corners and temperatures × VIN 3.0 V = 9 additional cells | joint duty and dead-time check in `DT` |
 | Global process | `mc`, `mc_pr_switch = 1` | ≥ 300 | 27 °C, VIN 3.3 V | `VACC`, `TRIM-F`, `OCP` |
 
+- For high duty, use the upper `VACC` edge at the 2.5 V setpoint and the
+  tier's rated load and package/passive limits. Run the joint `DT` check
+  on each die from the corresponding 3.3 V mismatch cell with its draw
+  and trim code held fixed. These runs supplement the 3.3 V checks.
 - Repeat the seed list with the sampled variation disabled and every other
-  condition fixed. The disabled-control distribution must have zero spread.
-  A row's bound must hold at **mean ± 3σ** in
-  every cell; σ and the yield inside the bound are reported.
+  condition fixed. The disabled-control distribution must have zero spread
+  at each test condition. A row's bound must hold at **mean ± 3σ** in every
+  cell. Report σ and the yield inside the bound.
+- Verify variation separately for each enabled ensemble (`tt_mm`, `ss_mm`,
+  `ff_mm` and `mc`). Record a fingerprint of each die's sampled parameter
+  offsets or use a variation-sensitive witness on the sampled netlist,
+  such as a fixed-bias device current. Require a distinct fingerprint for
+  each enabled seed and the same fingerprint for every disabled seed. For
+  a circuit witness, measure at identical bias and temperature across dies.
+  Require spread above the documented numerical repeatability tolerance
+  and zero spread in the paired disabled control. If a single witness
+  cannot distinguish the enabled draws at that tolerance, add witness
+  values or inspect the sampled parameters. Reject repeated draws.
+- Sample each die once. Keep the expanded parameters fixed through trim,
+  temperature and supply changes, or reload the frozen sampled parameters.
+  Verify the same fingerprint at each condition or, when using a circuit
+  witness, run it on the same loaded die at the fixed witness conditions
+  before calibration and again after each grading condition. Its value
+  must repeat within the documented tolerance. If a replay is needed, set
+  the seed before the netlist is loaded and verify the draw. A matching seed
+  alone does not establish that the draw was retained.
 - A 3σ bound from N = 300 is itself an estimate: the record reports the
   sample count and never quotes a bound tighter than the sample supports.
 - For `VACC`, include the reference, its on-chip 0.600 V tap and the error
   amplifier at that input common mode. Archive the netlist revision, seeds,
-  enabled and disabled-control samples and per-cell statistics.
+  enabled and disabled-control samples, variation witnesses and per-cell
+  statistics.
 
 **Frequency trim (both tiers).** Select the code closest to the tier's
 nominal frequency at 27 °C and VIN 3.3 V, once per deterministic process
@@ -215,6 +281,11 @@ corner or Monte Carlo die. Retain that code and, for Monte Carlo, the same
 sampled device-parameter draw at every test temperature and VIN. Use the same
 seed list at all three temperatures within each local-mismatch MOS corner.
 
+- **Deterministic C-rc:** Per tier, calibrate once for each of the 12 `.lib`
+  sections listed in §0.1 at 27 °C and VIN 3.3 V. These 12 calibration
+  runs are separate from the 72 grading points. Record the section and
+  selected code, and use that code for all six temperature and supply
+  combinations of that section. Keep the C-full calibrations separate.
 - **Global process:** At the calibration point, report the untrimmed
   frequency at the default code and verify that the trim range covers the
   untrimmed process spread by checking that the available codes bracket the
@@ -283,7 +354,7 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `TRAN` | Load-step transient | n/b | exp: 27 mV | 180 mV (10 % of VOUT) deviation; recovery to ±36 mV (2 %) in **50 µs** | At VOUT 1.8 V (other setpoints reported). Step 25 → 225 mA (10 % → 90 %) and back, 1 A/µs, applied after settling; the step **crosses the `MODE` boundary** and is graded as the large-signal, mode-crossing transient it is (it is not the `LOOP` cross-check step); measure deviation and sustained recovery around the settled post-step mean per §0.4. `exp` = ΔI/(2π·fc·Ceff) at fc 150 kHz, Ceff 8 µF | C-full | P-T | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `TRAN-LINE` | Line-step transient | n/b | n/b | 90 mV (5 % of VOUT) deviation; recovery to ±36 mV (2 %) in **100 µs** | At VOUT 1.8 V. VIN step 3.0 → 3.6 V and 4.5 → 5.5 V, 1 V/µs, both directions, at loads 100 mA and 250 mA, applied after settling. Deviation and recovery as `TRAN` | C-typ at the named VIN points; `ss` and `ff` at −40 and 125 °C | P-T, C_in | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `LOOP` | Control architecture and stability | Phase margin ≥ 45°, gain margin ≥ 10 dB | PM 60°, GM 15 dB | crossover fc 200 kHz (min 100 kHz) | Voltage-mode PWM with type-III compensation. At each corner take averaged-model AC margins and crossover at 95 % and 100 % of rated load. Step between those loads in both directions at 1 A/µs, starting settled. Compare switched and averaged peak deviation and recovery time for the identical step (both within ±30 %, method in DR §6). Confirm CCM at both endpoints and through the step (§0.4). Grade PFM separately by `VRIP-PFM`, `VACC` and `MODE` | C-full × P-T tolerances × VOUT {1.0, 1.8, 2.5 V}; C-rc; MC §0.5 | P-T | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
-| `DT` | Dead time and shoot-through | 3 ns | 10 ns | 20 ns; shoot-through charge ≤ 0.25 nC per edge | At each commanded commutation, time gate-off to gate-on at the local source-referenced Vth of each switch. Obtain thresholds for the actual device geometry, process, temperature and mismatch sample per DR §3.1. Use VGS for the NMOS and VSG for the PMOS. Require zero simultaneous above-threshold gate drive. Independently integrate direct VIN-to-GND channel current through each edge (DR §3.1), including below-threshold tails, with time step ≤ 100 ps. Log idle PFM intervals separately. **Joint duty/dead-time check:** at VIN 3.0 V, VOUT 2.5 V setpoint at the upper `VACC` edge, full rated load (250 mA), run each C-full corner and record on the same run the achieved VOUT, fsw, both dead times and the low-side on-time left in the cycle, including routing and diode drops. At 2.3 MHz and 91.125 % high-side duty the off-time is 38.59 ns, which two 20 ns dead times (40 ns) exceed, so low-side on-time must be positive on the measured run or duty feasibility stays **open** (not assumed from the separate maxima). At rated load, the 20 ns diode interval gives a nominal loss estimate of 0.75 V × 0.25 A × 2 × 20 ns × 2 MHz = 15 mW | C-full × load {0, 50 mA, 250 mA}; MC §0.5 | P-T | Proposed ([8](decision-records/DR-0001-target-spec.md#residual-8), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
+| `DT` | Dead time and shoot-through | 3 ns | 10 ns | 20 ns; shoot-through charge ≤ 0.25 nC per edge | At each commanded commutation, time gate-off to gate-on at the local source-referenced Vth of each switch. Obtain thresholds for the actual device geometry, process, temperature and mismatch sample per DR §3.1. Use VGS for the NMOS and VSG for the PMOS. Require zero simultaneous above-threshold gate drive. Independently integrate direct VIN-to-GND channel current through each edge (DR §3.1), including below-threshold tails, with time step ≤ 100 ps. Log idle PFM intervals separately. **Joint duty/dead-time check:** at VIN 3.0 V, VOUT 2.5 V setpoint at the upper `VACC` edge, full rated load (250 mA), run each C-full process and temperature corner at that VIN and each high-duty mismatch cell of §0.5. Record on the same run the achieved VOUT, fsw, both dead times and the low-side on-time left in the cycle, including routing and diode drops. At 2.3 MHz and 91.125 % high-side duty the off-time is 38.59 ns, which two 20 ns dead times (40 ns) exceed, so low-side on-time must be positive on the measured run or duty feasibility stays **open** (not assumed from the separate maxima). At rated load, the 20 ns diode interval gives a nominal loss estimate of 0.75 V × 0.25 A × 2 × 20 ns × 2 MHz = 15 mW | C-full × load {0, 50 mA, 250 mA}; MC §0.5 | P-T | Proposed ([8](decision-records/DR-0001-target-spec.md#residual-8), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `SS` | Soft start | 100 µs | 500 µs | 1 ms | Time to 90 % of the nominal setpoint, with a maximum 54 mV drop from the running peak of filtered VOUT during the ramp (§0.4). Peak overshoot on unfiltered VOUT ≤ 3 % (30 mV at 1.0 V, 54 mV at 1.8 V, 75 mV at 2.5 V), into 0 load **and** a resistive load whose rated current is 250 mA **at the nominal setpoint** (4.0 Ω at 1.0 V, 7.2 Ω at 1.8 V, 10 Ω at 2.5 V). For both start-up conditions in §0.4, record peak load current (257.5 mA at the allowed 1.854 V peak with 7.2 Ω) and peak inductor current. Require the inductor peak to stay below the `OCP` minimum trip. Analog ramp on the reference (decision record §6) | C-full **and** C-rc | P-T | Proposed ([18](decision-records/DR-0001-target-spec.md#residual-18)) |
 | `OCP` | Cycle-by-cycle high-side trip threshold | 0.55 A | 0.9 A | 1.4 A | Ramp load and record the inductor current at the input-referred sense threshold, then the actual turn-off peak and delay. No trip at rated load (worst predicted peak 0.478 A). The VIN-referenced HS sense comparator must turn off and latch off the PMOS in the active pulse. After a trip inhibit retries until a low-side valley check admits a start below the minimum trip. Grade a 1 ms output short at VIN max, applied from rated load at all switching phases, and startup into the short. Require ≤ 50 ns from threshold crossing to end of current rise including blanking, comparator, latch and gate delay. With minimum biased L (§0.2), **first and every subsequent peak ≤ 2.0 A**. Report the worst phase, delay, peak and mean die dissipation during the short, and verify recovery after clearing it (DR §4.2) | C-full; MC §0.5 | P-T | Proposed ([14](decision-records/DR-0001-target-spec.md#residual-14), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `UVLO` | Undervoltage lockout | 2.4 V rising; hysteresis ≥ 100 mV | 2.6 V rising, 2.4 V falling | 2.8 V rising | VIN ramped up and down at 1 V/ms; thresholds at the FB divider's and reference's operating point. Max rising threshold leaves 200 mV below `VIN` min | C-full | P-T | Proposed ([18](decision-records/DR-0001-target-spec.md#residual-18)) |
@@ -292,8 +363,8 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `AREA-EFF` | Layout efficiency | utilization ≥ 0.40; dead margins ≤ 20 µm on any edge; largest empty region ≤ 15 % of the bbox | | bbox tightness = 1.0 | `klt economy --area-eff-min-utilization 0.40 --area-eff-max-dead-margin-um 20 --area-eff-max-empty-region-fraction 0.15 --area-eff-require-bbox-tightness` on the final GDS, plus an `economy-review` verdict recorded beside it (decision record §5) | n/a | n/a | Proposed ([19](decision-records/DR-0001-target-spec.md#residual-19)) |
 | `EM` | Electromigration strap and via budget | per-layer DC limits of decision record §5 (the PDK tech-LEF limits at the pin, × 0.8 design margin), pending source qualification at 125 °C | | | Size VIN → HS initially at 250 mA. Grade each segment and via bank using its worst settled mean current from the extracted circuit including the package (DR §5.4). If it exceeds its allocation, resize that path, re-extract and re-grade. Check the qualified current-density and per-cut limits with `klt power`; the li1 and licon limits remain open (DR §9) | C-full and C-rc × VOUT {1.0, 1.8, 2.5 V}, `VACC` range and loads through rated load | P-T, §0.3 | Proposed ([6](decision-records/DR-0001-target-spec.md#residual-6), [19](decision-records/DR-0001-target-spec.md#residual-19)) |
 | `PKG` | Package model | R 0.075 / 0.10 / 0.125 Ω per wire; L 1.5 / 2.0 / 2.5 nH per wire | | | §0.3, 2 wires per power net | n/a | n/a | Proposed ([11](decision-records/DR-0001-target-spec.md#residual-11)) |
-| `PVT` | PVT corner set | C-full: 60 points; C-rc: 72 points where a row names it | | | §0.1; every recorded result is graded on it unless its row names a narrower set | n/a | n/a | Ratified |
-| `MC` | Statistical corner matrix | local mismatch N ≥ 300 in 9 cells; global process N ≥ 300; bounds at mean ± 3σ | | | §0.5 | n/a | n/a | Ratified |
+| `PVT` | PVT corner set | C-full: 60 points; C-rc: 72 grading points and 12 separate trim calibrations where a row names C-rc | | | §0.1; every recorded result is graded on it unless its row names a narrower set | n/a | n/a | Ratified |
+| `MC` | Statistical corner matrix | local mismatch N ≥ 300 in 9 cells at 3.3 V and 9 high-duty `DT` cells at 3.0 V with the same dies; global process N ≥ 300; bounds at mean ± 3σ | | | §0.5 | n/a | n/a | Ratified |
 | `SIGNOFF` | Signoff | DRC clean, LVS clean, EM-checked, post-layout re-verified | | | DRC with the full sky130 rule deck (density rules included); LVS match; EM against `EM` once 125 °C applicability and the li1/licon limits are established; every row above re-run on the RC-extracted netlist | n/a | n/a | Proposed ([6](decision-records/DR-0001-target-spec.md#residual-6), [19](decision-records/DR-0001-target-spec.md#residual-19)) |
 
 ## 2. Stretch tier
@@ -325,7 +396,7 @@ larger power stage drive the layout before the target closes).
 | `TRAN` | Load-step transient | n/b | exp: 20 mV | 90 mV (5 % of VOUT) deviation; recovery to ±18 mV (1 %) in **25 µs** | At VOUT 1.8 V. Step 50 → 450 mA (10 % → 90 %) and back, 2 A/µs; mode-crossing, with deviation and recovery as target `TRAN`. `exp` = 0.4/(2π × 400 kHz × 8 µF) at the top of the `LOOP` band | C-full | P-S | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `TRAN-LINE` | Line-step transient | n/b | n/b | 90 mV (5 % of VOUT) deviation; recovery to ±36 mV (2 %) in **100 µs** | As target `TRAN-LINE` at loads 250 mA and 500 mA | As target `TRAN-LINE` | P-S, C_in | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `LOOP` | Control architecture and stability | PM ≥ 45°, GM ≥ 10 dB | PM 60°, GM 15 dB | crossover fc 400 kHz (min 200 kHz) | Apply the target AC and switched-step criteria at 475 and 500 mA (95 % and 100 % of rated load), 1 A/µs, in both directions | C-full × tolerance corners × the VOUT set; C-rc; MC §0.5 | P-S | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
-| `DT` | Dead time and shoot-through | 2 ns | 5 ns | 10 ns; shoot-through charge ≤ 0.25 nC per edge | Apply the target corner-Vth timing, zero overlap and independent charge tests, and the target joint duty/dead-time check at VIN 3.0 V, upper `VACC` edge (2.550 V) and 500 mA. At 4.6 MHz and 90.458 % duty the off-time is 20.74 ns against two 10 ns dead times (20 ns), leaving 0.74 ns, so feasibility stays **open** until a measured run shows positive low-side on-time. Rated-load diode loss estimate at 10 ns is 0.75 V × 0.5 A × 2 × 10 ns × 4 MHz = 30 mW | C-full × load {0, 100 mA, 500 mA}; MC §0.5 | P-S | Proposed ([8](decision-records/DR-0001-target-spec.md#residual-8), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
+| `DT` | Dead time and shoot-through | 2 ns | 5 ns | 10 ns; shoot-through charge ≤ 0.25 nC per edge | Apply the target corner-Vth timing, zero overlap and independent charge tests, and the target joint duty/dead-time check at VIN 3.0 V, upper `VACC` edge (2.550 V) and 500 mA, over the same deterministic corners and high-duty mismatch cells. At 4.6 MHz and 90.458 % duty the off-time is 20.74 ns against two 10 ns dead times (20 ns), leaving 0.74 ns, so feasibility stays **open** until a measured run shows positive low-side on-time. Rated-load diode loss estimate at 10 ns is 0.75 V × 0.5 A × 2 × 10 ns × 4 MHz = 30 mW | C-full × load {0, 100 mA, 500 mA}; MC §0.5 | P-S | Proposed ([8](decision-records/DR-0001-target-spec.md#residual-8), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `SS` | Soft start | 50 µs | 250 µs | 500 µs | As target `SS`, with a maximum 27 mV drop from the running peak of filtered VOUT during the ramp (§0.4). Test at 0 load and with a resistive load rated 500 mA at the nominal setpoint (2.0 Ω at 1.0 V, 3.6 Ω at 1.8 V, 5.0 Ω at 2.5 V; 515 mA at the allowed 1.8 V peak). Peak overshoot on unfiltered VOUT ≤ 3 % (30, 54 and 75 mV at the three setpoints) | C-full **and** C-rc | P-S | Proposed ([18](decision-records/DR-0001-target-spec.md#residual-18)) |
 | `OCP` | Cycle-by-cycle high-side trip threshold | 0.9 A | 1.4 A | 2.2 A | As target, with no trip at 500 mA (worst predicted peak 0.75 A), start of retries below 0.9 A, end-to-end delay ≤ 50 ns and **first and every subsequent short-circuit peak ≤ 3.0 A** with the P-S biased inductance floor | C-full; MC §0.5 | P-S | Proposed ([14](decision-records/DR-0001-target-spec.md#residual-14), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `UVLO` | Undervoltage lockout | 2.4 V rising; hysteresis ≥ 100 mV | 2.6 V rising, 2.4 V falling | 2.8 V rising | As target `UVLO` | C-full | P-S | Proposed ([18](decision-records/DR-0001-target-spec.md#residual-18)) |
@@ -334,7 +405,7 @@ larger power stage drive the layout before the target closes).
 | `AREA-EFF` | Layout efficiency | utilization ≥ 0.50; dead margins ≤ 10 µm on any edge; largest empty region ≤ 8 % of the bbox | | bbox tightness = 1.0 | As target `AREA-EFF` with these bounds | n/a | n/a | Proposed ([19](decision-records/DR-0001-target-spec.md#residual-19)) |
 | `EM` | Electromigration strap and via budget | as target `EM` limits (× 0.8) | | | As target `EM` with VIN → HS sized initially at 500 mA and the stretch budget in DR §5.4 | As target `EM` with stretch `VACC` and rated load | P-S, §0.3 | Proposed ([6](decision-records/DR-0001-target-spec.md#residual-6), [19](decision-records/DR-0001-target-spec.md#residual-19)) |
 | `PKG` | Package model | as target `PKG` | | | §0.3, 4 wires per net | n/a | n/a | Proposed ([11](decision-records/DR-0001-target-spec.md#residual-11)) |
-| `PVT` | PVT corner set | C-full: 60 points; C-rc: 72 points | | | §0.1 | n/a | n/a | Ratified |
+| `PVT` | PVT corner set | C-full: 60 points; C-rc: 72 grading points and 12 separate trim calibrations | | | §0.1 | n/a | n/a | Ratified |
 | `MC` | Statistical corner matrix | as target `MC` | | | §0.5 | n/a | n/a | Ratified |
 | `SIGNOFF` | Signoff | as target `SIGNOFF` | | | As target `SIGNOFF` | n/a | n/a | Proposed ([6](decision-records/DR-0001-target-spec.md#residual-6), [19](decision-records/DR-0001-target-spec.md#residual-19)) |
 

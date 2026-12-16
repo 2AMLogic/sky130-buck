@@ -152,8 +152,10 @@ NMOS-low-side design whose on-resistance is specified as a function of VIN.
 
 `tt`, `ss`, `ff`, `sf`, `fs` bind directly to the identically named `.lib`
 sections of `sky130.lib.spice` at the pin; `ll`, `hh`, `hl`, `lh` and the
-combined `<mos>_<rc>` sections skew resistors and capacitors; `*_mm` enables
-per-instance mismatch; `mc` is the global process Monte Carlo. The
+combined `<mos>_<rc>` sections skew resistors and capacitors. C-rc uses the
+bare R/C names for typical MOS and the `ss_` and `ff_` prefixes for slow
+and fast MOS (spec §0.1). The `*_mm` sections enable per-instance mismatch.
+The `mc` section enables global process Monte Carlo. The
 `sky130.lib.spice` at this pin (`f6eeac7d`) is byte-identical, comments
 aside, to the one `sky130-ldo` DR-004 ratified against (`c6d73a35`), so its
 corner-name binding carries over unchanged. sky130-ldo DR-003's naming
@@ -336,15 +338,16 @@ is the block's first loop, and the loop-gain cross-check in §6 is what binds.
 
 ### 4.5 Reference passives (§0.2 fixtures)
 
-Named so a bench can be reproduced. Sourced properties are the manufacturer's
-published figures as shown on the cited pages; they are **not** the fixture.
-The fixture is the §0.2 envelope, which these parts are chosen to sit inside.
+The published values below inform part selection. Spec §0.2 defines the
+grading fixture. Both listed inductors have a maximum DCR below the
+respective fixture typical, so the stability and transient grades also
+use ideal zero-resistance endpoints for DCR and ESR to test low damping.
 
 | Tier | Part | Sourced properties | Fixture assumption it supports |
 |---|---|---|---|
-| P-T inductor | Murata `DFE322520F-2R2M=P2` (3.2 × 2.5 × 2.0 mm) | 2.2 µH ±20 %; DCR 40 mΩ max; rated 3.3 A, Isat 4.4 A as listed by the distributor, −40…125 °C ([DigiKey listing](https://www.digikey.com/en/products/detail/murata-electronics/DFE322520F-2R2M-P2/16892666); Murata sheet [J(E)TE243A-0040](https://pim.murata.com/asset/pim4/inductor/J(E)TE243A-0040_PDF_INDUCTOR)) | 2.2 µH ±20 %, DCR 100 / 180 mΩ, Isat ≥ 2.0 A. The part's DCR is lower, so the fixture DCR is deliberately pessimistic; it is not what the part measures |
-| P-S inductor | Murata `DFE322520F-1R0M=P2` | 1.0 µH ±20 %; DCR 19 mΩ max; 5.4 A rated, 6.7 A Isat as listed by [Farnell](https://it.farnell.com/en-IT/murata/dfe322520f-1r0m-p2/power-inductor-1uh-shielded-6/dp/4062081) and [DigiKey](https://www.digikey.in/en/products/detail/murata-electronics/DFE322520F-1R0M-P2/16892665); same Murata sheet | 1.0 µH ±20 %, DCR 60 / 100 mΩ, Isat ≥ 3.0 A |
-| Output capacitor, both tiers | Murata `GRM21BR71A106KE51`, 10 µF ±10 %, 10 V, X7R, 0805, −55…125 °C | Rating, dielectric and tolerance only, from a distributor reproduction of Murata's sheet | 10 µF nominal, ≥ 5 µF effective at each setpoint, ESR 3 / 10 mΩ, ESL 1 nH |
+| P-T inductor | Murata `DFE322520F-2R2M=P2` (3.2 × 2.5 × 2.0 mm) | 2.2 µH ±20 %; DCR 40 mΩ max; rated 3.3 A, Isat 4.4 A as listed by the distributor, −40…125 °C ([DigiKey listing](https://www.digikey.com/en/products/detail/murata-electronics/DFE322520F-2R2M-P2/16892666); Murata sheet [J(E)TE243A-0040](https://pim.murata.com/asset/pim4/inductor/J(E)TE243A-0040_PDF_INDUCTOR)) | 2.2 µH ±20 %, DCR 0 / 100 / 180 mΩ, Isat ≥ 2.0 A |
+| P-S inductor | Murata `DFE322520F-1R0M=P2` | 1.0 µH ±20 %; DCR 19 mΩ max; 5.4 A rated, 6.7 A Isat as listed by [Farnell](https://it.farnell.com/en-IT/murata/dfe322520f-1r0m-p2/power-inductor-1uh-shielded-6/dp/4062081) and [DigiKey](https://www.digikey.in/en/products/detail/murata-electronics/DFE322520F-1R0M-P2/16892665); same Murata sheet | 1.0 µH ±20 %, DCR 0 / 60 / 100 mΩ, Isat ≥ 3.0 A |
+| Output capacitor, both tiers | Murata `GRM21BR71A106KE51`, 10 µF ±10 %, 10 V, X7R, 0805, −55…125 °C | Rating, dielectric and tolerance only, from a distributor reproduction of Murata's sheet | 10 µF nominal, 5–12 µF effective at each setpoint, ESR 0 / 3 / 10 mΩ, ESL 1 nH |
 | Input capacitor | Same family, 4.7 µF 10 V X7R 0805 | Not individually sourced here | 4.7 µF; fixture ESR/ESL as the output capacitor |
 
 **Not established by these sources, and required before the fixtures are used
@@ -445,11 +448,12 @@ PVT* needs `TRIM-F`. The residual budget, each an allocation:
 | **Total** | **±15 %** |
 
 Choose each code at 27 °C and VIN 3.3 V, then hold it and the Monte Carlo
-parameter draw fixed across temperature and supply. Spec §0.5 grades total
-frequency error from nominal separately from residual mismatch, which is
-the difference in frequency drift between each enabled sample and its
-individually trimmed disabled control. The calibration frequency error is
-reported separately.
+parameter draw fixed across temperature and supply. Calibrate each of the
+12 C-rc sections there before running its six grading points. Spec §0.5
+grades total frequency error from nominal separately from residual mismatch.
+Residual mismatch is the difference in frequency drift between each enabled
+sample and its individually trimmed disabled control. Report the calibration
+frequency error separately.
 
 No sky130 oscillator evidence exists in the sibling set (gf180-buck's
 oscillator decision is a gf180 sibling's, `gf180-rcosc`), so the temperature
@@ -786,7 +790,8 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     loss by ≈ 1.3 mW at 100 mA and ≈ 6.5 mW at 250 mA (target, 2 wires per
     net, typical R, 3.3 V → 1.8 V; it scales with I_rms²). Close `PKG` with
     a selected package and a sourced or characterized parasitic model for
-    each tier's wire count, including pad capacitance.
+    each tier's wire count, including mutual inductance and pad capacitance.
+    Until then spec §0.3 uses zero coupling for both wire counts.
 12. <a name="residual-12"></a>**The external fixture's DCR, ESR, ESL** are a chosen envelope for the
     part class, not one part's data-sheet columns. §4.5 names reference
     parts and lists what is still unverified for them (bias curves and
@@ -811,7 +816,9 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
 15. <a name="residual-15"></a>**Joint duty and dead-time feasibility.** Close with RC-extracted
     switching traces for each tier at VIN 3.0 V, the upper `VACC` edge of
     the 2.5 V setpoint and rated load. Use the tier's package and passive
-    limits and the corner and mismatch checks in its `DT` row. Measure
+    limits. Use the deterministic corners in its `DT` row and the nine
+    high-duty mismatch cells of spec §0.5 per tier. Each 3.0 V cell uses
+    the die draws and trim codes from the matching 3.3 V cell. Measure
     regulation, frequency, high-side duty, both dead times and positive
     low-side conduction time together. Apply the zero-overlap and
     shoot-through charge limits on the same runs. If off-time is
@@ -843,8 +850,9 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     the rows on the RC-extracted netlist.
 20. <a name="residual-20"></a>**Statistical execution.** Run spec §0.5 for `VACC`, `FSW`, `TRIM-F`,
     `OCP`, `DT` and `LOOP`. Record seeds, enabled and same-seed disabled
-    controls, sample counts and per-cell statistics. Preserve each die's
-    calibration code across supply and temperature for the rows with trim.
+    controls, sample counts, variation witnesses and per-cell statistics.
+    Verify draw retention across supply and temperature and preserve each
+    die's calibration code for the rows with trim.
 
 ## 10. Acceptance cross-check
 
