@@ -875,8 +875,11 @@ Reading of the comparison:
 - **Records for market comparison.** Publish the 1.8 V ripple and load-
   and line-step traces with VIN at the pins, load endpoints, slew, mode,
   measurement bandwidth, peak excursion, recovery band and time to
-  re-enter and stay in that band. Use a common in-range stimulus for both
-  parts and match the inductor L/DCR and effective capacitor C/ESR.
+  re-enter and stay in that band. For each specified trigger phase, overlay
+  the two parts' traces aligned to step onset where matched data exist.
+  Report the worst excursion and longest settling time across those phases.
+  Use a common in-range stimulus for both parts and match the inductor
+  L/DCR and effective capacitor C/ESR.
   Identify any peer trace outside the target's 250 mA or 3.0–5.5 V
   operating range as an unmatched comparison.
 - The 100 mA efficiency fixture excludes inductor
@@ -1073,10 +1076,15 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     DUT and runnable row benches using the specified fixtures. Record PVT
     results tied to the DUT netlist hash. Show regulation through the
     `VIN`, `VOUT` and `IOUT` ranges in both tiers, including line, load and
-    temperature accuracy in the specified modes. Apply item 15 at high duty.
+    temperature accuracy in the specified modes. For each `VACC` grade,
+    retain the bound on remaining drift of the output, tap and raw reference
+    means alongside their timestep errors (spec §§0.4–0.5). Apply item 15
+    at high duty.
 17. <a name="residual-17"></a>**Operating modes, ripple and loop response.** Record the mode
     transition and inductor valley current across the load sweeps. Check
-    period-one PWM at required points. Confirmed period doubling fails
+    period-one PWM at required points. For alternating peaks or on-times,
+    record their evolution in later windows and the bounds on the limiting
+    parity values (spec §0.4). Confirmed period doubling fails
     `MODE` at that point or die. Leave inconclusive mode traces and
     measurements that require settled PWM ungraded (spec §§0.4, 0.7).
     Check the derived `ILRIP` envelope against switched traces and record

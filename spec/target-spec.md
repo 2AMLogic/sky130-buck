@@ -387,9 +387,9 @@ number. They are fixed here once; a result record must restate them.
 | Analysis | ngspice `.tran`. ngspice has no periodic steady-state analysis, so steady state is reached by running, not solved for |
 | Max time step | **T/200** (2.5 ns at 2 MHz, 2.9 ns at 1.7 MHz, 1.25 ns at 4 MHz); `.tran … uic` off. Refine PWM settling, switching edges, steps and soft start as specified below |
 | Start-up run | from `VIN = 0` (power-on) and from VIN applied with EN low (enable), through the soft-start time of the tier, then ≥ 200 further switching cycles |
-| Steady-state test (PWM) | Use two consecutive 20-cycle windows. Their mean VOUT must differ by < 0.1 % and their peak inductor currents by < 1 %. In **each** window, every cycle peak must be within 1 % of the mean cycle peak, and every high-side on-time within 1 % of the mean on-time. Apply these tests on the refined PWM trace below. Record the window start and measure over the last 20 settled cycles |
+| Steady-state test (PWM) | Screen two consecutive 20-cycle windows. Their mean VOUT must differ by < 0.1 % and their peak inductor currents by < 1 %. In **each** window, every cycle peak must be within 1 % of the mean cycle peak, and every high-side on-time within 1 % of the mean on-time. Apply the settling-error and PWM trace rules below. Record the window start and measure over the last 20 settled cycles |
 | Ripple and efficiency (PWM) | averaged over ≥ 20 settled cycles (efficiency: whole cycles only, ending on a cycle boundary) |
-| PFM rows | Use complete burst-start to burst-start intervals, including idle time. For two successive groups of 20 intervals, require < 0.1 % difference in time-mean VOUT and < 1 % difference in peak inductor current. Check for sustained alternation as described below. Measure efficiency over ≥ 100 complete intervals, IQ over ≥ 100 spanning ≥ 1 ms, and ripple over ≥ 20. Record interval boundaries and counts |
+| PFM rows | Use complete burst-start to burst-start intervals, including idle time. For two successive groups of 20 intervals, require < 0.1 % difference in time-mean VOUT and < 1 % difference in peak inductor current. Apply the settling-error and burst alternation rules below. Measure efficiency over ≥ 100 complete intervals, IQ over ≥ 100 spanning ≥ 1 ms, and ripple over ≥ 20. Record interval boundaries and counts |
 | Load step | Apply the step at each trigger defined below after settling. Run ≥ 100 switching periods after the step. For `TRAN` and `TRAN-LINE`, center the recovery band on the settled post-step mean VOUT, determined with the PWM or PFM settling windows above. Measure peak deviation from that mean on the **unfiltered** capacitor-terminal VOUT trace. Time recovery from the start of the step to final entry into the inclusive band, judged on the capacitor-terminal trace after the 20 MHz first-order low-pass (filter definition in §0.4), so resolved SW-edge steps do not count as band crossings, confirmed for ≥ 20 consecutive switching cycles in PWM or ≥ 20 complete burst intervals in PFM. Grade a missed deadline independently of peak deviation under the step-response rule below |
 | Line step | as the load step, at the loads named in the row |
 | Loop gain | **both** of: (a) an AC loop-gain from an **averaged** (state-space / behavioural switch) model, and (b) a switched `.tran` load step. They are cross-checked (row `LOOP`). Neither alone closes the stability row |
@@ -432,10 +432,44 @@ Refine if the interval admits both outcomes or a bound is missing. If
 it remains unresolved, leave the affected check open under §0.7 and
 retain independently resolved grades.
 
-**PWM settling trace (both tiers).** Align cycles to the oscillator and use
-the same 40 cycle indices, startup history, fixture, die and trim on every
-refinement. Use a PWM window with one commanded high-side pulse per cycle
-and resolved turn-on and turn-off crossings. Save every accepted solver
+**Remaining settling error (both tiers).** The window comparisons screen
+for drift. Whenever a grade uses a settled value, also bound the difference
+between the exact finite-window measurement and its limiting value for
+the same operating point, startup history and observable. For an absolute
+settling-error bound b and a timestep interval [l, h], grade the settled
+quantity using [l − b, h + b]. Carry the combined interval through
+dependent calculations, including reference
+means for transient bands and each die's inputs to the §0.5 statistics.
+For a report-only settled value, report the combined interval.
+
+For example, continue the run at fixed stimulus and compare consecutive,
+equal-count windows aligned to the same cycle or burst phase. Let D bound
+the latest absolute change in the measured quantity, including numerical
+uncertainty in both windows. If the circuit model establishes that each
+subsequent change is at most q times the preceding one, with 0 ≤ q < 1
+for the states reachable from this window, the remaining change is at most
+D·q/(1 − q). Alternatively, enclose the limiting response directly and
+establish that the trajectory from this startup reaches it. Record the
+windows, measurements and basis for the bound. A fitted decay ratio or
+timestep agreement over the same windows gives no bound on later drift.
+When the bound is missing or the combined interval straddles a limit,
+extend the run, repeat the window and timestep checks, and leave the
+affected grade open if it still cannot be decided.
+
+For equal-duration cycles with mean VOUT/setpoint = 1 + 0.04·0.999ⁿ
+starting at n = 0, the first two 20-cycle means are 1.03962 and 1.03884.
+They pass the drift screen. Here the specified recurrence gives
+q = 0.999²⁰ per window and a remaining change of 0.03884 from the
+second mean to 1. With exact integration, a symmetric bound at this
+window spans about 1.0000 to 1.0777 and leaves the ±3 % grade open.
+For cycles 1000–1019 the same calculation gives an upper endpoint
+below 1.0292 and a lower endpoint of 1, so the target accuracy passes.
+
+**PWM settling trace (both tiers).** Align cycles to the oscillator. For
+each pair of windows, use the same 40 cycle indices, startup history,
+fixture, die and trim on every timestep refinement. Use a PWM window with
+one commanded high-side pulse per cycle and resolved turn-on and turn-off
+crossings. Save every accepted solver
 point. For each cycle take the maximum signed current in the series inductor
 branch (positive from SW to VOUT).
 Measure high-side on-time as the total time in the cycle for which local PMOS
@@ -447,14 +481,32 @@ the window statistics and period-one checks. For two successive halvings
 require each cycle peak and on-time to change by at most 0.1 % of the
 finer trace's mean cycle peak or mean on-time for that window, respectively.
 This allocates one tenth of the 1 % uniformity tolerance to step convergence.
-Require every settling decision to agree across those halvings. Once the
-inter-window drift tests pass, compare odd and even cycles within each
-window for each metric. Record sustained period doubling if the higher
-parity's minimum exceeds the lower parity's maximum in both windows, the
-same parity is higher in both windows, and the metric exceeds its 1 %
-uniformity tolerance in each window. Require the same metric and parity
-to establish this decision at all three resolutions. Record the steps,
-cycle values and decisions. Use the finest trace.
+Record the timesteps, cycle values and decisions. Require every settling
+decision to agree across those halvings and use the finest trace. Once the
+inter-window drift tests pass, screen for period doubling in each metric.
+Flag a candidate if the higher parity's minimum exceeds the lower parity's
+maximum, the same parity is higher, and the metric exceeds the 1 %
+uniformity tolerance in both windows at all three resolutions.
+When accepting period-one PWM, apply the settling-error rule to the
+uniformity checks for both peak current and on-time.
+
+For a candidate, continue at the same operating point for at least two
+more consecutive 20-cycle windows. Keep the original oscillator parity
+and repeat the timestep checks on the later windows. Record the odd and
+even means, their signed difference, and the extrema for each window.
+To confirm sustained period doubling, establish that the observed
+trajectory approaches a two-cycle orbit. For example, enclose the states
+reached on each parity, verify that one cycle maps each enclosure into
+the other, and bound contraction of the two-cycle return map there.
+Bound the limiting odd and even values O and E of the flagged metric,
+including settling and numerical errors. Require the same higher parity
+as observed and a lower bound on |O − E|/(O + E) strictly above 1 %
+(positive mean). This is the limiting fractional deviation from the
+two-cycle mean. For example, peaks of 1 + 0.02·(−0.999)ⁿ have separated
+parities in the early windows, but both parities approach 1. Peaks of
+1 + 0.02·(−1)ⁿ sustain a 2 % deviation. If the alternation decays,
+repeat the period-one checks on later windows. If persistence or settling
+remains unresolved, keep the mode check open.
 
 Confirmed period doubling at a point requiring period-one PWM fails the
 period-one requirement of `MODE` for that point or sampled die, including
@@ -467,8 +519,8 @@ mode check and dependent measurements ungraded.
 burst, from the first pulse after a skipped opportunity to the next skip.
 One switching opportunity adds or removes one pulse. Across the 40 intervals
 above, compare the odd and even bursts. If the smallest odd count
-exceeds the largest even count by more than one pulse, or vice versa, record
-sustained long/short alternation. Alternating two- and three-pulse bursts
+exceeds the largest even count by more than one pulse, or vice versa, flag
+long/short alternation. Alternating two- and three-pulse bursts
 meet the count tolerance, while two- and four-pulse bursts exceed it.
 
 For the same 40 intervals, measure each idle time from the end of the
@@ -476,12 +528,15 @@ burst's final freewheel interval to the next burst's first high-side
 turn-on. Apply the same odd/even range test to these durations. Allow one
 nominal switching period of separation (0.50 µs for P-T, 0.25 µs for P-S).
 If the shortest odd idle exceeds the longest even idle by more than this
-tolerance, or vice versa, record sustained idle-time alternation. For
+tolerance, or vice versa, flag idle-time alternation. For
 example, one-pulse bursts with alternating 2 µs and 8 µs idles exceed
 the idle tolerance in both tiers.
 Record the counts and idle durations. Starting at T/200, halve `tmax` over
 the same 40 intervals until both alternation decisions agree across two
-successive halvings. Sustained alternation in either metric, or an
+successive halvings. For a flagged metric, check later groups with the
+same burst parity and establish that the separation persists beyond its
+tolerance using the settling-error rule before calling it sustained.
+Sustained alternation in either metric, or an
 unresolved burst boundary or decision, leaves the dependent PFM
 measurements ungraded under §0.7.
 Measure the full filtered ripple envelope, including idle intervals.
@@ -544,9 +599,10 @@ unobserved storage. Record the terms so opposite changes cannot cancel.
 Apply these tests at all three timestep resolutions. For a bounded point
 take the range covering all three resulting IQ or efficiency intervals
 (`IQ` uses measured mean ± B/(VIN·Δt)). Expand both ends by at least the
-largest change in the measured metric over the two halvings. Also enclose
-the finest storage interval's endpoints using the numerical interval rule,
-including uncertainty in B, the energies or charge, and the window duration.
+largest change in the measured metric over the two halvings. Apply the
+numerical and settling-error rules to the metric and the finest storage
+interval's endpoints, including uncertainty in B, the energies or charge,
+and the window duration.
 Grade only when the combined range gives one decision.
 If the storage tests miss either tolerance
 or the storage interval straddles a limit, keep the start boundary and
@@ -1355,7 +1411,8 @@ endpoints, every `DT` statistic (minimum and maximum dead time, overlap
 duration, through-charge and the high-duty low-side on-time) and the AC `LOOP`
 phase-margin, crossover and reciprocal gain-margin statistics. For each
 timestep-derived input xᵢ, use a supported bound uᵢ on the error of that
-die's finest value under §0.4. If its interval is asymmetric, use the
+die's finest value under §0.4, including remaining settling error wherever
+the input depends on a settled value. If its interval is asymmetric, use the
 greater distance from xᵢ to either endpoint. For `DT` and `OCP`, match the
 same commanded events on all refinements. For a per-die minimum or maximum,
 take the minimum or maximum, respectively, of all lower endpoints and of
@@ -1374,9 +1431,10 @@ applicable limit. The AC `LOOP` statistics come from the averaged model and
 have no timestep ladder: for them the widened endpoint alone (with u the
 contact-bracket width) decides, and "all three estimates" does not apply.
 For an ambiguous individual or cohort decision, halve the timestep again
-or refine the AC contact brackets, as applicable. This widening covers
-numerical error for the same frozen dies. Even with zero numerical
-error, another independent cohort can give a different mean and s.
+or refine the AC contact brackets, as applicable. Extend any run whose
+remaining settling error limits the decision. This widening covers
+measurement uncertainty for the same frozen dies. Even with exact
+measurements, another independent cohort can give a different mean and s.
 A sample endpoint whose widened interval straddles its limit stays open,
 even when every individual die passes at every resolution. Archive the
 steps, raw measurements, uncertainty intervals and dispositions (§0.7).
@@ -1422,7 +1480,8 @@ refinement and halve both steps over the complete windows. Confirm settling
 and the same mode at each resolution. On two successive halvings require
 each voltage mean to change by ≤ 0.01 % of its nominal value (setpoint,
 0.600 V and 1.200 V respectively). Recompute both fractional errors at
-each step. Bound each finest voltage mean under §0.4. Divide the VOUT
+each step. Bound each finest voltage mean for both timestep and remaining
+settling error under §0.4, including Vtap and Vraw. Divide the VOUT
 interval by the positive setpoint and subtract one for the output error.
 For the tap error propagate the Vtap and Vraw intervals through
 2 × mean(Vtap) / mean(Vraw) − 1 using opposite endpoints, after verifying
@@ -1699,7 +1758,8 @@ PWM at 0.90 × I_ZC fails `MODE` and leaves `VRIP-PFM` ungraded. Confirmed
 skipping at a required CCM point fails `MODE` and leaves the dependent
 PWM frequency or ripple ungraded. Confirmed period doubling at a required
 period-one PWM point fails `MODE` for that point or sampled die and
-leaves dependent settled-PWM measurements ungraded (§0.4). A resolved loss
+leaves dependent settled-PWM measurements ungraded (§0.4). An odd/even
+split with unresolved persistence leaves both checks open. A resolved loss
 of CCM during a required `LOOP` step also fails `MODE` and leaves the model
 comparison ungraded, including on a sampled die. Likewise, a settled,
 edge-converged high-duty trace at the prescribed output and load that
