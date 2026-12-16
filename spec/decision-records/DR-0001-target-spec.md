@@ -687,6 +687,9 @@ comparison ungraded under spec §0.7.
 For both peak deviation and recovery time, the absolute switched/averaged
 difference must be at most 30 % of the averaged value. For example,
 final entries at 4 µs (averaged) and 8 µs (switched) fail the comparison.
+An exact 30 % difference reproduced across both timestep halvings passes
+once the traces meet the convergence tests in spec §0.4. Carry its zero
+margin into the sampled-die statistics in spec §0.5.
 Use all 145 fixtures (129 plus the 16 VDDC endpoint-pair runs of spec §0.2) per deterministic operating point and the all-typical
 fixture and per-cell distributions in spec §0.5 for local mismatch. The large
 mode-crossing step remains in `TRAN`; `MODE`, `VACC` and `VRIP-PFM` cover
@@ -971,9 +974,11 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
 18. <a name="residual-18"></a>**Bias, startup and shutdown.** Record settled no-load switching
     current and shutdown leakage at the specified line and temperature
     points. Verify the soft-start ramp, peak current and overshoot under
-    both startup conditions and the rising and falling UVLO thresholds.
-    Retain the matching 1 V/ms rising-threshold trace for every C-rc
-    power-on timing measurement (spec §0.4).
+    both startup conditions. Retain the internal UVLO decision and board-side
+    VIN on both legs of the 1 V/ms sweep, including the release and trip
+    voltages and the separate SW pulse observations. Keep the C-rc rising
+    reference traces. For each power-on run, retain the UVLO release on the
+    1 V/µs trace used to time the rise to 90 % of setpoint (spec §0.4).
 19. <a name="residual-19"></a>**Physical verification.** Record the floorplan and final macro
     dimensions, check `AREA` and `AREA-EFF` from the GDS, and record DRC and
     LVS results. Run EM against the qualified limits in item 6 and regrade
