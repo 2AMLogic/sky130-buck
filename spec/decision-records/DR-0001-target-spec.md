@@ -820,17 +820,22 @@ throughout has a recovery time of zero. Require each trace to stay
 inside through the end of the run and observe at least
 20 full periods T after its final entry. Extend a short observation to
 confirm this. If a confirmed steady-state cycle-mean range extends
-outside the band, the comparison fails. Inconclusive traces leave the
-comparison ungraded under spec §0.7.
+outside the band, the comparison fails. With confirmed CCM, a resolved
+switched excursion after 1.30 times the upper bound on averaged recovery
+also fails recovery at that point or on that die. Use spec §0.4 to bound
+the excursion against the common band and record the resulting one-sided
+margin interval. Leave an unconfirmed switched final-entry time unknown.
+Otherwise leave inconclusive measurements ungraded under spec §0.7.
 
 For both peak deviation and recovery time, the absolute switched/averaged
 difference must be at most 30 % of the averaged value. For example,
 final entries at 4 µs (averaged) and 8 µs (switched) fail the comparison.
 Use the spec §0.4 interval for each comparison margin. A lower endpoint
 of zero meets the inclusive limit. An exact 30 % difference established
-independently gives a zero margin. Carry each die's bounded margin into
-the spec §0.5 statistic for that metric. The widened lower 3σ endpoint
-must also resolve the decision for the full sampled cohort.
+independently gives a zero margin. Carry each die's supported margin
+interval into the spec §0.5 statistic for that metric. Keep dies with
+one-sided intervals in the cohort failure check. Keep peak and recovery
+grades independent.
 Use all 145 fixtures (129 plus the 16 VDDC endpoint-pair runs of spec §0.2) per deterministic operating point and the all-typical
 fixture and per-cell distributions in spec §0.5 for local mismatch. The large
 mode-crossing step remains in `TRAN`; `MODE`, `VACC` and `VRIP-PFM` cover
@@ -1040,11 +1045,13 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
    EM leg of `SIGNOFF` is unmet by construction.
 7. <a name="residual-7"></a>**`VABS`'s 6.5 V switch-node peak** needs the pad-to-switch inductance and
    the dead-time and edge-rate choices before it can be called achievable.
-   Record signed terminal and switch-node traces with the implemented
-   drivers, the extracted path and the specified fixture. Include the body
-   nodes and the spec §0.4 numerical interval for each signed SW, VGS, VDS and
-   VBS extremum. Qualify the reverse-channel and junction characteristics
-   for the signed excursions of spec §0.6, including normal LS freewheel.
+   Record the voltage from the die-side SW pad to the die-side power GND
+   pad and the signed device-terminal traces with the implemented drivers,
+   the extracted path and the specified fixture (spec §0.6). Include the
+   body nodes and the spec §0.4 numerical interval for each signed SW, VGS,
+   VDS and VBS extremum. Qualify reverse-channel and junction
+   characteristics for the signed excursions of spec §0.6, including
+   normal LS freewheel.
 8. <a name="residual-8"></a>**`DT`'s 3–20 ns window** sits on gate nodes charged by 40 mA drivers that
    are not designed, with delays that spread over C-full and mismatch.
    Record the commutation intervals, overlap and direct shoot-through charge
@@ -1167,9 +1174,13 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     both startup conditions. Retain the internal UVLO decision and board-side
     VIN on each completed leg of the 1 V/ms sweep, including observed
     release and trip intervals from timestep refinement and the separate
-    SW pulse observations. Grade the rising threshold and hysteresis
-    independently, propagating both event intervals into the hysteresis
-    interval. With no observed release, retain the 5.5 V ramp endpoint
+    SW pulse observations. Apply the rising minimum to the first release
+    and the rising maximum to the sustained release. Grade hysteresis
+    independently and propagate the sustained-release and first down-leg
+    trip intervals into its width. If the 5.5 V hold expires after 10 ms,
+    preserve the rising grade and any independently resolved re-entry
+    failure. The falling threshold and width are unavailable.
+    With no observed release, retain the 5.5 V ramp endpoint
     and fail the C-full rising threshold if powered lockout is verified
     through 2.8 V under spec §0.4. Leave falling threshold and hysteresis
     ungraded in that case. Keep the 216 C-rc rising reference traces per
