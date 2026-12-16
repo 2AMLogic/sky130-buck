@@ -26,6 +26,9 @@ and the rows are ratified in a subsequent decision record.
 - **Revision 2026-12-16c** (EE review of `88e557f`): spec §§0.4–0.5
   retain shared shoot-through charge constraints when grading points
   and dies.
+- **Revision 2026-12-16d** (EE review of `ed581b7`) carries each die's
+  joint charge interval for a transfer direction into the sampled-cohort
+  mean + 3s calculation in spec §0.5.
 - **Specification**: [`../target-spec.md`](../target-spec.md)
 - **Supersedes**: the README's DRAFT target table, with the stretch ripple change documented in §2.
 - **Author**: Builder agent (drafted per #1).

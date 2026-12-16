@@ -1514,9 +1514,10 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   limits together, fail `DT` on that die even when the failing direction
   or restart is unresolved. Keep the separate grades for the directions
   and restarts.
-  Carry each direction's full per-die interval into its cohort uncertainty
-  calculation below. For each quantity, require a resolved value from every die
-  before computing its mean and sample standard deviation. Compare mean − 3σ
+  Carry each direction's full per-die charge interval into its cohort
+  uncertainty calculation below. For the timing quantities, require a
+  resolved value from every die before computing the mean and sample
+  standard deviation. Compare mean − 3σ
   to each lower limit and mean + 3σ to each upper limit. Apply the §0.5
   numerical uncertainty rule to each sample endpoint and leave it open while
   its interval straddles the limit. When at least one die is confirmed
@@ -1621,10 +1622,27 @@ timestep-derived input xᵢ, use a supported bound uᵢ on the error of that
 die's finest value under §0.4, including remaining settling error wherever
 the input depends on a settled value. If its interval is asymmetric, use the
 greater distance from xᵢ to either endpoint. For `DT` and `OCP`, match the
-same commanded events on all refinements. For a per-die minimum or maximum,
-take the minimum or maximum, respectively, of all lower endpoints and of
-all upper endpoints, so the limiting event can change. For the AC statistics
-use the width of the contact bracket propagated to the die's quantity.
+same commanded events on all refinements. For a per-die minimum, take the
+smallest lower endpoint and the smallest upper endpoint across events.
+For a per-die maximum other than through-charge, take the largest of each.
+For the AC statistics use the width of the contact bracket propagated to
+the die's quantity.
+
+For **maximum through-charge**, compute the §0.4 joint allocation interval
+[Lᵢ, Hᵢ] for each die's required transfers in the graded direction at each
+matched resolution. This charge interval takes precedence over the
+individual-edge endpoint rule. Include the §0.4 numerical error bounds
+in the allocation constraints. Use the midpoint as xᵢ and the half-width
+as uᵢ in the cohort widening below.
+An unbounded interval leaves the cohort endpoint open. Preserve any
+established individual, directional or whole-die failure.
+
+For example, suppose two transfers in the same direction share exactly
+502 pC on one die, with no other contributors, charge or uncertainty.
+Either transfer can carry zero. An equal split minimizes their maximum
+at 251 pC, and assigning all the charge to one transfer maximizes it at
+502 pC. The direction fails the 250 pC limit. Its input to the cohort
+mean + 3s calculation is [251, 502] pC (xᵢ = 376.5 pC, uᵢ = 125.5 pC).
 
 For each required full-cohort bound recompute the mean and sample standard
 deviation s at each resolution over the identical declared membership.
