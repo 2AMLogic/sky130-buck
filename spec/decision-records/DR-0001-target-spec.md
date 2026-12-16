@@ -408,7 +408,10 @@ common-mode range (§8, the op-amp delta).
 A linear sum is used because the terms are not shown to be independent
 (root-sum-square would give 2.1 %). Every term but the reference is an
 allocation; the reference term is the one with a sibling behind it, and §8
-says what that is worth.
+says what that is worth. For stretch, spec §0.5 selects the reference
+trim code from the loaded 1.200 V bandgap output at one operating point.
+Measuring upstream of the 2:1 tap preserves the tap-ratio error in the
+divider allocation. Grade closed-loop output accuracy with that code frozen.
 
 ### 5.2 Quiescent current (`IQ`)
 
@@ -666,6 +669,20 @@ cannot sit.
 
 Reading of the comparison:
 
+- **Target thermal protection.** The 250 mA target relies on a board-level
+  cutoff. To size it, record the input current seen by the cutoff and the
+  on-die dissipation waveform through a 5.5 V short, including startup,
+  retries and clearing. Report peak die power, fault energy (integral of
+  die power) and sustained retry-average power. The 2.0 A `OCP` ceiling
+  applies to peak inductor current. Use the actual input-current waveform
+  to establish the protective device's worst-case clearing time, including
+  detection and turn-off. Apply the die power history to the selected
+  board/package thermal response from the hottest allowed starting
+  condition. Verify that the junction stays within its qualified limit
+  through clearing and cooldown, and hold the input off while the fault
+  persists. A continuously limiting supply must meet that junction limit
+  in steady state as well. The cutoff time and allowed watts remain open
+  until item 14 supplies the fault and thermal data.
 - **VOUT coverage.** The named TPS62840 reaches 1.8 V and above, so it does
   not cover this spec's 1.0 V setpoint; only the TPS62841 variant (0.8–1.55 V)
   does. Output ranges are from TI's device comparison table, SLVSEC6D.
@@ -701,7 +718,7 @@ Reading of the comparison:
   recovery comparisons need matched VIN, VOUT, load, slew, mode and
   bandwidth. Report peak excursion and settling time separately. For SW,
   the proposed voltage window applies throughout the trace. Record the
-  peak and duration of each excursion at the ≤ 100 ps edge resolution
+  peak and duration of each excursion after the step-refinement test
   of spec §0.4 before comparing it with a peer's pulsed rating. Compare IQ
   at the same switching state and temperature, and accuracy in the same mode
   and at the same setpoint. Match the startup load and voltage endpoint for
