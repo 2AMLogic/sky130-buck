@@ -1,0 +1,94 @@
+* sky130-buck ideal-switch smoke testbench (circuit fragment).
+*
+* Toolchain and measurement-pipeline check: NOT a claim against any spec row
+* and NOT a power-stage device choice. sim/harness composes this fragment
+* with the pinned sky130 models, the corner section, the temperature and the
+* control block (harness/buck.py smoke_testbench); the fragment supplies
+* only the circuit. Ported from 2AMLogic/gf180-buck sim/buck-ideal/buck.spice
+* (open loop, fixed duty, behavioural half bridge).
+*
+* Voltage domains (CLAUDE.md): vdd_val is VIN, the 3.0 V to 5.5 V input rail
+* the harness sweeps per PVT point; vdd_1v8 is the 1.8 V core rail that sets
+* the logic level of the ideal gate drive.
+*
+* Power stage: an ideal half bridge (voltage-controlled conductances with
+* ideal body diodes, break-before-make with t_dead on each edge), the package
+* (two bond_wire per power net, die-side decoupling as a bench assumption),
+* the external inductor and capacitor (ext_ind, ext_cap from
+* sim/common/lc_parasitics.spice) and an ideal current-sink load. No PDK
+* device sits in this path, so its answer is known: Vout = duty * VIN less
+* the resistive drops, efficiency near one, dead time = t_dead.
+*
+* 5 V device probe: Xhs2 / Xls2, a sky130_fd_pr 5 V-rated half bridge with
+* ideal gate drives, sized arbitrarily, on a rail of at most v_probe_max. It
+* loads the pinned models at every corner (so corner switching has a visible
+* effect) and its terminal voltages are what the terminal overvoltage
+* assertion is measured on. The rail is capped because the 5.5 V
+* model-validity bound on the high-side gate-drain voltage leaves no margin
+* for any switch-node undershoot at VIN = 5.5 V: that question belongs to the
+* design's own stress bench, not to this toolchain check. The probe's gate
+* drive stands in for the level shifter and gate driver the design lacks.
+
+.param vin={vdd_val}
+.param tper=1/f_sw
+.param pwh={duty*tper-t_edge}
+.param pwl={duty*tper+2*t_dead-t_edge}
+.param vg_th={0.5*vdd_1v8}
+.param vg_win={0.1*vdd_1v8}
+
+* Board side: VIN and the load ramp together on a raised cosine, so the
+* LC filter is not rung up and the run settles within t_stop.
+Vsrc vsrc 0 PWL(0 0
++ {0.1*t_ramp} {0.02447*vin} {0.2*t_ramp} {0.09549*vin} {0.3*t_ramp} {0.2061*vin}
++ {0.4*t_ramp} {0.3455*vin} {0.5*t_ramp} {0.5*vin} {0.6*t_ramp} {0.6545*vin}
++ {0.7*t_ramp} {0.7939*vin} {0.8*t_ramp} {0.9045*vin} {0.9*t_ramp} {0.9755*vin}
++ {t_ramp} {vin} {t_stop} {vin})
+
+* Package: VIN, SW and GND nets, two parallel wires each.
+Xwv1 vsrc vin_d bond_wire l={l_wire} r={r_wire}
+Xwv2 vsrc vin_d bond_wire l={l_wire} r={r_wire}
+Xws1 sw_d sw_p bond_wire l={l_wire} r={r_wire}
+Xws2 sw_d sw_p bond_wire l={l_wire} r={r_wire}
+Xwg1 0 gnd_d bond_wire l={l_wire} r={r_wire}
+Xwg2 0 gnd_d bond_wire l={l_wire} r={r_wire}
+Xcd vin_d gnd_d ext_cap c={c_die} esr={esr_die} esl=0
+
+* Ideal half bridge. HS is on for duty*tper from t_dead; LS is off for
+* duty*tper + 2*t_dead around it. The inductor current commutates through
+* the body diodes during the dead time.
+.model dbody d(is=1e-12 n=1 rs=0.01)
+Vgh gh 0 PULSE(0 {vdd_1v8} {t_dead} {t_edge} {t_edge} {pwh} {tper})
+Vgl gl 0 PULSE({vdd_1v8} 0 0 {t_edge} {t_edge} {pwl} {tper})
+Bhs vin_d sw_d I = v(vin_d,sw_d)*(1e-9 + max(0,min(1,(v(gh)-{vg_th})/{vg_win}))/{ron_hs})
+Bls sw_d gnd_d I = v(sw_d,gnd_d)*(1e-9 + max(0,min(1,(v(gl)-{vg_th})/{vg_win}))/{ron_ls})
+Dhs sw_d vin_d dbody
+Dls gnd_d sw_d dbody
+
+* External inductor L + DCR (Vsense is a 0 V source that names its current)
+* and output capacitor C + ESR + ESL; out is the capacitor terminal.
+Vsense sw_p sw_l DC 0
+Xlind sw_l out ext_ind l={l_ind} dcr={dcr}
+Xcout out 0 ext_cap c={c_out} esr={esr} esl={esl}
+
+* Load: ideal current sink on the same raised cosine as VIN.
+Iload out 0 PWL(0 0
++ {0.1*t_ramp} {0.02447*i_load} {0.2*t_ramp} {0.09549*i_load} {0.3*t_ramp} {0.2061*i_load}
++ {0.4*t_ramp} {0.3455*i_load} {0.5*t_ramp} {0.5*i_load} {0.6*t_ramp} {0.6545*i_load}
++ {0.7*t_ramp} {0.7939*i_load} {0.8*t_ramp} {0.9045*i_load} {0.9*t_ramp} {0.9755*i_load}
++ {t_ramp} {i_load} {t_stop} {i_load})
+
+* 5 V device probe. ph = 1 and pl = 1 mean HS on and LS on; both gate
+* drives swing the probe rail, so |Vgs| never exceeds v_probe_max.
+Bpv pv 0 V = min({vdd_val},{v_probe_max})
+Vph ph 0 PULSE(0 1 {t_dead} {t_edge} {t_edge} {pwh} {tper})
+Vpl pl 0 PULSE(1 0 0 {t_edge} {t_edge} {pwl} {tper})
+Bgh2 gh2 0 V = v(pv)*(1 - v(ph))
+Bgl2 gl2 0 V = v(pv)*v(pl)
+Xhs2 sw2 gh2 pv pv sky130_fd_pr__pfet_g5v0d10v5 w={w_probe} l={l_probe}
+Xls2 sw2 gl2 0 0 sky130_fd_pr__nfet_g5v0d10v5 w={w_probe} l={l_probe}
+* Resistive divider load, both legs always present: the conducting device is
+* shunted by one leg, so the harness de-embeds Ron = Rpar*r/(r - Rpar) from
+* the node level. During the dead time the node rests at half the rail
+* instead of through a body diode.
+Rn pv sw2 {r_probe}
+Rp sw2 0 {r_probe}

@@ -26,6 +26,11 @@ this file:
               workspace or grid); --allow-toolchain-drift overrides drift
               with a printed warning but never malformed pins.
 
+One block-specific subcommand is added on top (the EXTENSION POINT below,
+exercised): ``smoke`` runs the ideal-switch smoke bench of sim/common/
+through buck.run_smoke, which skips with an explicit reason when the pinned
+PDK or ngspice is not installed.
+
 Scratch workspaces: every ``run`` / ``selftest`` invocation simulates in its
 own freshly created directory under the scratch parent -- ``--workdir`` when
 given (relative paths resolve against the caller's cwd), else
@@ -55,6 +60,7 @@ import tempfile
 from pathlib import Path
 
 from . import HARNESS_VERSION
+from . import buck as buck_mod
 from . import toolchain as toolchain_mod
 from .corners import (
     Corner,
@@ -560,6 +566,32 @@ def _int_at_least(minimum: int):
     return parse
 
 
+def cmd_smoke(args: argparse.Namespace) -> int:
+    """Run the ideal-switch smoke bench (sim/common/) and grade every point.
+
+    The selection rule is ``run``'s: ``--corners`` when given, else the five
+    process corners. ``--full`` runs the whole process x temperature x VIN
+    grid; the default is the quick subset. With neither the pinned PDK nor
+    ngspice installed the command prints its skip reason and exits 0
+    (``--require-pdk`` makes that exit 1).
+    """
+    try:
+        corners = (
+            parse_corner_list(args.corners) if args.corners is not None
+            else list(buck_mod.PROCESS_CORNERS)
+        )
+    except CornerSelectionError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    return buck_mod.run_smoke(
+        quick=not args.full,
+        corners=corners,
+        workdir=args.workdir or None,
+        allow_toolchain_drift=args.allow_toolchain_drift,
+        require_pdk=args.require_pdk,
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sim-harness", description=__doc__)
     parser.add_argument("--version", action="version", version=f"sim-harness-core {HARNESS_VERSION}")
@@ -604,6 +636,25 @@ def build_parser() -> argparse.ArgumentParser:
                             help="proceed despite toolchain drift (printed as a warning; "
                                  "malformed pins still fail)")
     p_selftest.set_defaults(func=cmd_selftest)
+
+    p_smoke = sub.add_parser("smoke", help="run the ideal-switch smoke bench (sim/common/) "
+                                           "and grade its waveform; skips without the PDK")
+    p_smoke.add_argument("--full", action="store_true",
+                         help="run the whole process x temperature x VIN grid (60 points) "
+                              "instead of the quick subset")
+    p_smoke.add_argument("--corners", default=None,
+                         help="comma-separated corner or corner-set names (default: the five "
+                              "process corners tt,ff,ss,fs,sf)")
+    p_smoke.add_argument("--workdir", default="",
+                         help="parent directory for this run's own scratch workspace "
+                              "(default: sim/_smoke/)")
+    p_smoke.add_argument("--allow-toolchain-drift", action="store_true",
+                         help="proceed despite toolchain drift (printed; malformed pins "
+                              "still fail)")
+    p_smoke.add_argument("--require-pdk", action="store_true",
+                         help="exit 1 instead of skipping when the pinned PDK or ngspice "
+                              "is not installed")
+    p_smoke.set_defaults(func=cmd_smoke)
 
     return parser
 
