@@ -293,9 +293,30 @@ parallel winding capacitance; the capacitor as C in series with ESR and ESL.
   (the resistor's own loss is not; the source level is set as above).
   `EFF` uses the typical 3 mΩ input ESR, and `EFF-LOAD` the 10 mΩ
   endpoint. Every other row drives the board-side VIN pin directly with
-  the specified supply. At fixed pin voltage in steady state, an ideal
-  source directly across the capacitor carries the pulsed input current.
-  Capacitor ripple current and ESR loss are then zero.
+  the specified supply. The source clamps the pins and supplies the DUT's
+  pulsed input current. Initialize the input branch at the starting DC
+  pin voltage with zero current and retain its state through every ramp
+  and hold. With positive ESR its transient decays during a constant-VIN hold.
+- **Direct feed at zero input ESR.** ESR loss is zero, but a ramp can excite
+  persistent current in the 1 nH / 4.7 µF branch. Keep this signed current
+  in the upstream feed measurement. For any constant-pin-voltage window
+  of duration Δt, its contribution to mean feed current is
+  C·[v_C(end) − v_C(start)]/Δt, with v_C measured across the ideal capacitor,
+  positive at the VIN end. Its long-time mean is zero. Bound the magnitude
+  of the finite-window contribution from the lossless solution for the actual
+  pin stimulus. For example, if the hold starts with capacitor voltage v₀
+  and current i₀, the capacitor voltage oscillates about VIN with amplitude
+  A = √[(v₀ − VIN)² + (L/C)·i₀²], giving a phase-independent bound 2CA/Δt.
+  A 0–3.3 V ramp at 1 V/µs from rest gives about 16.45 A peak-to-peak
+  at 2.32 MHz throughout the hold. Over a 1 ms window, 2CA/Δt is
+  1.13 mA. A tighter bound can use the actual window phase. Require the
+  §0.4 numerical interval for integrated branch charge to contain the
+  analytical charge between those boundaries, accounting for timing
+  uncertainty. Include the bounded mean branch current in
+  the §0.4 settling error of any grade using mean feed current, including
+  `IQ` and `IQ-SD`, alongside the numerical and stored-energy checks that
+  apply to that row. Extend the window or leave the result open under
+  §0.7 if the contribution prevents a decision.
 - **Control-rail capacitor** (both sets): 1 µF X7R 10 V 0603 at the VDDC pin
   (row `DEV`). The fixture is fully specified, so two benches load the VDDC
   regulator with the same impedance:
@@ -495,17 +516,12 @@ for that window, respectively.
 This allocates one tenth of the 1 % uniformity tolerance to step convergence.
 Record the timesteps, cycle values and decisions. Require every settling
 decision to agree across those halvings and use the finest trace. Once the
-inter-window drift tests pass, screen for period doubling in each of the three metrics (peak, on-time
-and turn-on spacing). Peak and on-time can be uniform while the spacing
-alternates, so the spacing metric is required.
-Flag a candidate if the higher parity's minimum exceeds the lower parity's
-maximum, the same parity is higher, and the metric exceeds the 1 %
-uniformity tolerance in both windows at all three resolutions.
-When accepting period-one PWM, apply the settling-error rule to the
-uniformity checks for peak current, on-time and turn-on spacing. Every
-spacing must also stay within the 1 % uniformity tolerance of the window's
-mean spacing and agree with the oscillator period, so that one pulse per
-cycle falls at evenly spaced edges.
+inter-window drift tests pass, apply the settling-error rule to the 1 %
+uniformity checks for peak current, on-time and turn-on spacing. Check each
+spacing against both the window's mean spacing and the oscillator period.
+Screen for alternating cycles even inside these tolerances. Flag a
+candidate when the odd and even ranges of any metric are disjoint with
+the same higher parity in both windows at all three resolutions.
 
 For a candidate, continue at the same operating point for at least two
 more consecutive 20-cycle windows. Keep the original oscillator parity
@@ -516,24 +532,40 @@ trajectory approaches a two-cycle orbit. For example, enclose the states
 reached on each parity, verify that one cycle maps each enclosure into
 the other, and bound contraction of the two-cycle return map there.
 Bound the limiting odd and even values O and E of the flagged metric,
-including settling and numerical errors. Require the same higher parity
-as observed and a lower bound on |O − E|/(O + E) strictly above 1 %
-(positive mean). This is the limiting fractional deviation from the
-two-cycle mean. For example, peaks of 1 + 0.02·(−0.999)ⁿ have separated
-parities in the early windows, but both parities approach 1. Peaks of
-1 + 0.02·(−1)ⁿ sustain a 2 % deviation. Pulses of equal width at 488 ns
-and 512 ns spacing with a 500 ns clock have equal peaks and on-times but
-a 2.4 % spacing deviation; they fail, whereas evenly spaced 500 ns pulses
-with the same pulse count pass. If the alternation decays,
-repeat the period-one checks on later windows. If persistence or settling
-remains unresolved, keep the mode check open.
+including settling and numerical errors. A strictly positive lower
+bound on the limiting difference |O − E| establishes distinct cycles
+even inside the 1 % screen. For example, peaks of 1 + 0.02·(−0.999)ⁿ
+have separated parities in the early windows, but both approach 1. Peaks of
+1 + 0.02·(−1)ⁿ sustain a 2 % deviation. If the alternation decays,
+repeat the settling checks on later windows.
 
-Confirmed period doubling at a point requiring period-one PWM fails the
-period-one requirement of `MODE` for that point or sampled die, including
-with one pulse per cycle and a positive CCM valley. Leave dependent
-settled-PWM measurements ungraded under §0.7. If settling or refinement
-is inconclusive and no mode violation is established, leave the affected
-mode check and dependent measurements ungraded.
+**SW fundamental.** Use the reciprocal of the shortest repeat time of the
+complete settled SW voltage waveform. Qualify period-one PWM by establishing
+that the limiting waveform repeats after one oscillator cycle and has one
+distinct switching pulse in that cycle. For a prescribed waveform this can
+be checked directly from all its edges, levels and segments. For a converter,
+one method is to enclose the states that determine SW at a fixed oscillator
+phase after the specified startup. Show that the one-cycle return map takes
+that enclosure into itself and is a contraction there. Its attracting fixed
+point then reproduces the whole cycle under the same drive. Record the basis
+for the repeat period. Agreement of a finite set of edges, widths or peaks
+within tolerance leaves smaller persistent differences possible.
+
+Use these prescribed pulse trains as grader checks with a 500 ns clock,
+identical voltage levels and edge shapes, and positive CCM valley current.
+All four have a mean rate of 2 MHz over 100 clock periods.
+
+| Successive rising-edge spacings | Successive pulse widths | Shortest SW repeat | Expected result |
+|---|---|---|---|
+| 500 ns | 275 ns | 500 ns | Period-one control, 2 MHz |
+| 488 / 512 ns | 275 ns | 1 µs | 1 MHz, fails the spacing screen and period-one PWM |
+| 502 / 498 ns | 275 ns | 1 µs | 1 MHz, fails period-one PWM inside the spacing tolerance |
+| 500 ns | 275 / 276 ns | 1 µs | 1 MHz, fails period-one PWM inside the width tolerance |
+
+A confirmed multi-cycle orbit at a point requiring period-one PWM fails
+`MODE` there. Report the SW repeat period when resolved and leave dependent
+settled-PWM grades open under §0.7. If the limiting period is unresolved,
+leave the mode check and its dependent grades open too.
 
 **PFM settling (both tiers).** Count active high-side pulses in each
 burst, from the first pulse after a skipped opportunity to the next skip.
@@ -1025,15 +1057,12 @@ and report what prevented the bracket from closing.
 For `FSW`, the first graded load is the **upper, confirmed CCM endpoint**.
 Test that endpoint, rated load and each of the tier's tabulated `VACC`
 loads between them. At each load, require all valleys above +1 mA and
-one SW pulse per oscillator cycle for ≥ 100 consecutive settled periods,
-with period-one PWM qualified under §0.4 including turn-on spacing. A
-point that fails period-one leaves its `FSW` grade open: a two-cycle
-spacing pattern has its fundamental at half the pulse rate, so the pulse
-count must not be graded as the SW fundamental.
-Divide the number of complete periods by the elapsed time between the
-first and last SW rising edges. Count the first crossing of half the local
-supply on each commanded high-side pulse. Rated load requires CCM even if the
-bracket cannot be found.
+one SW pulse per oscillator cycle for ≥ 100 consecutive settled periods.
+Apply the SW fundamental rule above to that operating point. Only after
+establishing a one-cycle repeat, divide the number of complete periods by
+the elapsed time between the first and last SW rising edges. Count the
+first crossing of half the local supply on each commanded high-side pulse.
+Rated load requires CCM even if the bracket cannot be found.
 
 **Active-valley resolution.** The +1 mA decision above depends on the
 minimum active-cycle current, so convergence of peak current and high-side
@@ -1164,8 +1193,12 @@ hold it through the run. Start the `SS` clock at the internal UVLO release
 on this **same power-on trace** and record its time and pin voltage. A
 missing or ambiguous release leaves this timing ungraded (§0.7). Retain
 the separate 1 V/ms rising-threshold measurement for each C-rc section,
-temperature, trim code, setpoint and startup load (36 reference ramps per
-tier and startup fixture, shared by the two final VIN values).
+temperature, frozen section trim code, setpoint and startup load. The 12
+sections × 3 temperatures give 36 reference up-ramps **per divider and load**.
+Schedule 36 × 3 divider setpoints × 2 startup loads = **216 reference
+up-ramps per tier and startup fixture**, repeated for each extraction style.
+Record each combination once and reuse its 0–5.5 V slow ramp for both
+final VIN values. Each final VIN still requires its own 1 V/µs power-on trace.
 
 For enable startup, hold VIN at the final value with EN at 0 V, then
 ramp EN linearly from 0 V to the final VIN at 1 V/µs
@@ -1596,10 +1629,11 @@ reference throughout.
 **Frequency trim (both tiers).** Calibrate at 27 °C and VIN 3.3 V once
 per deterministic process section, sampled die or paired control. For
 each legal code, measure the SW fundamental over ≥ 100 consecutive
-settled PWM periods per §0.4, after period-one PWM (including turn-on
-spacing) is qualified for that code; leave a code with unresolved or
-confirmed spacing alternation open. Minimize the absolute difference from
-the tier's nominal frequency using the unrounded measurements. Choose
+settled PWM periods after establishing a one-cycle SW repeat for that code
+under §0.4. If any required code lacks a qualified fundamental, record
+its mode disposition and leave the trim selection and dependent grades
+open. Minimize the absolute difference from the tier's nominal frequency
+using the unrounded measurements. Choose
 the lowest numeric code among resolved equal minima.
 
 Repeat with halved timesteps over the same period indices. Bound each
@@ -1700,10 +1734,11 @@ refine the background step and the §0.4 edge windows at the SW crossings
 together. Use the same ≥ 100 consecutive period indices at each resolution,
 with homologous indices in the two traces of a pair. Interpolate the
 first rising half-local-supply crossing on each commanded pulse, retain
-all crossing times and compute f = period count / (last time − first time)
-in each trace's own clock. Check the CCM criteria and the §0.4 turn-on spacing criteria at each
-resolution. Repeat for the selected-code, rated-load calibration record of each member
-when its frequency enters the drift calculation.
+all crossing times and check the CCM and PWM trace criteria at each
+resolution. Establish the §0.4 one-cycle SW repeat separately for each
+trace before using f = period count / (last time − first time) in its
+own clock. Repeat for each member's selected-code, rated-load calibration
+record when its frequency enters the drift calculation.
 
 On two consecutive halvings require each boundary crossing time to change
 by ≤ 0.1 ns and each resulting frequency by ≤ 0.01 % of nominal. Bound
@@ -1782,7 +1817,7 @@ Record a demonstrated limit or mode violation as a failure of the affected
 row. A dependent quantity can still be ungraded. For example, continuous
 PWM at 0.90 × I_ZC fails `MODE` and leaves `VRIP-PFM` ungraded. Confirmed
 skipping at a required CCM point fails `MODE` and leaves the dependent
-PWM frequency or ripple ungraded. Confirmed period doubling at a required
+PWM frequency or ripple ungraded. A confirmed multi-cycle orbit at a required
 period-one PWM point fails `MODE` for that point or sampled die and
 leaves dependent settled-PWM measurements ungraded (§0.4). An odd/even
 split with unresolved persistence leaves both checks open. A resolved loss
@@ -1881,7 +1916,7 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `VACC` | Output voltage accuracy (DC) | −3 % of the set value | 0 | +3 % of the set value | Mean VOUT across the external output-capacitor terminals (settling §0.4, probes §0.5) over line, load (0–250 mA), temperature, both modes (PWM and PFM), **untrimmed**. Budget: reference ±2.0 % + FB-divider ratio ±0.4 % + error-amplifier offset ±0.3 % + finite loop gain, line and load regulation ±0.3 % = ±3 % (linear sum, decision record §5). Statistical per §0.5 | C-full × load {0, 1, 10, 50, 100, 250 mA}; MC §0.5 | P-T | Proposed ([1](decision-records/DR-0001-target-spec.md#residual-1), [16](decision-records/DR-0001-target-spec.md#residual-16), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `IOUT` | Load current | 0 | 125 mA (mid-point, for efficiency reporting) | 250 mA | DC, with VOUT inside `VACC` | C-full | P-T | Proposed ([16](decision-records/DR-0001-target-spec.md#residual-16)) |
 | `MODE` | Light-load behaviour | PFM pulse-skipping below the zero-current boundary | ideal ΔIL/2 estimate: 34–228 mA over all VOUT setpoints, VIN and L, and 60–203 mA at VOUT 1.8 V | PWM (continuous conduction) above | **Pulse-frequency modulation with zero-current detection**: the converter skips pulses once the inductor valley current would fall below zero; fixed-frequency PWM above that load. Apply the period-one PWM requirement in §0.4. VOUT stays inside ±5 % of the set value during a 0 → 250 mA → 0 load sweep at 100 mA/ms through both boundaries (no limit cycle, no latch at the mode boundary). Forced continuous conduction is rejected (decision record §6). **Measure the boundary at each corner** (§0.4 "Mode of a test point"). Use that measurement to choose mode-dependent test loads | C-full | P-T | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
-| `FSW` | Switching frequency | 1.7 MHz | 2.0 MHz | 2.3 MHz | Fundamental of SW over ≥ 100 consecutive settled PWM periods, from the upper CCM bracket endpoint through rated load (§0.4), with period-one turn-on spacing qualified there. Grade total frequency error over PVT with the code selected by `TRIM-F` held fixed. Budget: temperature ±8 % + supply pushing ±4 % + trim quantisation ±2 % + residual mismatch ±1 % (decision record §5.3) | C-full **and** C-rc, local mismatch, global process and joint MC §0.5 | P-T | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
+| `FSW` | Switching frequency | 1.7 MHz | 2.0 MHz | 2.3 MHz | Fundamental of SW over ≥ 100 consecutive settled PWM periods, from the upper CCM bracket endpoint through rated load, after establishing the one-cycle SW waveform repeat (§0.4). Grade total frequency error over PVT with the code selected by `TRIM-F` held fixed. Budget: temperature ±8 % + supply pushing ±4 % + trim quantisation ±2 % + residual mismatch ±1 % (decision record §5.3) | C-full **and** C-rc, local mismatch, global process and joint MC §0.5 | P-T | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `TRIM-F` | Frequency trim | range ≥ ±30 % of 2.0 MHz; ≥ 31 steps | one-time, at 27 °C and VIN 3.3 V | resolution ≤ 2 % per step | Select one oscillator code per process corner or sampled die, then freeze the code and any sampled parameters per §0.5. Grade global process trim-range fit and local residual mismatch separately from total `FSW` error. This trim applies only to oscillator frequency | MC §0.5 (local mismatch, global process and joint runs) | n/a | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `ILRIP` | Inductor ripple (derived) | 0.069 A p-p | 0.186 A p-p | 0.456 A p-p | **Not a design bound** — the consequence of `VIN`, `VOUT`, `FSW` and the P-T tolerances: ΔIL = VOUT(1 − VOUT/VIN)/(L·f). Min at **VOUT 2.5 V**, VIN 3.0 V / L +20 % / f 2.3 MHz (at VOUT 1.8 V the minimum is 0.119 A p-p); typ at VIN 3.3 V / 2.2 µH / 2.0 MHz; max at VOUT 2.5 V, VIN 5.5 V / L −20 % / f 1.7 MHz (0.405 A p-p at VOUT 1.8 V). Graded as a check that the build matches the arithmetic | C-ex: the combinations named | P-T | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `RON` | Power-stage on-resistance | n/b | exp: 0.23 Ω HS / 0.22 Ω LS | n/b | HS and LS on-resistance at VIN 3.3 V, tt / 27 °C, gate drive per `DEV`, **post-layout including the extracted power-path metal routing resistance**. Reported at every C-full point. Expectation from the device screening and the sizing of decision record §4 | C-full (reported) | n/a (on-die) | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3), [7](decision-records/DR-0001-target-spec.md#residual-7)) |

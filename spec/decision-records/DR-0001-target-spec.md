@@ -564,6 +564,9 @@ PVT* needs `TRIM-F`. The residual budget, each an allocation:
 | Residual mismatch after trim | ±1 % |
 | **Total** | **±15 %** |
 
+Grade the SW fundamental. Establish a one-clock repeat of the settled SW
+waveform for every candidate code and again at each replay point before
+using its edge count to measure frequency (spec §§0.4–0.5).
 Choose each code at 27 °C and VIN 3.3 V, then hold it and the Monte Carlo
 parameter draw fixed across temperature and supply. Calibrate each of the
 12 C-rc sections there before running its six grading points. Spec §0.5
@@ -1092,7 +1095,8 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     period-one PWM at required points. For alternating peaks, on-times or
     turn-on spacing against the oscillator,
     record their evolution in later windows and the bounds on the limiting
-    parity values (spec §0.4). Confirmed period doubling fails
+    parity values, including differences inside the 1 % uniformity
+    tolerance (spec §0.4). A confirmed multi-cycle orbit fails
     `MODE` at that point or die. Leave inconclusive mode traces and
     measurements that require settled PWM ungraded (spec §§0.4, 0.7).
     Check the derived `ILRIP` envelope against switched traces and record
@@ -1107,7 +1111,10 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     non-typical output parts remain outside that coverage.
 18. <a name="residual-18"></a>**Bias, startup and shutdown.** Record settled no-load switching
     current and shutdown leakage at the specified line and temperature
-    points. For `IQ-SD`, retain the refined two-window measurements,
+    points. At zero input ESR on the direct feed, retain the input LC
+    transient and bound its contribution to each feed-current averaging
+    window using the pin-voltage history (spec §0.2).
+    For `IQ-SD`, retain the refined two-window measurements,
     resolve the current-limit decision at bounded points and apply the
     10 nA (P-T) or 5 nA (P-S) convergence tolerance at report-only points
     (spec §0.4). Verify the soft-start ramp, peak current and overshoot under
@@ -1119,7 +1126,8 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     interval. With no observed release, retain the 5.5 V ramp endpoint
     and fail the C-full rising threshold if powered lockout is verified
     through 2.8 V under spec §0.4. Leave falling threshold and hysteresis
-    ungraded in that case. Keep the C-rc rising reference traces.
+    ungraded in that case. Keep the 216 C-rc rising reference traces per
+    tier and startup fixture for each extraction style (spec §0.4).
     For each power-on run, retain the UVLO release on the
     1 V/µs trace used to time the rise to 90 % of setpoint (spec §0.4).
 19. <a name="residual-19"></a>**Physical verification.** Record the floorplan and final macro
