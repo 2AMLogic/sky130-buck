@@ -326,8 +326,8 @@ parallel winding capacitance; the capacitor as C in series with ESR and ESL.
   - *ESR* 0 / 10 / 20 mΩ (min / typ / max), ESL 1 nH.
   - *Connection*: the capacitor sits between the board-side VDDC pin and the
     board-side GND pin. The VDDC pin reaches its die pad through **one** bond
-    wire of the §0.3 per-wire R and L, with the §0.3 0.5 pF pad capacitance to
-    GND. Its return is the GND wire bank of §0.3, so VDDC regulator current
+    wire of the §0.3 per-wire R and L, with the §0.3 pad capacitance to
+    GND (0.5 pF, counted once under the §0.3 pad rule). Its return is the GND wire bank of §0.3, so VDDC regulator current
     returns through that bank, not an ideal node. An ideal die-to-pin
     connection is not allowed in a graded run; a bench that uses one states
     it and grades nothing.
@@ -375,14 +375,21 @@ values divided by N. At typical values the target uses 0.050 Ω and 1.0 nH,
 and stretch uses 0.025 Ω and 0.50 nH. Model pad capacitance as a shunt to the
 board-side GND pin in both fixtures. Connect one 0.5 pF capacitor from each of
 the die-side VIN, SW and GND pads to that pin. The ground-pad capacitor is in
-parallel with the GND wire bank.
+parallel with the GND wire bank. **Count pad capacitance once, on every pad
+(VIN, SW, GND, VDDC and FB).** The pad-model boundary is the die-side pad
+node; its return is the board-side GND pin. When the extracted netlist already
+contains that pad's capacitance to ground or to the GND net (a drawn pad
+structure, or a pad-ring extraction), omit that pad's 0.5 pF shunt, use the
+extracted value in its place and record it per pad. Otherwise the 0.5 pF shunt
+is the only pad capacitance. A run records, for each of the five pads, which
+of the two applies; a run that cannot tell leaves its `VABS` and `DT` grades
+open (§0.7). The wire-bank/pad period and `tmax` ceiling of §0.4 use the
+pad capacitance actually in the graded netlist.
 
 **Feedback pin.** The board-side FB node (the divider tap of §0.2) reaches
 the die-side FB pad through **one** wire with the run's per-wire R and L, like
 the VDDC wire. Connect one 0.5 pF capacitor from the die-side FB pad to the
-board-side GND pin. Count pad capacitance once: when an extracted netlist
-already contains the FB pad capacitance, use that value in place of the 0.5 pF
-shunt and record it. Use this FB network in every fixture with the §0.2
+board-side GND pin, under the same count-once rule as the power pads above. Use this FB network in every fixture with the §0.2
 divider, including the averaged, switched and Monte Carlo `LOOP` grades.
 
 **Package selection.** This fixture assumes the same wire geometry on VIN,
@@ -665,7 +672,7 @@ Unbounded storage or an unresolved window leaves the point ungraded (§0.7).
 
 **Switching-edge convergence (`VABS` and `DT`, both tiers).** The target
 typical 1 nH wire bank and 0.5 pF pad alone have a period of about 140 ps
-(2π√LC). For each fixture start with an ngspice maximum internal time step
+(2π√LC; with a different graded pad capacitance, recompute it from that value). For each fixture start with an ngspice maximum internal time step
 (`tmax`) of at most 100 ps and at most one twentieth of its wire-bank/pad
 period. Save every accepted solver point through the complete commutation,
 charge tails and subsequent ringing. Use the loaded circuit with the
