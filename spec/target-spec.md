@@ -149,8 +149,14 @@ style and grade each population separately.
 Grade each **C-full** row at its worst combination of §0.2 external-part
 tolerances. For deterministic `LOOP`, `TRAN` and `TRAN-LINE`, report the
 worst result over the 145 named fixtures. That claim covers only this set.
-For `VACC` and `SS`, the worst-combination claim covers only each row's own
-fixture set plus the 16 VDDC-endpoint runs of §0.2. A VDDC endpoint combined
+For `VACC` and `SS`, the worst-combination claim covers only the **17 base
+output-part tuples** below plus the 16 VDDC-endpoint runs of §0.2, 33 fixtures
+per tier, corner, setpoint and load. The base tuples are the 16 combinations
+of minimum and maximum output L, output C, inductor DCR and output ESR, plus
+the all-typical tuple. Hold input C at 4.7 µF, input ESR at 3 mΩ, VDDC
+C/ESR at 1.0 µF / 10 mΩ and the §0.3 package at its typical pair (0.10 Ω,
+2.0 nH) in all 17. Both tiers use the same rule with their own P-T or P-S
+values. Report the tuple giving each worst result. A VDDC endpoint combined
 with non-typical output parts (for example 0.5 µF at VDDC with a 5 µF
 output capacitor) is not run for those rows and is ungraded, unless a
 decision record shows how the tested fixtures bound it.
@@ -295,8 +301,8 @@ parallel winding capacitance; the capacitor as C in series with ESR and ESL.
     `LOOP`, `TRAN` and `TRAN-LINE` cover only these 129 + 16 = **145**
     fixtures. A VDDC endpoint combined with non-typical output parts remains
     ungraded. The shared ground return can couple the two responses. `VACC`, `SS` and
-    `DEV` do not use the 129-fixture set: each runs its own fixtures plus the
-    same 16 runs. Report the worst result over the whole set. Record C, ESR
+    `DEV` do not use the 129-fixture set: `VACC` and `SS` run the 17 base tuples of
+    §0.1 plus the same 16 runs, and `DEV` runs its own fixtures plus them. Report the worst result over the whole set. Record C, ESR
     and the VDDC wire R/L with each grade.
 - **Excluded from every efficiency number**: inductor core and AC (skin /
   proximity) loss, and capacitor dielectric loss beyond ESR. They are not
@@ -1065,7 +1071,10 @@ reference throughout.
 **Frequency trim (both tiers).** Select the code closest to the tier's
 nominal frequency at 27 °C and VIN 3.3 V, once per deterministic process
 corner or Monte Carlo die. Use VOUT 1.8 V, the tier's typical fixture and
-rated load (250 or 500 mA). Retain that code and, for Monte Carlo, the same
+rated load (250 or 500 mA). The **typical fixture** is the single
+all-typical tuple of the §0.5 loop mismatch fixtures: nominal L and typical
+DCR (2.2 µH / 100 mΩ or 1.0 µH / 60 mΩ), output C/ESR 8 µF / 3 mΩ,
+input C/ESR 4.7 µF / 3 mΩ, VDDC 1.0 µF / 10 mΩ and the typical package. Retain that code and, for Monte Carlo, the same
 sampled device-parameter draw at every test temperature and VIN. Use the same
 seed list at all three temperatures within each local-mismatch MOS corner.
 
@@ -1092,8 +1101,11 @@ seed list at all three temperatures within each local-mismatch MOS corner.
 
 **Frequency replays at the supply endpoints.** For each 3.3 V local or
 joint mismatch cell, replay the same enabled dies and their corresponding
-controls at 3.0 V and 5.5 V, at the same temperature, setpoints and
-passive fixtures as the 3.3 V frequency grade. Freeze their individual
+controls at 3.0 V and 5.5 V, at the same temperature and setpoints as the 3.3 V
+frequency grade. The 3.3 V grading tuple for each tier is the typical
+fixture of the frequency trim above, the only tuple used for post-trim
+`FSW` and `TRIM-F` Monte Carlo grades. Reuse that tuple at both VIN
+endpoints, and record it with each measured CCM bracket and statistic. Freeze their individual
 codes and sample draws. Use the ordinary regulation setpoints and zero
 reference offset. The 3.0 V high-duty `DT` runs use a separate stimulus.
 
