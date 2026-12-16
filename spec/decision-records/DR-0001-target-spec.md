@@ -23,6 +23,9 @@ and the rows are ratified in a subsequent decision record.
   C-skew calibration, the `sf_mm`/`fs_mm` stimulus and variation-witness
   coverage; the `PVT`, `DT` and `MC` rows and README account for C-skew. No
   row bound changed.
+- **Revision 2026-12-16c** (EE review of `88e557f`): spec §§0.4–0.5
+  retain shared shoot-through charge constraints when grading points
+  and dies.
 - **Specification**: [`../target-spec.md`](../target-spec.md)
 - **Supersedes**: the README's DRAFT target table, with the stretch ripple change documented in §2.
 - **Author**: Builder agent (drafted per #1).
@@ -141,12 +144,14 @@ For each commanded transfer and idle restart, integrate the excess direct
 channel current attributable to that event under spec §0.4. With currents
 positive VIN → SW (HS) and SW → GND (LS), the common through-current is
 max(0, min(I_HS, I_LS)). Follow the saved tail across the 50 ns or
-next-command boundary. Bound background leakage and the charge from
-other commands on each shared segment, then bound the event's remaining
-charge beyond the record. Grade the resulting interval against the
-inclusive 0.25 nC maximum. A lower bound above it establishes failure,
-an upper bound at or below it establishes a pass, and an interval
-admitting both outcomes leaves the charge grade open under spec §0.7.
+next-command boundary. Bound background leakage, retain the joint
+allocation constraints on each shared segment, and bound the event's
+remaining charge beyond the record. Apply the inclusive 0.25 nC
+per-edge limit under spec §§0.4–0.5. With a feasible set of allocations,
+the point or die fails if every allocation puts some required edge
+above the limit, even when the trace cannot identify that edge. Pass
+the charge check when every allocation meets all required limits.
+Otherwise leave the charge grade open under spec §0.7.
 Use channel currents separated from diode, gate and capacitive currents.
 Report the worst charge and gate-overlap interval by direction. For an
 idle restart, apply the zero-overlap and per-edge charge limits and report

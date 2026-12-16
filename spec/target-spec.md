@@ -760,11 +760,10 @@ ringing current through the new command. Integrate that bound over the
 shared segment to cap the prior edge's contribution and subtract that cap
 when bounding the new edge from below. Include any other contributing
 edges in O_hi. Using a replay with a command suppressed requires evidence
-that its bounds cover the actual switching states. Each possible allocation must share the measured excess
-among the contributing events once. The same ambiguous charge can enter
-several events' upper bounds. It cannot be counted as certain charge for
-each. For example, 252 pC of measured excess with 0–4 pC attributable to
-a preceding edge gives [248, 252] pC for the new edge. If the preceding
+that its bounds cover the actual switching states. Keep the joint
+constraints below alongside the per-event bounds. For example, 252 pC
+of measured excess with 0–4 pC attributable to a preceding edge gives
+[248, 252] pC for the new edge. If the preceding
 edge is established to supply all 4 pC, the new edge contributes 248 pC.
 
 *Charge beyond the record.* Sum the event's segment bounds through the
@@ -781,13 +780,50 @@ upper bound. For example, an isolated edge has accumulated 249 pC at
 50 ns. Another 100 ns at 0.020 mA adds 2 pC. The resulting 251 pC
 lower bound already establishes failure, even if more tail follows.
 
-*Decision.* Sum the leading, in-window and trailing contributions once
-per edge. Widen the summed bounds for the §0.4 numerical errors,
-including integration and boundary locations, and apply the switching-edge
-refinement checks to each finite endpoint. Compare the unrounded
-interval [Q_lo, Q_hi] with the inclusive 250 pC maximum. Pass when
-Q_hi ≤ 250 pC, fail when Q_lo > 250 pC, and otherwise leave the charge
-grade open (§0.7). Apply this decision even without a quiet interval.
+*Joint allocation.* For each segment s keep a nonnegative charge
+q(s,e) for each command e that could contribute. Constrain their sum
+on s to [E_lo, E_hi] and apply the independently supported bounds on
+individual contributions and on the sums for other commands. A command
+can be excluded only when the evidence rules out its contribution.
+Include possible contributors outside the group being graded, such as
+prior commands whose tails reach the grading window. For each edge e,
+its total Q(e) is the sum of its segment contributions and any charge
+outside the saved trace. Represent omitted leading charge and the
+remaining charge by variables within their supported bounds. Include
+each contribution once. Use zero for an unsupported lower bound and
+leave an unsupported upper bound unbounded.
+
+*Decision.* Apply the §0.4 numerical error bounds to the allocation
+constraints, including integration and boundary locations. For one edge
+or a group G of edges, bound its maximum charge over the same feasible
+allocations. The lower endpoint is the minimum possible t subject to
+Q(e) ≤ t for every e in G. The upper endpoint is the largest possible
+Q(e) over the edges in G, or +∞ if any is unbounded. A linear program
+can compute these bounds. Keep the constraints for contributors outside
+G and apply no charge limit to them in this calculation. Check that
+the measured constraints are feasible before comparing with the limit.
+Inconsistent evidence leaves the affected grade open. Preserve any
+failure established independently. Apply the switching-edge refinement
+checks to each finite endpoint and require the decision to agree across
+the three matched traces. Allow for solver error in the bounds.
+
+Compare the unrounded interval with the inclusive 250 pC maximum.
+Pass when its upper bound is at most 250 pC. Fail when its lower bound
+exceeds 250 pC, which means no supported allocation can keep every edge
+in G within the limit. Otherwise leave the charge grade open (§0.7).
+At each point apply this test to all required transfers and restarts
+together, even when the failing edge cannot be identified. Also retain
+the individual grades. Apply these decisions even without a quiet interval.
+
+For example, suppose two required transfers are the only possible
+contributors to a shared segment with at least 502 pC of excess after
+leakage and numerical uncertainty. Either transfer alone can have a
+lower bound of zero. Together they require a maximum of at least 251 pC,
+so the point or die fails `DT` without attribution to either transfer.
+If the total were exactly 500 pC with no other contributions, the
+250 pC/250 pC split would meet both limits, and the possible uneven
+splits would leave the charge grade open.
+
 For example, suppose independent leakage and ownership bounds establish
 at least 2 pC before the mark and 249 pC after it, including numerical
 uncertainty. The 251 pC lower bound fails even without a 5 ns baseline.
@@ -796,7 +832,8 @@ If the leading contribution is only known to be 0–2 pC and the rest is
 If neither the trace nor independent evidence bounds the excess on a
 segment, carry [0, +∞] for it and retain any failure established elsewhere
 on the edge. Record the background evidence, command and integration
-boundaries, segment and remainder bounds, and the resulting interval.
+boundaries, segment and remainder bounds, eligible commands and joint
+constraints, and the resulting intervals and decisions.
 Apply the same rule to both transfer directions and to the first HS
 turn-on after each idle. For each restart, also grade zero overlap using
 the DR §3.1 on-interval unions. Record overlap and charge separately.
@@ -1449,8 +1486,8 @@ sections), one enables only global process variation (`mc_pr_switch`, the
 
   - A commanded transfer makes that direction applicable to the die.
     Preserve every resolved edge grade. If any required edge is missing
-    or unresolved, the affected per-die grade is ungraded unless a
-    resolved edge already establishes failure.
+    or unresolved, the direction's per-die grade is ungraded unless an
+    individual or joint check establishes failure in that direction.
   - If an allowed mode has no commanded transfer in a direction anywhere
     in the complete, valid grading window, mark that direction
     inapplicable to the die. For example, single-pulse PFM
@@ -1467,13 +1504,18 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   requires at least 300 attempts per cell. When all attempted dies are
   applicable, the direction requires the full cohort. Each die
   supplies its minimum and maximum dead time, maximum overlap duration
-  and maximum integrated through-charge. For charge, take
-  [max(Q_lo), max(Q_hi)] over all required edges in the group, including
-  those with uncertain ownership. A missing required edge contributes
-  [0, +∞]. Apply the inclusive §0.4 decision to this interval. A proven
-  violation on one edge therefore survives an open grade on another.
-  Carry the full per-die interval into the cohort uncertainty calculation
-  below. For each quantity, require a resolved value from every die
+  and maximum integrated through-charge. For charge, use the §0.4
+  joint allocation interval for the required edges in that direction.
+  Include all possible contributors on shared segments, including
+  other directions and restarts. A missing required edge with no
+  supported charge bounds contributes [0, +∞]. At each operating
+  point and fixture, also apply the joint test across all required
+  transfers and restarts on the die. If no allocation satisfies their
+  limits together, fail `DT` on that die even when the failing direction
+  or restart is unresolved. Keep the separate grades for the directions
+  and restarts.
+  Carry each direction's full per-die interval into its cohort uncertainty
+  calculation below. For each quantity, require a resolved value from every die
   before computing its mean and sample standard deviation. Compare mean − 3σ
   to each lower limit and mean + 3σ to each upper limit. Apply the §0.5
   numerical uncertainty rule to each sample endpoint and leave it open while
@@ -1932,8 +1974,11 @@ split with unresolved persistence leaves both checks open. A resolved loss
 of CCM during a required `LOOP` step also fails `MODE` and leaves the model
 comparison ungraded, including on a sampled die. Likewise, a settled,
 edge-converged high-duty trace at the prescribed output and load that
-shows a cycle without positive low-side on-time fails `DT` (§0.5). Missing
-or inconclusive evidence leaves the affected check ungraded.
+shows a cycle without positive low-side on-time fails `DT` (§0.5).
+A resolved joint charge violation fails `DT` at the point or on the
+sampled die even when the individual offending edge is unknown
+(§§0.4–0.5). Missing or inconclusive evidence leaves the affected check
+ungraded.
 A converged soft start that stays below 90 % through its resolved deadline
 fails `SS` timing even when a later crossing has yet to be observed (§0.4).
 A resolved powered lockout through VIN 2.8 V on a complete up leg fails
