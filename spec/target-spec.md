@@ -193,12 +193,15 @@ parallel winding capacitance; the capacitor as C in series with ESR and ESL.
   Use identical fixtures in the switched and averaged models. Report the
   external and package values giving each worst result. Use the all-typical
   fixture for the separate mismatch `LOOP` distributions in §0.5.
-- **ESL convention (ripple rows).** The ESL term of `VRIP` is the full peak-to-peak
-  of the ESL voltage square wave, ESL × VIN(max) / L(min) = ESL × (VIN − VOUT)/L +
-  ESL × VOUT/L, with L at its −20 % tolerance: 1 nH × 5.5 V / 1.76 µH = **3.13 mV**
-  (P-T), 1 nH × 5.5 V / 0.8 µH = **6.88 mV** (P-S). The wave is at fsw, so the 20 MHz
-  `VRIP` filter does not remove it; it is added linearly to the ΔIL/(8fC) and ESR
-  terms (a conservative upper bound).
+- **ESL convention (ripple rows).** For ideal triangular CCM current, the
+  ESL voltage is a square wave with peak-to-peak value ESL × VIN(max) / L(min).
+  With L at its −20 % tolerance this gives 1 nH × 5.5 V / 1.76 µH =
+  **3.13 mV** (P-T) and 1 nH × 5.5 V / 0.8 µH = **6.88 mV** (P-S).
+  Adding it to the ideal ΔIL/(8fC) and ΔIL × ESR terms bounds the sum of
+  those three ideal components. The 3 pF winding branch also drives
+  current through the output ESL at switching edges, and the 20 MHz
+  filter only attenuates that contribution. Grade ripple from the
+  filtered capacitor-terminal waveform of the full fixture (§0.4).
 - **Current-dependent inductor (`OCP`).** Use the same bias law from
   rated-load settling through the current-limit ramp and hold, and
   throughout each short and recovery. Set L₀ to the fixture's rated-load
@@ -239,8 +242,9 @@ parallel winding capacitance; the capacitor as C in series with ESR and ESL.
   return. From the positive terminal (VOUT) to FB use 400 kΩ, 1.20 MΩ or
   1.90 MΩ at 1.0, 1.8 or 2.5 V, respectively. At 0.600 V across the
   lower resistor the divider draws 1 µA. Include it in no-load input energy.
-  Use the resistor endpoints defined in §0.5 for the external contribution
-  to `VACC`.
+  Use the absolute resistor values defined in §0.5 to grade the external
+  contribution to `VACC`. Apply the physical-divider checks in §0.5
+  before extending a fixture grade to a selected divider.
 - Use the 5–12 µF effective output-capacitance envelope at 1.0, 1.8 and
   2.5 V in both fixture models, including the DC bias allowed by `VACC` and
   the temperature range. Qualify the selected part against **both ends** of
@@ -846,10 +850,9 @@ about 0.34 ns) is shorter than the T/200 step, so the peak deviation and the
 band-entry instant depend on sampling. Grade the peak deviation on the
 unfiltered capacitor-terminal trace, and the band crossings, the
 confirmation interval and the post-deadline excursion maximum below on the
-same trace after the 20 MHz low-pass of the filter definition (the
-filter removes the C·dV/dt and ESL steps that `VRIP` also excludes; the
-±18 mV and ±36 mV half-widths are of the order of the unfiltered edge
-artifact). Use the T/200 step plus the `VABS`/`DT` refinement
+same trace after the 20 MHz low-pass of the filter definition. As in
+`VRIP`, the filter attenuates the C·dV/dt and ESL edge contributions.
+Use the T/200 step plus the `VABS`/`DT` refinement
 window (starting `tmax` as in the `SS` rule below) around every SW edge and
 around each candidate peak and band crossing over the full observation,
 through at least the row's deadline and the end of any confirmation interval.
@@ -1126,9 +1129,12 @@ threshold-reaching pulse, including events inside leading-edge blanking.
   through blanking and any recrossings. Stop at the first attainment of
   the largest subsequent series-inductor current through commutation to
   freewheel. Record both timestamps, sense and latch events, peak current
-  and delay. Check the absolute inductor peak over the whole pulse even
-  if either timestamp is missing. Use the same probes and definitions for
-  the ramp, named faults, retries, enabled dies and paired controls.
+  and delay. For the conditional estimate in DR §4.2, also bound the
+  series-inductor current at the timing origin and the voltage across the
+  inductive element through the peak. Check the absolute inductor peak
+  over the whole pulse even if either timestamp is missing. Use the same
+  probes and definitions for the ramp, named faults, retries, enabled
+  dies and paired controls.
 
 A resolved excursion above the upper trip current while the unblanked
 sense input remains below threshold on the rising active pulse fails the
@@ -1656,9 +1662,9 @@ Widen each finest mean ± 3s endpoint by mean(u) +
 The second bounds the change in 3s because subtracting the mean cannot
 increase the Euclidean norm of the error vector. Require the widened
 endpoint and all three estimates to give the same decision against its
-applicable limit. The AC `LOOP` statistics come from the averaged model and
-have no timestep ladder: for them the widened endpoint alone (with u the
-contact-bracket width) decides, and "all three estimates" does not apply.
+applicable limit. For AC `LOOP`, use the widened endpoint for the direct
+limit comparison and the contact intervals for the cohort failure check
+below. The averaged model has no timestep ladder.
 For an ambiguous individual or cohort decision, halve the timestep again
 or refine the AC contact brackets, as applicable. Extend any run whose
 remaining settling error limits the decision. This widening covers
@@ -1718,6 +1724,13 @@ give three certificates.
   mean and 3s ≥ 3√(149 × 200² / (2 × 299)) pC, above 299 pC. The
   upper endpoint fails the inclusive 250 pC limit.
 
+For an AC phase-margin example, take 150 dies at 50° and 150 in [56°, 60°].
+Every individual meets 45°. With the bracket width as u, the widened
+mean − 3s interval is about [31.48°, 52.48°]. Let h be the mean of the
+second group. The full mean is (50° + h)/2 and the between-group
+variation alone gives s ≥ (h − 50°)/2. Thus mean − 3s ≤ 100° − h ≤ 44°
+for every completion. The lower endpoint fails.
+
 **Feedback-divider accuracy (both tiers).** The external divider contributes
 at most ±0.20 % to VOUT through the feedback gain 1 + R1/R2. Keep R2 (FB to
 the output capacitor's board-side GND return) at 600 kΩ and set R1
@@ -1729,11 +1742,23 @@ the output capacitor's board-side GND return) at 600 kΩ and set R1
 | 1.8 V | 1196.4 kΩ | 1200 kΩ | 1203.6 kΩ |
 | 2.5 V | 1895 kΩ | 1900 kΩ | 1905 kΩ |
 
-These pairs represent the ratio endpoints. Qualify the physical divider's
-gain over its specified part tolerances and temperature against this
-envelope. Allocate ±0.199 % to the loaded on-chip tap ratio relative to
-its nominal 1/2. The product of the external gain and tap factors then
-stays within the combined ±0.4 % allocation (DR §5.1).
+These are the absolute resistor pairs used to grade the external gain
+envelope. At the nominal 1.8 V values, R1 ∥ R2 = 400 kΩ, giving a 200 ns
+time constant with the §0.3 0.5 pF FB pad shunt before additional
+parasitics. Scaling both resistors by the same factor preserves the
+divider ratio and changes the time constant, divider current and
+voltage error due to FB input current. To extend a fixture result to
+selected parts, show that the external gain stays within ±0.20 % over
+part tolerances and temperature. Bound the additional effects of both
+absolute resistances, including FB loading and the pad response, within
+the available margins for the affected grades. Alternatively, replay
+the affected grades with the selected parts over their resistance
+ranges. Keep physical-divider coverage open until one of these checks
+establishes it.
+
+Allocate ±0.199 % to the loaded on-chip tap ratio relative to its nominal
+1/2. The product of the external gain and tap factors then stays within
+the combined ±0.4 % allocation (DR §5.1).
 
 Grade both endpoints at every required deterministic or statistical
 `VACC` point, including each die and its controls, with zero injected
@@ -1747,6 +1772,17 @@ against the tap allocation.
 Form separate distributions of each quantity by cell, setpoint, load,
 fixture and divider endpoint. Keep the chip variation and trim codes
 fixed between the two endpoint runs.
+
+Report the tested loads and their individual and applicable statistical
+`VACC` grades in each tier. A full-load-range pass requires evidence that
+bounds the settled output error within the tier's limit over every
+interval between tested loads, under the prescribed conditions including
+both modes and their transitions. Preserve a resolved failure anywhere
+in the specified range. The separate ±5 % `MODE` sweep cannot establish
+those bounds. For example, at a 1.8 V setpoint, a settled curve with
+linear segments from 1.800 V at 50 mA to 1.872 V at 75 mA and back to
+1.800 V at 100 mA, flat elsewhere, passes the accuracy limit at both
+tiers' tabulated loads. Its 4 % excursion fails both full-range limits.
 
 At **each** divider endpoint, on deterministic points, enabled dies and
 controls, integrate VOUT, Vtap and Vraw by trapezoids on accepted solver points
@@ -1781,21 +1817,24 @@ checks to each die. For each tier, cell, setpoint, load and extraction style,
 use one minimum phase margin, one lowest crossover and one highest crossover
 per enabled die. Compare the lower 3σ endpoints of the first two quantities
 with their lower limits and the upper 3σ endpoint of the highest crossover
-with the upper band edge. Apply the §0.5 numerical uncertainty rule to
-each sample endpoint, propagating each die's contact brackets as its u.
-Leave an endpoint open while its widened interval straddles its limit.
+with the upper band edge. Widen each sample endpoint using the propagated
+contact-bracket widths as u.
 
 For gain margin, use **one reciprocal linear gain margin** q per die for
 the cohort statistic. It is the largest |L| at a negative-real contact,
 or zero if complete coverage proves there are none. Thus 10 dB gives
 q = 10^(−10/20) ≈ 0.31623, 20 dB gives 0.1 and +∞ gives 0. Use this
-scale for finite, mixed and entirely unbounded cohorts. Require both
-each q and the widened mean(q) + 3 × sample standard deviation(q) endpoint
-≤ 10^(−10/20), with q's bracket as u.
+scale for finite, mixed and entirely unbounded cohorts. A pass requires
+each q and the upper end of the widened mean(q) + 3 × sample standard
+deviation(q) endpoint to be ≤ 10^(−10/20), with q's bracket as u.
 Report individual dB margins, finite and unbounded counts, and the
 statistic on q. An incomplete search leaves the individual grade ungraded.
-Apply the cohort failure check above before leaving the full-cohort
-statistic open (§0.7). Keep disabled controls separate.
+For phase margin, both crossover endpoints and reciprocal gain margin,
+apply the cohort failure check above to the supported contact intervals
+before leaving any endpoint or joint AC grade open. This includes a
+widened interval that straddles its limit or cannot be computed. Record
+proven failures and leave any unresolved grades open (§0.7). Keep
+disabled controls separate.
 
 For the transient comparison, group enabled dies by tier, cell, setpoint,
 step direction, trigger and extraction style. Grade peak deviation and
@@ -2083,6 +2122,9 @@ unobserved. Keep the independent, unfiltered peak grade.
   and endpoint frequency statistics and the required `VACC` and `LOOP`
   distributions in §0.5 are mandatory in each applicable cell.
   A row passes once all its required individual and statistical grades pass.
+  For full-range `VACC`, this includes the evidence between tested loads
+  required by §0.5. Report the tested-load result when full-range coverage
+  remains open.
 - At a conditional tabulated frequency load or for a dead-time direction,
   determine applicability per die or pair using §0.5. If all members
   are applicable, the full-cohort rule applies. If any member is known
@@ -2144,7 +2186,7 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `VABS` | Switch-node limits and signed device stress | −1.0 V (SW valley) | n/b | 6.5 V (SW peak) | Measure SW and every terminal pair at the local device pins through switching and bond-wire ringing using the switching-edge convergence test of §0.4. Apply the four signed windows and reverse-conduction checks in §0.6. Limit the power gate swing to 5.0 V at every VIN. Keep core devices off VIN, SW, power gates and nodes above 1.95 V | C-full, loads 0, 50 mA, 250 mA | P-T, §0.3 | Proposed ([7](decision-records/DR-0001-target-spec.md#residual-7), [12](decision-records/DR-0001-target-spec.md#residual-12)) |
 | `DEV` | Power-stage and device flavors | HS `sky130_fd_pr__pfet_g5v0d10v5`; LS `sky130_fd_pr__nfet_g5v0d10v5`; every device touching VIN, SW or a power gate is `*_g5v0d10v5`; controller `*_01v8` on an internal 1.8 V rail | — | — | High-side PMOS (gate swings between VIN and VIN − VDRV, no bootstrap), low-side NMOS, both 5 V-rated. Two internal rails: **VDDC = 1.8 V ± 5 %** (1.71–1.89 V) for the controller, from a regulator whose pass device is `pfet_g5v0d10v5`, decoupled by the §0.2 control-rail capacitor at a VDDC pin; and **VDRV**, a VIN-derived gate-drive rail clamped to ≤ 5.0 V at every VIN (decision record §3), for the power-gate drivers, which the 1.8 V logic drives through `*_g5v0d10v5` level shifters. Rationale in decision record §3 and §5 | n/a (design choice) | control-rail capacitor, §0.2 | Proposed ([2](decision-records/DR-0001-target-spec.md#residual-2), [7](decision-records/DR-0001-target-spec.md#residual-7), [10](decision-records/DR-0001-target-spec.md#residual-10)) |
 | `VOUT` | Regulated output voltage | 1.0 V (lowest divider-set value) | 1.800 V | 2.5 V (highest divider-set value) | Divider-set by two external resistors from VOUT to FB to GND; graded at 1.0, 1.8 and 2.5 V unless the row names 1.8 V. Internal reference 0.600 V at FB (decision record §5) | C-full | P-T | Proposed ([15](decision-records/DR-0001-target-spec.md#residual-15), [16](decision-records/DR-0001-target-spec.md#residual-16)) |
-| `VACC` | Output voltage accuracy (DC) | −3 % of the set value | 0 | +3 % of the set value | Mean VOUT across the external output-capacitor terminals (settling §0.4, probes §0.5) over line, load (0–250 mA), temperature, both modes (PWM and PFM), **untrimmed**. Budget: reference ±2.0 % + FB-divider ratio ±0.4 % + error-amplifier offset ±0.3 % + finite loop gain, line and load regulation ±0.3 % = ±3 % (linear sum, decision record §5). Statistical per §0.5 | C-full × load {0, 1, 10, 50, 100, 250 mA}; MC §0.5 | P-T | Proposed ([1](decision-records/DR-0001-target-spec.md#residual-1), [16](decision-records/DR-0001-target-spec.md#residual-16), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
+| `VACC` | Output voltage accuracy (DC) | −3 % of the set value | 0 | +3 % of the set value | Design target over line, load (0–250 mA) and temperature in PWM and PFM, **untrimmed**. Grade settled mean VOUT across the external output-capacitor terminals at the listed loads (§§0.4–0.5). The full-range grade stays open pending bounds between those loads (§0.5). Budget: reference ±2.0 % + FB-divider ratio ±0.4 % + error-amplifier offset ±0.3 % + finite loop gain, line and load regulation ±0.3 % = ±3 % (linear sum, decision record §5). Statistical per §0.5 | C-full × load {0, 1, 10, 50, 100, 250 mA}; MC §0.5 | P-T | Proposed ([1](decision-records/DR-0001-target-spec.md#residual-1), [16](decision-records/DR-0001-target-spec.md#residual-16), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `IOUT` | Load current | 0 | 125 mA (mid-point, for efficiency reporting) | 250 mA | DC, with VOUT inside `VACC` | C-full | P-T | Proposed ([16](decision-records/DR-0001-target-spec.md#residual-16)) |
 | `MODE` | Light-load behaviour | PFM pulse-skipping below the zero-current boundary | ideal ΔIL/2 estimate: 34–228 mA over all VOUT setpoints, VIN and L, and 60–203 mA at VOUT 1.8 V | PWM (continuous conduction) above | **Pulse-frequency modulation with zero-current detection**: the converter skips pulses once the inductor valley current would fall below zero; fixed-frequency PWM above that load. Apply the period-one PWM requirement in §0.4. VOUT stays inside ±5 % of the set value during a 0 → 250 mA → 0 load sweep at 100 mA/ms through both boundaries (no limit cycle, no latch at the mode boundary). Forced continuous conduction is rejected (decision record §6). **Measure the boundary at each corner** (§0.4 "Mode of a test point"). Use that measurement to choose mode-dependent test loads | C-full | P-T | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `FSW` | Switching frequency | 1.7 MHz | 2.0 MHz | 2.3 MHz | Fundamental of SW over ≥ 100 consecutive settled PWM periods after establishing the one-cycle repeat. Grade the upper CCM bracket endpoint, rated load and tabulated `VACC` loads at or above the endpoint (§§0.4–0.5). Coverage between tested loads stays open. Grade total frequency error over PVT with the code selected by `TRIM-F` held fixed. Budget: temperature ±8 % + supply pushing ±4 % + trim quantisation ±2 % + residual mismatch ±1 % (decision record §5.3) | C-full **and** C-rc, local mismatch, global process and joint MC §0.5 | P-T | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
@@ -2153,7 +2195,7 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `RON` | Power-stage on-resistance | n/b | exp: 0.23 Ω HS / 0.22 Ω LS | n/b | HS and LS on-resistance at VIN 3.3 V, tt / 27 °C, gate drive per `DEV`, **post-layout including the extracted power-path metal routing resistance**. Reported at every C-full point. Expectation from the device screening and the sizing of decision record §4 | C-full (reported) | n/a (on-die) | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3), [7](decision-records/DR-0001-target-spec.md#residual-7)) |
 | `EFF` | Peak conversion efficiency | 86 % | exp: 92.4 % (nominal PWM loss budget, DR §4.3) | n/b | η = delivered load energy / input energy over the same settled interval (§0.4) at **VIN 3.3 V → VOUT 1.8 V, IOUT 100 mA** (the README's grading point), in **the mode the converter is actually in at that point** (the record states PWM or PFM, from the corner's own boundary; PFM uses total delivered and input energy over ≥ 100 complete burst intervals), input energy measured at the board-side VIN port (§0.2). Includes: on-die conduction (extracted power path), gate drive, controller, reference and control-rail quiescent, dead-time body-diode loss, inductor DCR, capacitor ESR. **Excludes** inductor core/AC loss (§0.2). Post-layout, extracted | C-typ (tt, 27 °C, VIN 3.3 V) | P-T, §0.3, C_in | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3)) |
 | `EFF-LOAD` | Efficiency at full load, all corners | rep | rep | n/b | Same definition as `EFF` at IOUT 250 mA, and reported at {10, 50, 100, 250 mA}. **No floor is ratified**: a floor needs switch sizing and extracted routing resistance this issue does not have (decision record §9) | C-full | P-T, §0.3, C_in | Proposed ([4](decision-records/DR-0001-target-spec.md#residual-4)) |
-| `VRIP` | Output voltage ripple (CCM) | n/b | exp: 1.85 mV p-p (nominal 3.3 V → 1.8 V, 2 MHz, 2.2 µH, 8 µF, 3 mΩ, 1 nH, summed ideal triangular-current ripple through the 20 MHz filter) | 20 mV p-p | Peak-to-peak of VOUT at the capacitor terminals, **VOUT 1.8 V (other setpoints reported)**, PWM at test loads above the corner's `MODE` boundary (§0.4), settled, after a 20 MHz first-order low-pass (removes switching-edge spikes; keeps the ΔIL/(8fC), ESR and fsw-rate ESL terms), ≥ 20 settled cycles; filter and convergence per §0.4. Analytic worst case with P-T at Ceff 5 µF, f 1.7 MHz, ESR 10 mΩ, ΔIL 0.405 A: 5.96 + 4.05 = 10.01 mV, plus the ESL term of §0.2 (3.13 mV p-p) = 13.14 mV | C-full × 17 §0.1 tuples at rated load (250 mA) and at 1.2 × the tuple’s measured boundary when within rating. At the other setpoints report full-load ripple and observed mode even when the second load is unavailable | P-T | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
+| `VRIP` | Output voltage ripple (CCM) | n/b | exp: 1.85 mV p-p (nominal 3.3 V → 1.8 V, 2 MHz, 2.2 µH, 8 µF, 3 mΩ, 1 nH, summed ideal triangular-current ripple through the 20 MHz filter) | 20 mV p-p | Grade peak-to-peak VOUT at the full fixture's capacitor terminals after a 20 MHz first-order low-pass, **VOUT 1.8 V (other setpoints reported)**, PWM at test loads above the corner's `MODE` boundary, ≥ 20 settled cycles. Apply the filter and convergence method of §0.4. The bound for the three ideal triangular-current components (§0.2) at Ceff 5 µF, f 1.7 MHz, ESR 10 mΩ and ΔIL 0.405 A is 5.96 + 4.05 + 3.13 = 13.14 mV | C-full × 17 §0.1 tuples at rated load (250 mA) and at 1.2 × the tuple’s measured boundary when within rating. At the other setpoints report full-load ripple and observed mode even when the second load is unavailable | P-T | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `VRIP-PFM` | Output voltage ripple (PFM) | n/b | exp: 25 mV p-p | 54 mV p-p (3 % of VOUT) | Peak-to-peak of VOUT in PFM, **VOUT 1.8 V (the 3 % / 1.5 % bound is of 1.8 V; other setpoints reported)**, 20 MHz low-pass; filter and convergence per §0.4. Confirm skipped pulses and take the peak-to-peak across ≥ 20 complete settled burst intervals with idle time (§0.4) | C-full × 17 §0.1 tuples × {0, 1, 10 mA, 0.90 × that tuple’s I_ZC}. Report mode and valley at I_ZC | P-T | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `IQ` | Quiescent current (no-load, PFM) | n/b | exp: 35 µA | 60 µA | Average VIN current with the load sink at 0 A, EN high, in PFM, averaged per §0.4. Includes every internal consumer: reference, control-rail regulator, error amplifier, oscillator and comparators at their PFM duty, feedback divider, PFM burst energy. Budget in decision record §5. Report 27 °C typical and 125 °C separately, including the switching, no-load 1.8 V output case. DR §7 compares the published switching condition | C-full at each §0.2 divider setting. Grade 27 and 125 °C at all four VIN values. Report −40 °C at all four VIN values without a limit | P-T | Proposed ([9](decision-records/DR-0001-target-spec.md#residual-9), [18](decision-records/DR-0001-target-spec.md#residual-18)) |
 | `IQ-SD` | Shutdown current | n/b | exp: 0.3 µA | 1 µA at 27 °C; 10 µA at 125 °C | VIN current with EN low and output discharged, settled and probed per §0.4 shutdown-current rule | C-full. Grade 27 and 125 °C at VIN 3.0 and 5.5 V. Report −40 °C at all four VIN values and VIN 3.3 and 5.0 V at 27 and 125 °C without a limit | P-T | Proposed ([18](decision-records/DR-0001-target-spec.md#residual-18)) |
@@ -2186,7 +2228,7 @@ larger power stage drive the layout before the target closes).
 | `VABS` | Switch-node limits and signed device stress | −1.0 V (SW valley) | n/b | 6.5 V (SW peak) | Apply the four signed windows, reverse-channel and diode checks of §0.6 and the target gate-drive and core-domain limits | C-full, loads 0, 100 mA, 500 mA | P-S, §0.3 | Proposed ([7](decision-records/DR-0001-target-spec.md#residual-7), [12](decision-records/DR-0001-target-spec.md#residual-12)) |
 | `DEV` | Power-stage and device flavors | as target `DEV` | — | — | Same device flavors, same VDDC rail, re-sized | n/a | control-rail capacitor, §0.2 | Proposed ([2](decision-records/DR-0001-target-spec.md#residual-2), [7](decision-records/DR-0001-target-spec.md#residual-7), [10](decision-records/DR-0001-target-spec.md#residual-10)) |
 | `VOUT` | Regulated output voltage | 1.0 V | 1.800 V | 2.5 V | As target `VOUT` | C-full | P-S | Proposed ([15](decision-records/DR-0001-target-spec.md#residual-15), [16](decision-records/DR-0001-target-spec.md#residual-16)) |
-| `VACC` | Output voltage accuracy (DC) | −2 % of the set value | 0 | +2 % of the set value | As target `VACC`, **with the reference trimmed** (reference ±0.5 % + divider ±0.4 % + amplifier ±0.3 % + loop ±0.3 % = ±1.5 %, decision record §5). Apply the one-point 1.200 V bandgap calibration and frozen code of §0.5. Opening the sibling-derived stretch trim here needs its own record | C-full × load {0, 10, 50, 250, 500 mA}; MC §0.5 | P-S | Proposed ([1](decision-records/DR-0001-target-spec.md#residual-1), [16](decision-records/DR-0001-target-spec.md#residual-16), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
+| `VACC` | Output voltage accuracy (DC) | −2 % of the set value | 0 | +2 % of the set value | As target `VACC` over 0–500 mA, **with the reference trimmed** (reference ±0.5 % + divider ±0.4 % + amplifier ±0.3 % + loop ±0.3 % = ±1.5 %, decision record §5). Grade at the listed stretch loads. The full-range grade stays open pending bounds between those loads (§0.5). Apply the one-point 1.200 V bandgap calibration and frozen code of §0.5. Opening the sibling-derived stretch trim here needs its own record | C-full × load {0, 10, 50, 250, 500 mA}; MC §0.5 | P-S | Proposed ([1](decision-records/DR-0001-target-spec.md#residual-1), [16](decision-records/DR-0001-target-spec.md#residual-16), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `IOUT` | Load current | 0 | 250 mA | 500 mA | DC. For load steps, use 2 A/µs for `TRAN` and 1 A/µs for `LOOP` | C-full | P-S | Proposed ([16](decision-records/DR-0001-target-spec.md#residual-16)) |
 | `MODE` | Light-load behaviour | PFM with zero-current detection | ideal ΔIL/2 estimate: 38–250 mA over all VOUT setpoints, VIN and L, and 65–222 mA at VOUT 1.8 V | PWM above | As target `MODE`; sweep 0 → 500 mA → 0 | C-full | P-S | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `FSW` | Switching frequency | 3.4 MHz | 4.0 MHz | 4.6 MHz | As target `FSW` with fixed trim, using the stretch upper CCM bracket endpoint, 500 mA rated load and eligible stretch `VACC` loads. Coverage between tested loads stays open | C-full **and** C-rc, local mismatch, global process and joint MC §0.5 | P-S | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
@@ -2195,7 +2237,7 @@ larger power stage drive the layout before the target closes).
 | `RON` | Power-stage on-resistance | n/b | exp: 0.11 Ω each (HS and LS) | n/b | As target `RON`; double the target-tier width for half the resistance | C-full (reported) | n/a | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3), [7](decision-records/DR-0001-target-spec.md#residual-7)) |
 | `EFF` | Peak conversion efficiency | 90 % | n/b | n/b | At VIN 3.3 V → VOUT 1.8 V, 100 mA, P-S, the ideal nominal boundary estimate is 102 mA. For PFM, divide the integral of VOUT × Iload by the integral of VIN × Iin over the same ≥ 100 complete settled burst intervals (§0.4). Record pulse count, peak and RMS inductor current, and interval length. Use the target whole-cycle method if observed in PWM. The 90 % floor applies in the observed mode. External loss exclusions and extraction as target | C-typ | P-S, §0.3, C_in | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3)) |
 | `EFF-LOAD` | Efficiency at full load, all corners | rep | rep | n/b | As target `EFF-LOAD` at 500 mA; reported at {50, 250, 500 mA} | C-full | P-S, §0.3, C_in | Proposed ([4](decision-records/DR-0001-target-spec.md#residual-4)) |
-| `VRIP` | Output voltage ripple (CCM) | n/b | exp: 3.7 mV p-p (nominal 3.3 V → 1.8 V, 4 MHz, 1 µH, 8 µF, 3 mΩ, 1 nH, summed ideal triangular-current ripple through the 20 MHz filter) | 20 mV p-p | As target `VRIP`. Analytic worst case: ΔIL 0.445 A, f 3.4 MHz, Ceff 5 µF, ESR 10 mΩ → 3.27 + 4.45 = 7.72 mV, plus the §0.2 ESL term for P-S (6.88 mV p-p; L halves, so the term doubles against the target) = 14.60 mV, 5.4 mV inside the bound; at VOUT 2.5 V the analytic worst case is 3.68 + 5.01 + 6.88 = 15.57 mV and is **reported, not graded** | C-full × 17 §0.1 tuples at rated load (500 mA) and at 1.2 × the tuple’s measured boundary when within rating, with the same setpoint reporting as target | P-S | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
+| `VRIP` | Output voltage ripple (CCM) | n/b | exp: 3.7 mV p-p (nominal 3.3 V → 1.8 V, 4 MHz, 1 µH, 8 µF, 3 mΩ, 1 nH, summed ideal triangular-current ripple through the 20 MHz filter) | 20 mV p-p | Grade the full-fixture waveform as in target `VRIP`. The bound for the three ideal triangular-current components (§0.2) at ΔIL 0.445 A, f 3.4 MHz, Ceff 5 µF and ESR 10 mΩ is 3.27 + 4.45 + 6.88 = 14.60 mV. At VOUT 2.5 V their bound is 3.68 + 5.01 + 6.88 = 15.57 mV. Report full-fixture ripple at 2.5 V | C-full × 17 §0.1 tuples at rated load (500 mA) and at 1.2 × the tuple’s measured boundary when within rating, with the same setpoint reporting as target | P-S | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `VRIP-PFM` | Output voltage ripple (PFM) | n/b | exp: 25 mV p-p | 27 mV p-p (1.5 % of VOUT) | As target `VRIP-PFM`, using each stretch fixture’s measured boundary | C-full × 17 §0.1 tuples × {0, 1, 10 mA, 0.90 × that tuple’s I_ZC}. Report mode and valley at I_ZC | P-S | Proposed ([12](decision-records/DR-0001-target-spec.md#residual-12), [17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `IQ` | Quiescent current (no-load, PFM) | n/b | exp: 15 µA | 25 µA | As target `IQ` | Same graded and report-only C-full cells as target `IQ` | P-S | Proposed ([9](decision-records/DR-0001-target-spec.md#residual-9), [18](decision-records/DR-0001-target-spec.md#residual-18)) |
 | `IQ-SD` | Shutdown current | n/b | exp: 0.2 µA | 0.5 µA at 27 °C; 5 µA at 125 °C | As target `IQ-SD` | Same graded and report-only C-full cells as target `IQ-SD` | P-S | Proposed ([18](decision-records/DR-0001-target-spec.md#residual-18)) |

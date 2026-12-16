@@ -306,22 +306,28 @@ sense path, to the inductor peak defined in spec §0.4. The interval includes
 sense delay, remaining leading-edge blanking, level shifting, latch and
 gate turn-off.
 
-For the hard short, ΔI ≤ max(V_L) × 50 ns / L_inc,min. Budget 6.5 V
-**across the external inductance** including SW overshoot. Check its actual
-terminal voltage with the package present. The §0.2 incremental-inductance
-floor bounds the current rise throughout the fault-current range. The table
-rounds each current rise upward to the next milliampere. Its peak estimate
-assumes the inductor current at the upstream timing origin is at most the
-listed largest trip current. Verify that assumption independently at each
-origin and bound earlier peaks directly. Record the actual peaks even on
-pulses where the estimate does not apply.
+For a threshold-reaching hard-short pulse, use the table as a bound on the
+peak after the upstream HS-current crossing only when the refined trace
+establishes all three conditions.
+
+1. The series-inductor current at that origin is at most the tier's
+   largest trip current. Measure it separately from main HS current
+   because winding capacitance carries current around the inductor.
+2. The voltage across the inductive element, excluding the series DCR
+   drop, is at most +6.5 V from the origin through the peak. Include
+   package effects and SW overshoot.
+3. The delay from the origin to that peak is at most 50 ns.
+
+With these conditions, ΔI ≤ 6.5 V × 50 ns / L_inc,min. The table rounds
+each current rise upward to the next milliampere. Check the conditions
+per pulse, including on sampled dies. Grade the absolute whole-pulse
+inductor peak independently, including earlier peaks and pulses without
+a resolved threshold crossing.
 
 The table uses the minimum-tolerance floor, the lowest L_inc any run
 reaches. Spec §0.2 scales the floor to 0.70 × each run's own L₀, so
 nominal-L₀ runs (1.54 µH P-T, 0.70 µH P-S) have a higher floor and a
-smaller additional rise; every run reaches its 30 % inductance loss at
-the Isat column current, not before. The table's peak estimates are
-therefore upper bounds for every sampled die.
+smaller additional rise under the same conditions.
 
 | Tier | Largest trip | L_inc,min | Additional rise | Peak estimate | Maximum allowed per pulse / minimum Isat |
 |---|---|---|---|---|---|
@@ -428,15 +434,16 @@ Output ripple p-p ≈ ΔIL/(8·f·Ceff) + ΔIL·ESR + ESL·VIN/L (the ESL voltag
 at fsw: +ESL·(VIN−VOUT)/L on-time, −ESL·VOUT/L off-time, so its p-p is ESL·VIN/L, taken
 at L −20 % and VIN 5.5 V; spec §0.2). Target: 1 nH × 5.5 V / 1.76 µH = **3.13 mV**;
 stretch: 1 nH × 5.5 V / 0.8 µH = **6.88 mV**, because the stretch inductor halves L.
-At the worst P-T case (ΔIL 0.405 A, f 1.7 MHz, Ceff 5 µF,
-ESR 10 mΩ) that is 5.96 + 4.05 + 3.13 = **13.14 mV**, a factor 1.5 under the 20 mV bound.
+For P-T at ΔIL 0.405 A, f 1.7 MHz, Ceff 5 µF and ESR 10 mΩ, the
+sum of the three ideal component bounds is 5.96 + 4.05 + 3.13 = **13.14 mV**.
 The sum of the three component p-p bounds is **14.60 mV** for stretch at
 1.8 V (3.27 + 4.45 + 6.88 mV) and **15.57 mV** at 2.5 V. The component
-extrema occur at different times. The sum budgets ripple in the idealized
-fixture and leaves 5.40 mV for effects the calculation omits at 1.8 V.
-That margin supports the same 20 mV design allocation in both tiers.
-Whether the draft’s 10 mV would be met remains open. Grade the peak-to-peak
-of the combined capacitor-terminal waveform after the 20 MHz first-order
+extrema occur at different times. The sum bounds only the three ideal
+triangular-current components. The full fixture also has a 3 pF winding
+branch that drives the output ESL at SW edges, with finite attenuation
+from the observation filter. Both tiers allocate 20 mV. Whether the
+draft’s 10 mV would be met remains open. Grade the peak-to-peak of the
+full fixture's capacitor-terminal waveform after the 20 MHz first-order
 filter. Report the 2.5 V waveform separately.
 
 At the 20 mV limit, for example, successive results of 19.70, 19.86 and
@@ -463,9 +470,9 @@ in PWM and uses burst-relative triggers in PFM. Report the initial inductor
 current for each trigger and the worst peak and recovery across triggers.
 An edge-converged excursion of the 20 MHz-filtered trace outside the band at or
 after the deadline establishes a timing failure even when final entry is
-unobserved. The filter removes resolved SW-edge C·dV/dt and ESL steps, which
-are of the order of the ±18/±36 mV half-widths and would otherwise fail a good
-design. Retain the measured unfiltered peak and its own grade (spec §0.4).
+unobserved. The filter attenuates the SW-edge C·dV/dt and ESL contributions
+to the observed recovery waveform. Retain the measured unfiltered peak
+and its own grade (spec §0.4).
 The transient rows are deliberately loose: this is the block's first loop,
 and the loop-gain cross-check in §6 is what binds.
 
@@ -543,6 +550,9 @@ Their upper factors multiply to 1.002 × 1.00199 = 1.00399398 and their
 lower factors to 0.998 × 0.99801 = 0.99601398. Both fit the ±0.4 %
 allocation. Spec §0.5 defines the resistor pairs for both external
 endpoints at every setpoint and grades them with the loaded tap present.
+Those grades use the listed absolute resistor values. Qualify a selected
+divider against both gain and absolute-resistance effects or replay the
+affected grades over its part tolerances and temperature (spec §0.5).
 For stretch, spec §0.5 selects the reference trim code from the loaded
 1.200 V bandgap output at one operating point. Near 1.200 V, codes on
 opposite sides can exchange rank under timestep refinement. Freeze a code
@@ -1120,10 +1130,12 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     DUT and runnable row benches using the specified fixtures. Record PVT
     results tied to the DUT netlist hash. Show regulation through the
     `VIN`, `VOUT` and `IOUT` ranges in both tiers, including line, load and
-    temperature accuracy in the specified modes. For each `VACC` grade,
-    retain the bound on remaining drift of the output, tap and raw reference
-    means alongside their timestep errors (spec §§0.4–0.5). Apply item 15
-    at high duty.
+    temperature accuracy in the specified modes. Report the tested loads
+    and their `VACC` grades in each tier. Keep the full-range grade open
+    until evidence bounds the settled output error between tested loads
+    (spec §0.5). For each `VACC` grade, retain the bound on remaining drift
+    of the output, tap and raw reference means alongside their timestep
+    errors (spec §§0.4–0.5). Apply item 15 at high duty.
 17. <a name="residual-17"></a>**Operating modes, ripple and loop response.** Record the mode
     transition and inductor valley current across the load sweeps. Check
     period-one PWM at required points. For alternating peaks, on-times or
