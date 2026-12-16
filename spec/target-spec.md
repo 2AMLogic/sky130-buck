@@ -427,6 +427,23 @@ decision. If a decision changes, withhold the grade until two further
 halvings agree. Record the steps, peak, entry time and decisions, and grade
 the finest trace. An unresolved step stays ungraded under §0.7.
 
+**Loop-comparison convergence (switched `LOOP` step, both tiers).** The
+switched and averaged traces each carry sampling error, and a die's comparison
+margin (§0.5) is a difference of the two. For the deterministic test and for
+every Monte Carlo die, refine **both** traces. Take the switched trace as in the
+`TRAN` rule above. Rerun the averaged model with its maximum timestep halved
+from T/200, keeping the cycle-mean window at one switching period. Extract each
+trace's peak deviation and recovery time (band entry) and recompute both margins
+at every halving. For **two consecutive halvings** of each trace, require the
+peak deviation of that trace to change by at most 1 mV and its recovery time by
+at most one switching period / 200. Also require each margin to keep its sign.
+Let δ be the largest change of that margin over the last two halvings. If
+the finest margin satisfies |margin| ≤ δ, the decision has not converged:
+withhold the grade for that die or fixture until two further halvings give
+|margin| > δ with the same sign. Record the steps, both traces' extrema and
+timings, the margins and decisions, and use the finest margins in §0.5. An
+unconverged die stays in the attempted cohort as ungraded and is counted under §0.7.
+
 **Soft-start peak convergence (`SS`, both tiers).** The 3 pF winding
 capacitance carries C·dV/dt from each SW edge into VOUT, and the output ESL
 turns that current into a voltage step, so the unfiltered capacitor-terminal
@@ -459,6 +476,16 @@ settling windows (PWM) or groups (PFM) of §0.4, and for `SS` the initial VOUT.
 Take the peak-to-peak only over the last 20 settled cycles (PWM) or the 20
 complete burst intervals (PFM), which begin after at least 20 time constants.
 Do not use ngspice behavioural filters or `.meas` on a resampled trace.
+
+**Interior extrema.** Between saved points y can turn where x = y, because
+y′ = (x − y)/τ. For each interval put g = x[k] − y[k]. When m ≠ 0 and
+s* = τ·ln(1 − g/(m·τ)) lies strictly inside (0, h), add the point at
+s* with y = x[k] + m·s* as an extra sample of the filtered trace. Include
+these points in the peak-to-peak of `VRIP` and `VRIP-PFM`, in the `SS` running-peak
+maximum and drop, and in the monotonicity check. The first crossing of 90 % is
+solved on the exact segment expression, using the interior extremum to split an
+interval that is not monotone. Apply the convergence tests of this section to the
+values that include these points. Sampling-error bounds do not replace them.
 
 **Ripple-envelope convergence (`VRIP` and `VRIP-PFM`, both tiers).** The
 20 MHz pole passes part of the edge-coupled content that §0.4 refines for
@@ -547,7 +574,17 @@ reason and the separate `MODE` result (§0.7).
 source referenced to the board-side GND pin, with no series resistance and no
 added pin capacitance. EN low is 0 V. EN high is the run's final VIN value;
 during the power-on ramp it is the instantaneous board-side VIN (EN tied to the
-VIN pin), so EN never exceeds VIN. Every `IQ` "EN high" and `IQ-SD` "EN low"
+VIN pin), so EN never exceeds VIN. The 1 V/ms `UVLO` sweep uses the same tied
+EN on **both legs**: ramp the board-side VIN pin from 0 V to 5.5 V and back to
+0 V at 1 V/ms, turning only after the §0.4 settling test passes at 5.5 V, so
+the up-leg release voltage is measured with the stimulus that §0.4 power-on
+timing uses. The observable events are on the board-side VIN pin: **release**
+is VIN at the first SW rising crossing of half the local supply on the up leg
+(the first commanded high-side pulse), and **trip** is VIN at the last such
+crossing on the down leg, after which no further crossing occurs through
+VIN = 0 V. Hysteresis is release minus trip. A leg with no such crossing leaves
+that threshold ungraded (§0.7). The release voltage recorded here is the
+power-on timing origin of the `SS` rule below. Every `IQ` "EN high" and `IQ-SD` "EN low"
 condition uses these two levels. Any delay the die's EN threshold adds is part
 of the graded time and is not subtracted.
 
