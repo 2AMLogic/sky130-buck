@@ -744,7 +744,9 @@ refine both complete voltage windows and verify the stimulus per §0.5
 before grading timing.
 
 **Charge per commutation or idle restart (`DT`, both tiers).** Use the
-direct channel current I = max(0, min(I_HS, I_LS)) defined in DR §3.1.
+bounds I_hi = max(0, min(I_HS, I_LS)) and I_lo defined in DR §3.1.
+I_hi is a conservative proxy and cannot establish a failure alone. A
+failure needs a lower charge bound built from I_lo.
 Mark each transfer at the driver command input. For either direction use
 the earlier of the outgoing switch's off command and the incoming
 switch's on command. For a restart use the first HS on command after
@@ -765,7 +767,7 @@ lower and upper bounds for any omitted leading charge. Use zero for an
 unsupported lower bound and +∞ for an unsupported upper bound. Continue
 through below-threshold current and later ringing.
 
-*Background.* If available, record the median and range of I in the
+*Background.* If available, record the median and range of I_hi in the
 latest complete, transition-free 5 ns interval before command onset.
 Otherwise record that the interval was unavailable and use the bounds
 supported independently on each segment. To subtract leakage, establish
@@ -776,14 +778,14 @@ For example, bound leakage with the same die's static channel currents
 over the observed off-state bias range. In an interval where leakage
 could be mixed with a previous tail, use zero as its lower bound unless
 independent evidence supports a positive minimum. Where no upper bound
-tighter than the measured common current is established, allow all of I
+tighter than the measured common current is established, allow all of I_lo
 as possible background in the lower charge estimate.
 
 *Charge on the saved trace.* Partition the trace at command marks, the
 boundaries of leading intervals and window ends. On each segment where
 the event could contribute, including before its mark, enclose the total
-excess charge by integrating max(0, I − b_hi) for E_lo and
-max(0, I − b_lo) for E_hi. Use all saved solver points and interpolate
+excess charge by integrating max(0, I_lo − b_hi) for E_lo and
+max(0, I_hi − b_lo) for E_hi. Use all saved solver points and interpolate
 at boundaries and crossings. For the event being graded, bound the part
 of that excess attributable to **all other commands together** on the
 same segment by [O_lo, O_hi]. Include earlier tails, later commands

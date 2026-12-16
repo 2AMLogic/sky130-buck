@@ -162,12 +162,34 @@ This follows the distinction between screening and grading in
 
 For each commanded transfer and idle restart, integrate the excess direct
 channel current attributable to that event under spec §0.4. With currents
-positive VIN → SW (HS) and SW → GND (LS), the common through-current is
-max(0, min(I_HS, I_LS)). Follow the saved tail across the 50 ns or
+positive VIN → SW (HS) and SW → GND (LS), define two bounds on the
+through-current, which is the current that flows VIN → HS → LS → GND.
+The **upper bound** I_hi = max(0, min(I_HS, I_LS)) is valid at every
+node arrangement and is a conservative proxy only. With extracted
+resistance between the HS and LS drain terminals, the HS channel can
+charge local capacitance while the LS channel discharges its own, so both
+channel currents are positive with no current across the link, and I_hi
+overstates the through-charge. The **lower bound**
+I_lo = max(0, min(I_cut, I_HS − I_sH, I_LS − I_sL)) uses I_cut, the signed
+current from the HS-side to the LS-side drain network summed over every
+extracted link in the cut that separates them, and I_sH and I_sL, the
+currents absorbed by local capacitance and by any other branch on the HS
+side and LS side of that cut (positive when absorbed). Take the signed
+capacitor currents from the extracted netlist. Use zero as the lower
+bound for any branch current that is not supported. Where the HS and LS
+drains share one node with no resistance between them, I_lo = I_hi. A
+pass uses I_hi and a failure uses I_lo (spec §0.4). Follow the saved tail across the 50 ns or
 next-command boundary. Bound background leakage, retain the joint
 allocation constraints on each shared segment, and bound the event's
 remaining charge beyond the record. Apply the inclusive 0.25 nC
-per-edge limit under spec §§0.4–0.5. With a feasible set of allocations,
+per-edge limit under spec §§0.4–0.5. Integrate I_hi for each upper
+charge bound and I_lo for each lower charge bound. When the two differ,
+the grade stays open under spec §0.7 until the bounds separate it. For
+example, take two 300 pF drain-node capacitances joined by 5 Ω. Let 5 Ω
+switches conduct for 0.6 ns, with the HS side starting at 0 V and the LS
+side at 3.3 V. The I_hi integral is 285.74 pC, above 250 pC, but the
+forward charge across the link is 0 pC, so I_lo gives 0 pC and the edge
+is open rather than failed. With a feasible set of allocations,
 the point or die fails if every allocation puts some required edge
 above the limit, even when the trace cannot identify that edge. Pass
 the charge check when every allocation meets all required limits.
