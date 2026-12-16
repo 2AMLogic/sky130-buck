@@ -408,9 +408,11 @@ nominal 186 mA p-p (225 + 93 = 318 mA) and settles to 25 mA, the same
 expression gives ≈ 7.7 mV. Spec §0.4 therefore grades both high-side edges
 in PWM and uses burst-relative triggers in PFM. Report the initial inductor
 current for each trigger and the worst peak and recovery across triggers.
-An edge-converged excursion outside the band at or after the deadline establishes a
-timing failure even when final entry is unobserved. Retain the measured
-peak and its own grade (spec §0.4).
+An edge-converged excursion of the 20 MHz-filtered trace outside the band at or
+after the deadline establishes a timing failure even when final entry is
+unobserved. The filter removes resolved SW-edge C·dV/dt and ESL steps, which
+are of the order of the ±18/±36 mV half-widths and would otherwise fail a good
+design. Retain the measured unfiltered peak and its own grade (spec §0.4).
 The transient rows are deliberately loose: this is the block's first loop,
 and the loop-gain cross-check in §6 is what binds.
 

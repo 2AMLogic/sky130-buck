@@ -372,7 +372,7 @@ number. They are fixed here once; a result record must restate them.
 | Steady-state test (PWM) | Use two consecutive 20-cycle windows. Their mean VOUT must differ by < 0.1 % and their peak inductor currents by < 1 %. In **each** window, every cycle peak must be within 1 % of the mean cycle peak, and every high-side on-time within 1 % of the mean on-time. Apply these tests on the refined PWM trace below. Record the window start and measure over the last 20 settled cycles |
 | Ripple and efficiency (PWM) | averaged over ≥ 20 settled cycles (efficiency: whole cycles only, ending on a cycle boundary) |
 | PFM rows | Use complete burst-start to burst-start intervals, including idle time. For two successive groups of 20 intervals, require < 0.1 % difference in time-mean VOUT and < 1 % difference in peak inductor current. Check for sustained alternation as described below. Measure efficiency over ≥ 100 complete intervals, IQ over ≥ 100 spanning ≥ 1 ms, and ripple over ≥ 20. Record interval boundaries and counts |
-| Load step | Apply the step at each trigger defined below after settling. Run ≥ 100 switching periods after the step. For `TRAN` and `TRAN-LINE`, center the recovery band on the settled post-step mean VOUT, determined with the PWM or PFM settling windows above. Measure peak deviation from that mean on the **unfiltered** capacitor-terminal VOUT trace. Time recovery from the start of the step to final entry into the inclusive band, confirmed for ≥ 20 consecutive switching cycles in PWM or ≥ 20 complete burst intervals in PFM. Grade a missed deadline independently of peak deviation under the step-response rule below |
+| Load step | Apply the step at each trigger defined below after settling. Run ≥ 100 switching periods after the step. For `TRAN` and `TRAN-LINE`, center the recovery band on the settled post-step mean VOUT, determined with the PWM or PFM settling windows above. Measure peak deviation from that mean on the **unfiltered** capacitor-terminal VOUT trace. Time recovery from the start of the step to final entry into the inclusive band, judged on the capacitor-terminal trace after the 20 MHz first-order low-pass (filter definition in §0.4), so resolved SW-edge steps do not count as band crossings, confirmed for ≥ 20 consecutive switching cycles in PWM or ≥ 20 complete burst intervals in PFM. Grade a missed deadline independently of peak deviation under the step-response rule below |
 | Line step | as the load step, at the loads named in the row |
 | Loop gain | **both** of: (a) an AC loop-gain from an **averaged** (state-space / behavioural switch) model, and (b) a switched `.tran` load step. They are cross-checked (row `LOOP`). Neither alone closes the stability row |
 | Mode of a test point | Use the settled descending-load search below at each corner, VOUT setpoint and passive fixture. Record both endpoints for the mode-dependent test currents |
@@ -511,8 +511,13 @@ also refine both complete voltage windows and verify the stimulus per
 **Step-response convergence (`TRAN` and `TRAN-LINE`, both tiers).** The
 SW-to-VOUT ringing timescale (3 pF winding capacitance, 1 nH output ESL,
 about 0.34 ns) is shorter than the T/200 step, so the peak deviation and the
-band-entry instant depend on sampling. Grade them on the unfiltered
-capacitor-terminal trace, with the T/200 step plus the `VABS`/`DT` refinement
+band-entry instant depend on sampling. Grade the peak deviation on the
+unfiltered capacitor-terminal trace, and the band crossings, the
+confirmation interval and the post-deadline excursion maximum below on the
+same trace after the 20 MHz low-pass of the filter definition (the
+filter removes the C·dV/dt and ESL steps that `VRIP` also excludes; the
+±18 mV and ±36 mV half-widths are of the order of the unfiltered edge
+artifact). Use the T/200 step plus the `VABS`/`DT` refinement
 window (starting `tmax` as in the `SS` rule below) around every SW edge and
 around each candidate peak and band crossing over the full observation,
 through at least the row's deadline and the end of any confirmation interval.
@@ -520,7 +525,10 @@ Match the trigger and observation duration on reruns. On two successive
 halvings of both the background and edge-window `tmax`, recompute the
 peak and timing results. At each resolution establish the post-step mean
 in matched settled PWM or PFM windows and center the band on that mean.
-Require the mean to change by ≤ 1 mV on each halving. Grade peak deviation
+Require the mean to change by ≤ 1 mV on each halving. Filter each
+refined trace with the initial state y = VOUT at the start of the
+pre-step settling window, and use the interior extrema of the filter
+definition for crossings and maxima. Grade peak deviation
 over the full observation independently once its changes are ≤ 1 mV and
 the peak-limit decision agrees at all three resolutions.
 
@@ -662,7 +670,7 @@ failures of overshoot, running-peak drop or current under §0.7.
 Apply this to both the 0-load and resistive-load starts and to every
 start-up condition in the table above.
 
-**Filter definition (`VRIP`, `VRIP-PFM`, `SS`).** The 20 MHz first-order
+**Filter definition (`VRIP`, `VRIP-PFM`, `SS`, and the `TRAN`/`TRAN-LINE` band).** The 20 MHz first-order
 low-pass is H(s) = 1/(1 + s·τ) with τ = 1/(2π · 20 MHz) = 7.958 ns, applied to
 the saved capacitor-terminal VOUT trace in the time domain. Treat the trace as
 piecewise linear between saved points. For each interval of width h between
@@ -1455,8 +1463,9 @@ A converged soft start that stays below 90 % through its resolved deadline
 fails `SS` timing even when a later crossing has yet to be observed (§0.4).
 A resolved powered lockout through 5.5 V fails the C-full `UVLO` rising
 threshold even though hysteresis is ungraded. A resolved out-of-band
-excursion at or after the `TRAN` or `TRAN-LINE` deadline fails recovery
-timing even if final entry is unobserved. Keep the independent peak grade.
+excursion of the 20 MHz-filtered trace at or after the `TRAN` or `TRAN-LINE`
+deadline fails recovery timing even if final entry is unobserved. Keep the
+independent, unfiltered peak grade.
 
 - Before a run, list every required point (corner × VIN × load × setpoint
   × fixture endpoint) and every attempted die for the row. Report the count
