@@ -412,6 +412,37 @@ unresolved burst boundary or decision, leaves the dependent PFM
 measurements ungraded under §0.7.
 Measure the full filtered ripple envelope, including idle intervals.
 
+**Energy and charge convergence (`EFF`, `EFF-LOAD` and `IQ`, both
+tiers).** Match the same complete settled cycle or burst indices on every
+rerun, using each trace's corresponding boundary times. Use the same die,
+trim, fixture and startup history. Keep the full measurement interval,
+including idle time in PFM and the minimum interval counts and duration
+above. For efficiency, integrate board-side input power (§0.2) and
+delivered load power separately over that interval and divide load energy
+by input energy. For `IQ`, integrate the board-side feed current over
+the full interval and divide input charge by elapsed time.
+
+Start with T/200 and use the `SS` edge-window timestep below around
+every switching and gate-drive transition through its charge tails and
+ringing, including any cross-conduction pulses. Save every accepted
+point for the port voltages and currents. Integrate power or current
+with trapezoids, interpolating the integrand at the exact window
+boundaries. Halve both the background and edge-window `tmax` on each
+rerun. On each of **two consecutive halvings**, require:
+
+- For `EFF` and `EFF-LOAD`, both input and load energy to change by at
+  most 0.1 % of their respective finer-trace magnitudes and efficiency
+  by at most 0.1 percentage point.
+- For `IQ`, input charge to change by at most 0.1 % of its finer-trace
+  magnitude and the interval-average input current by at most 0.1 µA.
+
+For bounded points, the pass/fail decision must agree across all three
+resolutions. Apply the numerical tolerances to report-only points as
+well. Check settling on the finest trace. Record the steps, measurement
+boundaries, integrals, resulting efficiency or current, and any limit
+decisions. If the windows cannot be matched or convergence stays
+inconclusive, leave the affected result ungraded under §0.7.
+
 **Switching-edge convergence (`VABS` and `DT`, both tiers).** The target
 typical 1 nH wire bank and 0.5 pF pad alone have a period of about 140 ps
 (2π√LC). For each fixture start with an ngspice maximum internal time step
@@ -482,6 +513,25 @@ AC plot alone cannot exclude missed contacts or establish an infinite margin.
   the switched-step cross-check below at the same operating point.
 
 **Loop-comparison convergence (switched `LOOP` step, both tiers).** The
+237.5 ↔ 250 mA target step and the 475 ↔ 500 mA stretch step both require
+CCM at the settled endpoints, during the load ramp and throughout the
+resulting recovery and its confirmation interval (DR §6). For every
+direction and trigger, check for one high-side pulse per oscillator
+opportunity and a signed inductor-current valley above +1 mA in every
+active cycle, including the end of freewheel. Use the PWM gate-crossing
+threshold above to identify each pulse. Check these on the
+refined switched traces below. Include the gate crossings and each
+candidate valley in the edge windows. Require the pulse and valley
+decisions to agree across two consecutive timestep halvings. Record the
+trigger, affected cycle, pulse count and valley current for any violation.
+
+A confirmed skipped pulse or valley at or below +1 mA fails the required
+`MODE` check for that run or sampled die, even if both endpoints settle
+in CCM or recovery remains inconclusive. An inconclusive mode waveform
+leaves the mode check ungraded. In either case, leave the dependent
+switched/averaged comparison ungraded (§0.7).
+
+When the switched trace confirms CCM, proceed with the comparison. The
 switched and averaged traces each carry sampling error, and a die's comparison
 margin (§0.5) is a difference of the two. For the deterministic test and for
 every Monte Carlo die, refine **both** traces. Take the switched trace as in the
@@ -986,9 +1036,10 @@ comparison limit for both peak deviation and recovery time. The margin
 is 0.30 × averaged value − |switched value − averaged value|. Apply the
 §0.4 convergence rule to each die. A resolved equality contributes zero to
 its distribution. Require each margin and its lower 3σ endpoint to be ≥ 0.
-A missing required comparison stays in the attempted cohort as ungraded. The paired
-all-disabled controls validate sampling. The 145 deterministic fixtures
-still apply under §0.2.
+A missing required comparison stays in the attempted cohort as ungraded.
+Retain any resolved `MODE` failure from that die's step as a separate
+grade under §0.7. The paired all-disabled controls validate sampling.
+The 145 deterministic fixtures still apply under §0.2.
 
 **Reference trim (stretch `VACC`).** Calibrate once per deterministic
 process section or sampled die, including each paired control independently,
@@ -1147,7 +1198,9 @@ Record a demonstrated limit or mode violation as a failure of the affected
 row. A dependent quantity can still be ungraded. For example, continuous
 PWM at 0.90 × I_ZC fails `MODE` and leaves `VRIP-PFM` ungraded. Confirmed
 skipping at a required CCM point fails `MODE` and leaves the dependent
-PWM frequency or ripple ungraded. Likewise, a settled, edge-converged
+PWM frequency or ripple ungraded. A resolved loss of CCM during a required
+`LOOP` step also fails `MODE` and leaves the model comparison ungraded,
+including on a sampled die. Likewise, a settled, edge-converged
 high-duty trace at the prescribed output and load that shows a cycle
 without positive low-side on-time fails `DT` (§0.5). Missing or
 inconclusive evidence leaves the affected check ungraded.
@@ -1187,16 +1240,26 @@ inconclusive evidence leaves the affected check ungraded.
   report 0/300 demonstrated passes and conditional yield N/A. Neither case
   requires a fixed-load 3σ statistic, and all other required grades still
   apply.
-- **Uncertainty of conditional yield.** Report each observed pass fraction
-  together with its denominator (applicable, graded dies) and the exact
-  one-sided 95 % Clopper-Pearson lower bound on the pass probability, for
-  each applicable population separately (per load, metric, extraction style
-  and tier). For k passes in n independent draws with k = n the bound is
-  0.05^(1/n): 5.0 % for 1/1 and 99.01 % for 300/300. The mean ± 3σ of a
-  circuit metric is a statement about that metric and is not a yield bound.
-  A population-yield claim requires n ≥ 300 applicable graded dies; a
-  smaller applicable cohort keeps the observed fraction and its bound, and
-  leaves any population-yield claim open.
+- **Uncertainty of the pass fractions.** Report each denominator and
+  its own exact one-sided 95 % Clopper-Pearson lower bound, separately
+  per sampling cell, operating point, metric, extraction style and tier.
+  For the probability of demonstrating a pass, use all attempted
+  independent draws as n. Inapplicable and ungraded draws contribute
+  to n and have no demonstrated pass. For conditional yield, use the applicable
+  independent draws as n once their grades and the cohort's applicability
+  are resolved. A pending or N/A conditional yield has no bound. Count
+  one draw per die or per pair, according to the metric.
+
+  For k passes in n draws, the lower bound is zero for k = 0 and n > 0.
+  For k > 0 the bound is the probability p that solves P(X ≥ k) = 0.05
+  for X binomial with n trials and success probability p.
+  When k = n this is 0.05^(1/n), giving 5.0 % for 1/1 and 99.01 % for
+  300/300. In the 299-pass example above, the demonstrated-pass bound
+  is 98.43 % for 299/300 and the conditional-yield bound is 99.00 %
+  for 299/299. Mean ± 3σ describes the distribution of the circuit
+  metric. A conditional population-yield claim requires at least 300
+  applicable graded draws. A smaller applicable cohort keeps its
+  observed fraction and bound and leaves that claim open.
 - Retry an ungraded die with its original frozen draw. Retain its run
   history and count the die once. Additional draws cannot replace missing
   members of the declared cohort.

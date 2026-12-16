@@ -354,10 +354,11 @@ PFM changes both pulse rate and peak and RMS current. The PWM sum gives
 no bound or typical estimate for burst efficiency. In PFM, grade the 90 % floor
 from load energy divided by input energy over the same ≥ 100 complete
 settled burst intervals, including idle input current, extracted switch and
-wire losses, and the protection circuit. With 180 mW output the allowed
-mean loss is 20 mW. Report the pulse rate, peak and RMS currents and
-simulated energy per interval. The external losses excluded
-by spec §0.2 still apply.
+wire losses, and the protection circuit. Apply the input and load energy
+convergence rule in spec §0.4 to both efficiency rows in either mode.
+With 180 mW output the allowed mean loss is 20 mW. Report the pulse
+rate, peak and RMS currents and simulated energy per interval. The
+external losses excluded by spec §0.2 still apply.
 
 Whether ≈ 14 mW is achieved is **not** established: it needs the sizing, the
 gate charge of the real fingers, the VDRV clamp (§9) and the extracted power
@@ -498,9 +499,11 @@ cells are report-only (spec §1–§2).
 | **Total** | **58 µA** | **24.5 µA** |
 | **Bound** | **60 µA** | **25 µA** |
 
-The typical expectation (≈ 60 % of the allocations) is 35 µA / 15 µA. The
-reference and the regulator are the two consumers the siblings cannot supply
-inside these numbers (§8).
+Compute the average from input charge over the full settled measurement
+interval and refine it under spec §0.4. The typical expectation
+(≈ 60 % of the allocations) is 35 µA / 15 µA. The reference and the
+regulator are the two consumers the siblings cannot supply inside
+these numbers (§8).
 
 ### 5.3 Frequency (`FSW`, `TRIM-F`)
 
@@ -703,9 +706,12 @@ models. The target endpoints are
 237.5 and 250 mA. Even at 5.5 V → 2.5 V, 1.76 µH and 1.7 MHz, the predicted
 boundary is 227.9 mA, leaving a 9.6 mA valley at the lower endpoint. At
 stretch, 475 and 500 mA both exceed the worst predicted boundary of
-250.7 mA. Confirm positive valleys and continuous PWM during each step.
-A skipped pulse or zero valley leaves that CCM cross-check open. Record
-the affected corner and its automatic-mode waveform.
+250.7 mA. Confirm CCM at the endpoints and through each ramp and recovery
+using the refined switched trace in spec §0.4. A resolved skipped pulse
+or valley at or below +1 mA fails `MODE` for the run or sampled die and
+leaves the model comparison ungraded. If the mode waveform is inconclusive,
+leave both checks ungraded. Record the affected corner and its
+automatic-mode waveform.
 
 Use the switched trace's settled pre-step switching period as the common
 window length T. Compute a trailing T-wide mean on each VOUT trace,
