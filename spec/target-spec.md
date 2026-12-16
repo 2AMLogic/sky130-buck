@@ -213,7 +213,13 @@ parallel winding capacitance; the capacitor as C in series with ESR and ESL.
   | P-S | 0.80 µH | 0.80 A | 3.0 A | 0.560 µH |
 
   Use L₀ for |I| ≤ Iₖ, interpolate L_inc linearly in |I| between Iₖ and Iₘ,
-  and hold L_inc at the floor for |I| ≥ Iₘ. The knees clear the ideal
+  and hold L_inc at the floor for |I| ≥ Iₘ. The floor scales with each
+  run's own L₀: L_inc,floor = 0.70 × L₀ of that run. At minimum tolerance
+  this is the tabulated L_inc,min (1.232 µH P-T, 0.560 µH P-S); a
+  nominal-L₀ run uses 1.54 µH (P-T, 2.2 µH) or 0.70 µH (P-S, 1.0 µH). Every
+  run therefore loses 30 % of its inductance at Iₘ (2.0 A P-T, 3.0 A P-S),
+  as the fixture Isat column requires. The tabulated L_inc,min remains the
+  absolute worst-case floor for the di/dt bounds in DR §4.2. The knees clear the ideal
   rated-load peaks even at VIN = 5.5 V, minimum rated-load L and minimum
   frequency (DR §4.2). Implement the inductive voltage as dλ/dt, with
   λ(I) = ∫₀ᴵ L_inc(u) du and λ(0) = 0. Keep DCR and winding capacitance
@@ -222,7 +228,7 @@ parallel winding capacitance; the capacitor as C in series with ESR and ESL.
   Record the observed current range and treat a run outside that region
   as an unresolved rated-load fixture under §0.7.
 
-  The floor is 0.70 × 0.80 × nominal L. Qualify a selected physical part
+  The absolute worst-case floor is 0.70 × 0.80 × nominal L. Qualify a selected physical part
   against its own incremental-inductance curve with tolerance, temperature
   and DC bias included. Check the rated-load band over the measured
   rated-load cycle and the fault floor through the full allowed fault

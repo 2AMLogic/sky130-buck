@@ -286,6 +286,13 @@ listed largest trip current. Verify that assumption independently at each
 origin and bound earlier peaks directly. Record the actual peaks even on
 pulses where the estimate does not apply.
 
+The table uses the minimum-tolerance floor, the lowest L_inc any run
+reaches. Spec §0.2 scales the floor to 0.70 × each run's own L₀, so
+nominal-L₀ runs (1.54 µH P-T, 0.70 µH P-S) have a higher floor and a
+smaller additional rise; every run reaches its 30 % inductance loss at
+the Isat column current, not before. The table's peak estimates are
+therefore upper bounds for every sampled die.
+
 | Tier | Largest trip | L_inc,min | Additional rise | Peak estimate | Maximum allowed per pulse / minimum Isat |
 |---|---|---|---|---|---|
 | Target | 1.4 A | 1.232 µH | 0.264 A | 1.664 A | 2.0 A |
