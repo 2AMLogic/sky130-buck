@@ -160,6 +160,12 @@ interconnect extraction style in §0.1. For example, a 1,000-square met1
 strip has 105, 125 or 145 Ω at low, nominal or high routing R. All three
 can occur in a bench using the same MOS section. The installed Magic deck
 supplies separate sheet and contact values for each resistance corner.
+Use those values at the 27 °C reference. At other temperatures retain
+each style's resistance and apply the qualified normalized dependence
+for the relevant wire, contact or via class (spec §0.1). An extracted
+path check establishes both the reference value and the temperature
+response. Missing temperature qualification leaves the affected
+routing-dependent grade open under item 19.
 [Pinned open_pdks SKY130 extraction rules](https://github.com/fossi-foundation/open-pdks/blob/f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7/sky130/magic/sky130.tech)
 
 The `*_mm` sections enable per-instance mismatch.
@@ -407,7 +413,7 @@ common-mode range (§8, the op-amp delta).
 | Term (linear sum) | Target | Stretch |
 |---|---|---|
 | Reference | ±2.0 % (untrimmed, 3σ; the bandgap sibling's ratified target) | ±0.5 % (1-point trim; its stretch row) |
-| FB divider ratio (external 1 % resistors, ratio-matched; on-chip 2:1 mismatch) | ±0.4 % | ±0.4 % |
+| FB divider (external gain ±0.20 % and loaded on-chip tap ratio ±0.199 %) | ±0.4 % | ±0.4 % |
 | Error-amplifier input offset (3σ ≤ 1.8 mV referred to the 0.6 V tap, i.e. σ ≤ 0.6 mV) | ±0.3 % | ±0.3 % |
 | Finite loop gain, line and load regulation | ±0.3 % | ±0.3 % |
 | **Total** | **±3.0 %** | **±1.5 %** (bound ±2 %) |
@@ -415,8 +421,13 @@ common-mode range (§8, the op-amp delta).
 A linear sum is used because the terms are not shown to be independent
 (root-sum-square would give 2.1 %). Every term but the reference is an
 allocation; the reference term is the one with a sibling behind it, and §8
-says what that is worth. For stretch, spec §0.5 selects the reference
-trim code from the loaded 1.200 V bandgap output at one operating point.
+says what that is worth. The external gain and on-chip tap act in series.
+Their upper factors multiply to 1.002 × 1.00199 = 1.00399398 and their
+lower factors to 0.998 × 0.99801 = 0.99601398. Both fit the ±0.4 %
+allocation. Spec §0.5 defines the resistor pairs for both external
+endpoints at every setpoint and grades them with the loaded tap present.
+For stretch, spec §0.5 selects the reference trim code from the loaded
+1.200 V bandgap output at one operating point.
 Measuring upstream of the 2:1 tap preserves the tap-ratio error in the
 divider allocation. Grade closed-loop output accuracy with that code frozen.
 
@@ -465,12 +476,16 @@ parameter draw fixed across temperature and supply. Calibrate each of the
 12 C-rc sections there before running its six grading points. Spec §0.5
 grades total frequency error from nominal separately from residual mismatch.
 The enabled die contributes its own CCM endpoint to the total frequency
-error distribution. The residual mismatch statistic compares drift at
-the same load in both traces, using the higher of their two CCM endpoints
-for the paired endpoint measurement. The control is trimmed independently
-with local mismatch disabled and retains the same global process draw in
-the joint run. Report the demonstrated-pass fraction over all attempted
-members and conditional yield over applicable members under spec §0.7.
+error distribution. For the ±1 % residual mismatch grade, replay each
+local and joint pair at 3.0, 3.3 and 5.5 V at its specified temperature
+with both codes frozen. At each VIN compare drift from each member's
+27 °C / 3.3 V calibration frequency. Use the same load in both traces and
+the higher of their two CCM endpoints for the paired endpoint measurement.
+The control is trimmed independently with local mismatch disabled and
+retains the same global process draw in the joint run. Keep the
+distributions for each supply separate. Report the demonstrated-pass
+fraction over all attempted members and conditional yield over applicable
+members under spec §0.7.
 
 No sky130 oscillator evidence exists in the sibling set (gf180-buck's
 oscillator decision is a gf180 sibling's, `gf180-rcosc`), so the temperature
@@ -636,12 +651,29 @@ stretch, 475 and 500 mA both exceed the worst predicted boundary of
 A skipped pulse or zero valley leaves that CCM cross-check open. Record
 the affected corner and its automatic-mode waveform.
 
-Compare the cycle-mean voltage envelopes, using the same one-period
-averaging on both traces. Measure peak deviation from the settled post-step
-mean, and time from the load edge to the last exit from a band of ±10 % of
-the averaged model's peak deviation around that mean. Use the same absolute
-band in both traces and confirm settling for 20 periods. Both switched
-quantities must agree with the averaged model within ±30 %. The large
+Use the switched trace's settled pre-step switching period as the common
+window length T. Compute a trailing T-wide mean on each VOUT trace,
+including the pre-step history, and align both traces at the onset of
+the load ramp. For each trace, measure the maximum absolute post-step
+deviation from its own settled post-step mean. Center one common recovery
+band on the averaged model's settled post-step mean, with a half-width
+of 10 % of the averaged model's peak deviation.
+
+For each cycle-mean trace, measure recovery time from the start of the
+load ramp to the final entry into this common band. Include the band
+edges and interpolate a crossing between adjacent samples. A trace that
+stays in the band throughout has a recovery time of zero. Require each
+trace to stay inside through the end of the run and observe at least
+20 full periods T after its final entry. Extend a short observation to
+confirm this. If a confirmed steady-state cycle-mean range extends
+outside the band, the comparison fails. Inconclusive traces leave the
+comparison ungraded under spec §0.7.
+
+For both peak deviation and recovery time, the absolute switched/averaged
+difference must be at most 30 % of the averaged value. For example,
+final entries at 4 µs (averaged) and 8 µs (switched) fail the comparison.
+Use all 129 fixtures per deterministic operating point and the all-typical
+fixture and per-cell distributions in spec §0.5 for local mismatch. The large
 mode-crossing step remains in `TRAN`; `MODE`, `VACC` and `VRIP-PFM` cover
 light-load operation. For the separate `VRIP` test, 1.2 × the boundary may
 exceed rated load (273.5 mA in the worst target corner at 2.5 V). Report
@@ -916,7 +948,10 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
 19. <a name="residual-19"></a>**Physical verification.** Record the floorplan and final macro
     dimensions, check `AREA` and `AREA-EFF` from the GDS, and record DRC and
     LVS results. Run EM against the qualified limits in item 6 and regrade
-    the rows on the RC-extracted netlist.
+    the rows on the RC-extracted netlist. Qualify and record the temperature
+    dependence of extracted wire, contact and via paths under spec §0.1.
+    Preserve extracted transistor diffusion geometry under the appendix's
+    grading rule.
 20. <a name="residual-20"></a>**Statistical execution.** Run spec §0.5 for `VACC`, `FSW`, `TRIM-F`,
     `OCP`, `DT` and `LOOP`. Record seeds, enabled and same-seed disabled
     controls, sample counts, variation witnesses and per-cell statistics.
@@ -950,13 +985,17 @@ row is set from them.
 
 - PDK: `sky130A`, open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`.
   Simulator: ngspice 47.
-- **Grading model library and geometry (pinned).** The probes load
-  `libs.tech/combined/sky130.lib.spice`, the library `sim/pdk.json` selects
-  for every graded run, with instance parameters `W`, `L` and `nf` only. No
-  `ad`/`as`/`pd`/`ps`/`nrd`/`nrs` is passed, so the library's own default
-  diffusion geometry applies. A graded run and a sizing estimate must use
-  this pair; a different library path or explicit diffusion squares is a
-  different result (see the sensitivity control below).
+- **Screening model library and geometry.** The probes load
+  `libs.tech/combined/sky130.lib.spice` with instance parameters `W`, `L`
+  and `nf` only. To reproduce this single-device screen and its sizing
+  estimate, omit `ad`/`as`/`pd`/`ps`/`nrd`/`nrs` so the model defaults
+  apply (see the sensitivity control below).
+- **Post-layout grading.** Use the pinned combined library selected by
+  `sim/pdk.json`. Preserve the extracted source and drain areas (`as`, `ad`)
+  and perimeters (`ps`, `pd`) and any source and drain squares supplied by
+  the qualified extraction flow. Keep those parameters with the extracted
+  network across temperature sweeps and Monte Carlo replays. Record the
+  graded netlist and extraction style.
 - Method: DC transfer characteristic, single device, W = 10 µm, `nf` = 1,
   L = 0.50 µm (the `lmin` bin floor of both devices), bulk tied to source,
   \|VDS\| = 50 mV (deep triode), R_on = \|VDS\| / \|I_D\|, reported as
@@ -1011,7 +1050,7 @@ dominates the channel, so those parameters are wrong for this screen there.
 The `ngspice`-library row is the superseded earlier appendix, kept as the
 record of why this one differs. At 30 mm / 10 mm the combined `nrd=nrs=1` row
 would give about 15 mW of switch conduction loss against the ≈ 2.9 mW
-budgeted in §4.3, which is why the geometry is pinned above.
+budgeted in §4.3 with the screening geometry.
 
 Deck (NMOS shown; the PMOS deck moves the source to 5.5 V, the drain to
 5.45 V, and sweeps the gate from 0.5 V to 3.0 V so that VSG runs 5.0 → 2.5 V;

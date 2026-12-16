@@ -97,11 +97,25 @@ C-typ efficiency point, the high-duty `DT` cells and the `SIGNOFF` reruns.
 | high R, high C | `ngspice(hrhc)` | 0.145 | 23 |
 
 Retain the distributed wire, contact and via resistances in the simulation
-netlist. Record the layout hash, extraction style, netlist hash and device
-section with each result. Check an extracted path against its geometry
-and the style's sheet and cut values before grading. A missing resistive
-network leaves the routing-dependent result ungraded. Package and board
-components retain their own §0.2–§0.3 values.
+netlist. Use the value from each extraction style as the **27 °C reference**.
+For each represented wire layer, contact class and via class, use a qualified
+resistance-versus-temperature model applicable to that class, extraction
+corner and grading temperature range. Multiply each extracted resistance
+by its model's R(T)/R(27 °C), or use an equivalent temperature-aware element
+anchored to the same extracted value. Apply the temperature dependence
+once. A device-library corner change or simulator temperature setting alone
+does not scale a literal extracted resistor.
+
+Before grading, check DC resistance on representative extracted paths
+that isolate each used layer or cut class. At 27 °C, compare against the
+path geometry and the style's sheet and cut values. At the ends of the
+row's temperature range, compare against the qualified temperature
+dependence. Record the tolerance and its basis, the path and resistance
+at each test temperature, and the model and its source. Include the
+layout hash, extraction style, graded netlist hash and device section
+with each result. A missing resistive network or unqualified temperature
+behavior leaves the affected routing-dependent grade open (§0.7).
+Package and board components retain their own §0.2–§0.3 values.
 
 Crossing all five styles with C-full gives 300 post-layout points.
 Crossing them with C-rc gives 360, before load and fixture combinations.
@@ -134,7 +148,8 @@ parallel winding capacitance; the capacitor as C in series with ESR and ESL.
   once as well (32 × 4 + 1 = 129 fixtures per tier and operating point,
   repeated for each post-layout extraction style).
   Use identical fixtures in the switched and averaged models. Report the
-  external and package values giving each worst result.
+  external and package values giving each worst result. Use the all-typical
+  fixture for the separate mismatch `LOOP` distributions in §0.5.
 - **ESL convention (ripple rows).** The ESL term of `VRIP` is the full peak-to-peak
   of the ESL voltage square wave, ESL × VIN(max) / L(min) = ESL × (VIN − VOUT)/L +
   ESL × VOUT/L, with L at its −20 % tolerance: 1 nH × 5.5 V / 1.76 µH = **3.13 mV**
@@ -150,7 +165,8 @@ parallel winding capacitance; the capacitor as C in series with ESR and ESL.
 - The feedback divider in both fixtures uses 600 kΩ from FB to GND. From
   VOUT to FB use 400 kΩ, 1.20 MΩ or 1.90 MΩ at 1.0, 1.8 or 2.5 V,
   respectively. At FB = 0.600 V it draws 1 µA at each setpoint. Include it
-  in no-load input energy, with divider ratio error as budgeted for `VACC`.
+  in no-load input energy. Use the resistor endpoints defined in §0.5 for
+  the external contribution to `VACC`.
 - Use the 5–12 µF effective output-capacitance envelope at 1.0, 1.8 and
   2.5 V in both fixture models, including the DC bias allowed by `VACC` and
   the temperature range. Qualify the selected part against **both ends** of
@@ -268,7 +284,7 @@ number. They are fixed here once; a result record must restate them.
 | Line step | as the load step, at the loads named in the row |
 | Loop gain | **both** of: (a) an AC loop-gain from an **averaged** (state-space / behavioural switch) model, and (b) a switched `.tran` load step. They are cross-checked (row `LOOP`). Neither alone closes the stability row |
 | Mode of a test point | Use the settled descending-load search below at each corner, VOUT setpoint and passive fixture. Record both endpoints for the mode-dependent test currents |
-| Post-layout | the same rows re-run on the RC-extracted netlist with the extracted power path (pad to switch), per `CLAUDE.md` |
+| Post-layout | the same rows re-run on the RC-extracted netlist with the extracted power path (pad to switch), the wire and cut temperature rules in §0.1 and the extracted diffusion geometry (DR appendix) |
 
 **Switching-edge convergence (`VABS` and `DT`, both tiers).** The target
 typical 1 nH wire bank and 0.5 pF pad alone have a period of about 140 ps
@@ -302,8 +318,9 @@ recorded times. Start one load or source ramp per run. Record the mode,
 trigger time and inductor current just before the ramp. Grade the largest
 peak deviation and longest recovery independently across the two runs for
 each direction, identifying the trigger for each. For `LOOP`, compare
-each switched result with the same load ramp in the averaged model using
-DR §6's cycle-mean envelopes and recovery band.
+each switched result with the same load ramp in the averaged model. Measure
+recovery on both cycle-mean traces from the load-ramp onset to final entry
+into their common band, with at least 20 periods inside it (DR §6).
 
 **Zero-current search (both tiers).** Measure signed inductor current,
 positive from SW to VOUT. Read the minimum over active switching cycles in
@@ -388,8 +405,10 @@ sections), one enables only global process variation (`mc_pr_switch`, the
 |---|---|---|---|---|
 | Local mismatch | `<mos>_mm`, `mc_mm_switch = 1` | ≥ 300 per cell | {`tt`, `ss`, `ff`} × {−40, 27, 125 °C} × VIN 3.3 V = 9 | `VACC`, `FSW`, `TRIM-F`, `OCP`, `DT`, `LOOP` |
 | Local mismatch, high duty | same `<mos>_mm` sections and dies | ≥ 300 per cell | same MOS corners and temperatures × VIN 3.0 V = 9 additional cells | joint duty and dead-time check in `DT` |
+| Local mismatch, frequency at supply endpoints | same `<mos>_mm` sections and dies | ≥ 300 per cell | same MOS corners and temperatures × VIN {3.0, 5.5 V} = 18 additional frequency cells | post-trim `FSW`, paired `TRIM-F` residual mismatch |
 | Global process | `mc`, `mc_pr_switch = 1` | ≥ 300 | 27 °C, VIN 3.3 V | `VACC`, post-trim `FSW`, `TRIM-F`, `OCP` |
 | Joint process and local mismatch | qualified model required below | ≥ 300 joint dies per cell | same dies at −40, 27 and 125 °C, VIN 3.3 V | `VACC`, post-trim `FSW`, `TRIM-F`, `OCP` |
+| Joint variation, frequency at supply endpoints | same qualified model and joint dies | ≥ 300 per cell | same temperatures × VIN {3.0, 5.5 V} = 6 additional frequency cells | post-trim `FSW`, paired `TRIM-F` residual mismatch |
 
 - For the joint high-duty `DT` check, use VIN 3.0 V, rated load and the
   tier's package/passive limits. Apply the following stimulus at every
@@ -435,8 +454,8 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   trim codes, and grade the measured joint distribution at each temperature
   and required row condition. Report the mean and both 3σ endpoints for
   each metric separately against the applicable row limits. For `VACC`,
-  evaluate both external divider-ratio endpoints (±0.4 % of the set value)
-  on each die. For `FSW`, use the post-trim loads and measurement below.
+  use the external divider-ratio endpoints below on each die. For `FSW`,
+  use the post-trim loads and measurement below.
   Check `TRIM-F` code coverage and step size on each die. For its residual
   mismatch metric, pair the joint die with the same global draw but local
   mismatch disabled. Calibrate this control independently, freeze its code
@@ -476,6 +495,54 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   amplifier at that input common mode. Archive the netlist revision, seeds,
   enabled and disabled-control samples, variation witnesses and per-cell
   statistics.
+
+**Feedback-divider accuracy (both tiers).** The external divider contributes
+at most ±0.20 % to VOUT through the feedback gain 1 + R1/R2. Keep R2 (FB to
+GND) at 600 kΩ and set R1 (VOUT to FB) as follows.
+
+| Setpoint | R1 at −0.20 % gain | Nominal R1 | R1 at +0.20 % gain |
+|---|---:|---:|---:|
+| 1.0 V | 398 kΩ | 400 kΩ | 402 kΩ |
+| 1.8 V | 1196.4 kΩ | 1200 kΩ | 1203.6 kΩ |
+| 2.5 V | 1895 kΩ | 1900 kΩ | 1905 kΩ |
+
+These pairs represent the ratio endpoints. Qualify the physical divider's
+gain over its specified part tolerances and temperature against this
+envelope. Allocate ±0.199 % to the loaded on-chip tap ratio relative to
+its nominal 1/2. The product of the external gain and tap factors then
+stays within the combined ±0.4 % allocation (DR §5.1).
+
+Grade both endpoints at every required deterministic or statistical
+`VACC` point, including each die and its controls, with zero injected
+reference offset and with the reference trim state prescribed below.
+From the same settled window, record mean VOUT and the tap error
+2 × mean(Vtap) / mean(Vraw) − 1, using the voltages relative to die GND.
+Apply the tap allocation and the tier's full VOUT error limit separately.
+Form separate distributions of each quantity by cell, setpoint, load,
+fixture and divider endpoint. Keep the chip variation and trim codes
+fixed between the two endpoint runs.
+
+**Loop mismatch fixtures (both tiers).** In each of the nine local
+mismatch cells at 3.3 V, use each tier's all-typical fixture with the
+nominal divider for each of the three VOUT setpoints. Use P-T or P-S at
+nominal L and typical DCR (2.2 µH / 100 mΩ or 1.0 µH / 60 mΩ), output
+C/ESR of 8 µF / 3 mΩ, and input C/ESR of 4.7 µF / 3 mΩ. Retain the
+remaining §0.2 parasitics and feed and use the §0.3 typical package
+(0.10 Ω and 2.0 nH per wire). Use these same parts and sampled device
+parameters in the averaged and switched models of each die. Use the
+die's frozen oscillator trim and the tier's reference-trim rule.
+
+Use one result per enabled die for each AC metric (phase margin, gain
+margin and crossover), forming separate distributions by cell, setpoint,
+load (95 % or 100 % of rated) and extraction style. For the transient
+comparison, form separate distributions by cell, setpoint, step direction,
+trigger and extraction style. For each die, calculate the margin to the
+comparison limit for both peak deviation and recovery time. The margin
+is 0.30 × averaged value − |switched value − averaged value|. Require
+each margin and its lower 3σ endpoint to be ≥ 0. A missing required
+comparison stays in the attempted cohort as ungraded. The paired
+all-disabled controls validate sampling. The 129 deterministic fixtures
+still apply under §0.2.
 
 **Reference trim (stretch `VACC`).** Calibrate once per deterministic
 process section or sampled die, including each paired control independently,
@@ -521,11 +588,18 @@ seed list at all three temperatures within each local-mismatch MOS corner.
   codes bracket nominal, select the closest code and freeze it. Record
   the calibration error against the ±2 % trim allocation.
 
-**Post-trim loads and populations.** At each local, global or joint cell
-and for each setpoint and fixture, find the enabled and control CCM brackets
-separately with the codes frozen. Use the same VIN, temperature, setpoint,
-fixture and load for the two frequency traces in each drift calculation.
-Apply §0.4 to each trace.
+**Frequency replays at the supply endpoints.** For each 3.3 V local or
+joint mismatch cell, replay the same enabled dies and their corresponding
+controls at 3.0 V and 5.5 V, at the same temperature, setpoints and
+passive fixtures as the 3.3 V frequency grade. Freeze their individual
+codes and sample draws. Use the ordinary regulation setpoints and zero
+reference offset. The 3.0 V high-duty `DT` runs use a separate stimulus.
+
+**Post-trim loads and populations.** At each frequency cell and for each
+setpoint and fixture, find the enabled and control CCM brackets separately
+with the codes frozen. Use the same VIN, temperature, setpoint, fixture
+and load for the two frequency traces in each drift calculation. Apply
+§0.4 to each trace.
 
 1. **Rated load** requires CCM in both traces for every attempted die.
    Compute a fixed-load distribution over the enabled dies and, for local
@@ -555,8 +629,11 @@ Calculate total `FSW` error as (f_SW − f_nominal) / f_nominal and grade it
 against ±15 %. For residual mismatch, subtract each run's own rated-load
 calibration frequency from its frequency at the common cell load. Subtract
 the control's change from the enabled die's change, divide by the tier's
-nominal frequency, and grade against ±1 %. Apply mean ± 3σ separately to
-each required distribution and report the calibration errors separately.
+nominal frequency, and grade against ±1 %. Apply this calculation
+separately at 3.0, 3.3 and 5.5 V for the local and joint pairs, always
+using the original 27 °C / 3.3 V calibration frequencies. Apply mean ± 3σ
+separately to each required distribution and report the calibration
+errors separately.
 
 Before sampling, list the fixed loads, the two endpoint rules and the
 attempted seed list for each cell. At each load and endpoint statistic
@@ -636,7 +713,8 @@ inconclusive evidence leaves the affected check ungraded.
   (300 graded pairs for a paired metric). Every attempted member of a
   mandatory distribution must be graded, even when more than 300 are
   attempted. Apply mean ± 3σ to the complete distribution. The rated-load
-  and endpoint frequency statistics are mandatory in each applicable cell.
+  and endpoint frequency statistics and the required `VACC` and `LOOP`
+  distributions in §0.5 are mandatory in each applicable cell.
   A row passes once all its required individual and statistical grades pass.
 - At a conditional tabulated load (§0.5), determine applicability for each
   die or pair from its measured bracket. If all members require that load,
@@ -699,7 +777,7 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `EM` | Electromigration strap and via budget | per-layer DC limits of decision record §5 (the PDK tech-LEF limits at the pin, × 0.8 design margin), pending source qualification at 125 °C | | | Size VIN → HS initially at 250 mA. Grade each segment and via bank using its worst settled mean current from the extracted circuit including the package (DR §5.4). If it exceeds its allocation, resize that path, re-extract and re-grade. Check the qualified current-density and per-cut limits with `klt power`; the li1 and licon limits remain open (DR §9) | C-full and C-rc × VOUT {1.0, 1.8, 2.5 V}, `VACC` range and loads through rated load | P-T, §0.3 | Proposed ([6](decision-records/DR-0001-target-spec.md#residual-6), [19](decision-records/DR-0001-target-spec.md#residual-19)) |
 | `PKG` | Package model | R 0.075 / 0.10 / 0.125 Ω per wire; L 1.5 / 2.0 / 2.5 nH per wire | | | §0.3, 2 wires per power net | n/a | n/a | Proposed ([11](decision-records/DR-0001-target-spec.md#residual-11)) |
 | `PVT` | PVT corner set | C-full: 60 device points. Where required, C-rc adds 72 grading points and 12 separate trim calibrations. Repeat the applicable points for each of five post-layout extraction styles (§0.1) | | | §0.1; every recorded result is graded on it unless its row names a narrower set | n/a | n/a | Ratified |
-| `MC` | Statistical corner matrix | local mismatch N ≥ 300 in 9 cells at 3.3 V and 9 high-duty `DT` cells at 3.0 V with the same dies; global process N ≥ 300 and qualified joint process/mismatch N ≥ 300 per cell for the combined grades in §0.5. Bounds at mean ± 3σ | | | §0.5 | n/a | n/a | Ratified |
+| `MC` | Statistical corner matrix | local mismatch N ≥ 300 in 9 cells at 3.3 V, with the same dies in 9 high-duty `DT` cells at 3.0 V and 18 frequency cells across 3.0 and 5.5 V; global process N ≥ 300 and qualified joint process/mismatch N ≥ 300 per cell, including 6 joint frequency replays across 3.0 and 5.5 V. Bounds at mean ± 3σ | | | §0.5 | n/a | n/a | Ratified |
 | `SIGNOFF` | Signoff | DRC clean, LVS clean, EM-checked, post-layout re-verified | | | DRC with the full sky130 rule deck (density rules included); LVS match; EM against `EM` once 125 °C applicability and the li1/licon limits are established; every row above re-run on the RC-extracted netlist | n/a | n/a | Proposed ([6](decision-records/DR-0001-target-spec.md#residual-6), [19](decision-records/DR-0001-target-spec.md#residual-19)) |
 
 ## 2. Stretch tier
