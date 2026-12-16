@@ -310,13 +310,17 @@ parallel with the GND wire bank.
 
 **Package selection.** This fixture assumes the same wire geometry on VIN,
 SW and GND. Choose one per-wire R and one per-wire L for a run and apply
-that pair to every wire on all three nets. Sweep R and L independently
-over {0.075, 0.125} Ω × {1.5, 2.5} nH. Keep the tier's wire count, pad
-capacitances and zero coupling fixed. Use all four pairs for deterministic
+that pair to every power wire and to the single VDDC wire. Sweep R and L
+independently over {0.075, 0.125} Ω × {1.5, 2.5} nH. Keep the tier's
+wire count, pad capacitances and zero coupling fixed. Use all four pairs for deterministic
 `LOOP`, `TRAN` and `TRAN-LINE` as specified in §0.2. Use all four also
 for `VABS`, `DT` (including the high-duty cells) and the `EM` package
-tolerance sweep in DR §5.4. Use the typical pair (0.10 Ω, 2.0 nH) for
-calibration and the remaining grades.
+tolerance sweep in DR §5.4. For deterministic `VACC`, `SS` and the VDDC
+rail checks of `DEV`, use the typical pair (0.10 Ω, 2.0 nH) for each row's
+base fixtures. For the 16 additional §0.2 runs, cross each of the four
+VDDC capacitor C/ESR endpoint pairs with all four package R/L pairs,
+keeping the other external parts typical. Calibration and the remaining
+grades use the typical package pair.
 
 Record the pair and wire count with each grade. The four pairs cover the
 assumed symmetric package. Qualifying net-to-net differences and coupling
@@ -363,17 +367,28 @@ alternation across both windows outside either 1 % band is subharmonic.
 If the trace fails to settle or refinement is inconclusive, leave the
 dependent measurements ungraded under §0.7.
 
-**PFM burst counts (both tiers).** Count active high-side pulses in each
+**PFM settling (both tiers).** Count active high-side pulses in each
 burst, from the first pulse after a skipped opportunity to the next skip.
 One switching opportunity adds or removes one pulse. Across the 40 intervals
 above, compare the odd and even bursts. If the smallest odd count
 exceeds the largest even count by more than one pulse, or vice versa, record
-sustained long/short alternation and leave the dependent PFM measurements ungraded
-under §0.7. For example, alternating two- and three-pulse bursts can settle,
-while alternating two- and four-pulse bursts fail this test. Include both
-burst lengths and idle intervals in the graded waveform. Apply the
-`VRIP-PFM` bound to the full filtered ripple envelope wherever the row
-specifies a bound.
+sustained long/short alternation. Alternating two- and three-pulse bursts
+meet the count tolerance, while two- and four-pulse bursts exceed it.
+
+For the same 40 intervals, measure each idle time from the end of the
+burst's final freewheel interval to the next burst's first high-side
+turn-on. Apply the same odd/even range test to these durations. Allow one
+nominal switching period of separation (0.50 µs for P-T, 0.25 µs for P-S).
+If the shortest odd idle exceeds the longest even idle by more than this
+tolerance, or vice versa, record sustained idle-time alternation. For
+example, one-pulse bursts with alternating 2 µs and 8 µs idles exceed
+the idle tolerance in both tiers.
+Record the counts and idle durations. Starting at T/200, halve `tmax` over
+the same 40 intervals until both alternation decisions agree across two
+successive halvings. Sustained alternation in either metric, or an
+unresolved burst boundary or decision, leaves the dependent PFM
+measurements ungraded under §0.7.
+Measure the full filtered ripple envelope, including idle intervals.
 
 **Switching-edge convergence (`VABS` and `DT`, both tiers).** The target
 typical 1 nH wire bank and 0.5 pF pad alone have a period of about 140 ps
@@ -391,7 +406,9 @@ or overlap interval by at most 10 ps, as applicable. Apply the row limits direct
 run. If any limit decision changes, withhold the affected grade until two
 further halvings meet both the tolerances and the same decision. Record
 the steps, extrema, charges, timings and decisions, and grade the finest
-trace. An unresolved edge stays ungraded under §0.7.
+trace. An unresolved edge stays ungraded under §0.7. For high-duty `DT`,
+also refine both complete voltage windows and verify the stimulus per
+§0.5 before grading timing.
 
 **Step-response convergence (`TRAN` and `TRAN-LINE`, both tiers).** The
 SW-to-VOUT ringing timescale (3 pF winding capacitance, 1 nH output ESL,
@@ -452,9 +469,13 @@ complete charge tail and ringing, keep the refinement active across the whole
 graded window, and save every accepted point. Halve `tmax`, rerun the same
 window and recompute the filtered peak-to-peak. For **two consecutive
 halvings**, require it to change by at most 0.2 mV (`VRIP`) or 0.5 mV
-(`VRIP-PFM`), with the same limit decision (20 mV / 54 mV) on each run. Apply
-the settling tests of §0.4 to the finest run. If the decision changes or a
-tolerance is missed, withhold the grade until two further halvings agree.
+(`VRIP-PFM`). At the bounded 1.8 V setpoint, all three runs must give the
+same pass/fail decision against the row's maximum. For `VRIP` the maximum
+is 20 mV in both tiers. For `VRIP-PFM` it is 54 mV in P-T and 27 mV in
+P-S. At report-only setpoints apply the numerical tolerance and report
+the converged value. Apply the settling tests of §0.4 to the finest run.
+If a decision changes or a tolerance is missed, withhold the grade until
+two successive halvings meet the applicable criteria.
 Record the steps, peak-to-peak values and decisions, and grade the finest
 trace. An unresolved ripple window leaves the row ungraded under §0.7.
 
@@ -544,8 +565,10 @@ times ungraded (§0.7). For enable startup, hold VIN at the final value with
 EN at 0 V, then ramp EN linearly from 0 V to the final VIN at 1 V/µs
 starting at t = 0. Start timing when EN crosses 50 % of the final VIN on
 that ramp. Use the same EN ramp, timing crossing and 90 % crossing for the
-target and stretch tiers. Run one enable start per C-full corner and startup
-fixture that grades `SS`.
+target and stretch tiers. For each startup fixture, setpoint and load in
+the tier's `SS` row, run this enable start at all 60 C-full and all 72
+C-rc points (12 sections × 3 temperatures × 2 final supplies for C-rc).
+Record the EN crossing and the filtered VOUT crossing for each start.
 For timing and monotonicity, apply the 20 MHz first-order low-pass used by
 `VRIP` to VOUT at the capacitor terminals, starting with the filter at the
 initial VOUT. Measure the time to the first upward crossing of 90 % of the
@@ -607,10 +630,13 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   for the omitted combination (DR residual 15).
 - For the joint high-duty `DT` check, use VIN 3.0 V, rated load and the
   tier's package/passive limits. Apply the following stimulus at every
-  deterministic high-duty corner and on each retained 3.3 V mismatch die and
-  each `sf_mm`/`fs_mm` skew die (calibrated at 3.3 V, 27 °C and replayed at
-  3.0 V with its frozen draw and code, like the 3.3 V dies)
-  with its sampled parameters and oscillator trim code fixed.
+  deterministic high-duty corner and in all 15 high-duty mismatch cells.
+  The nine `tt_mm`/`ss_mm`/`ff_mm` cells reuse the dies and frozen codes
+  of the corresponding 3.3 V cells. For each of `sf_mm` and `fs_mm`,
+  draw the skew cohort once and calibrate its dies and paired controls at
+  3.3 V, 27 °C. Replay those same draws and their individual frozen trim
+  codes at 3.0 V at −40, 27 and 125 °C. Record the calibration draw ID
+  and codes for each replay within its tier and extraction style.
 - Keep the 1.90 MΩ / 600 kΩ divider and the converter loop connected. Add
   a series DC test voltage between the reference tap and the error
   amplifier's reference input, positive toward the amplifier. The nominal
@@ -620,11 +646,19 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   die's reference, divider and loop errors. Freeze it for acquisition.
   Require mean VOUT at the output capacitor to be within 0.1 mV of the
   tier's edge in **both** consecutive settled 20-cycle windows (§0.4).
-  Record the offset and both means before grading low-side on-time and
-  the other `DT` quantities on the same trace. At rated load, require a
-  positive low-side on interval in **every cycle of both windows**. Measure the time
-  during high-side off-time for which local LS VGS exceeds its probed
-  threshold. A resolved cycle with no such interval has zero on-time and
+  With the injected offset frozen, halve `tmax` over both complete windows
+  as well as their switching edges (§0.4). On each run integrate the
+  capacitor-terminal VOUT over the same two sets of 20 cycle indices and
+  divide each integral by its window duration. For two successive halvings,
+  require each mean to change by at most 0.01 mV (one tenth of the edge
+  tolerance) and both means to be within 0.1 mV of the edge on all three
+  runs. Apply this test to deterministic corners, sampled dies and their
+  controls. A new offset starts a new refinement sequence. Record the
+  offset, steps, both means and their individual edge decisions. Grade
+  timing on the finest trace meeting both the stimulus and edge convergence
+  tests. At rated load, require a positive low-side on interval in **every
+  cycle of both windows**. Measure the time during high-side off-time
+  for which local LS VGS exceeds its probed threshold. A resolved cycle with no such interval has zero on-time and
   **fails `DT`** for that point or die, even if the overlap and charge tests
   pass. Apply §0.4 step refinement to the minimum interval and to its
   positive/zero decision. A missing trace, unverified output stimulus or
@@ -632,6 +666,20 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   independently demonstrated regulation failure against its own row.
   Calibrate the paired disabled control to the same output edge by the
   same procedure. Use zero test offset for `VACC`.
+- **Dead-time statistics.** Check every commanded commutation against the
+  individual `DT` bounds. Within each mismatch cell, tier, extraction
+  style, operating point and fixture, keep HS-to-LS and LS-to-HS edges
+  separate. For each direction each enabled die contributes one minimum
+  dead time for the lower bound and one maximum for the upper bound.
+  It also contributes its maximum overlap duration and maximum integrated
+  through-charge for their upper bounds. For the high-duty check, use
+  one minimum low-side on-time per die over all 40 cycles for its
+  strictly positive lower bound. Compute the mean and sample standard
+  deviation across dies for each of these quantities separately. Compare
+  mean − 3σ to each lower limit and mean + 3σ to each upper limit. Keep
+  controls separate. Each distribution requires the full cohort under
+  §0.7. Retain individual edge failures and count any die with missing
+  required edges as ungraded for the affected statistic.
 - Repeat the seed list with the sampled variation disabled and every other
   condition fixed. The all-disabled control distribution must have zero spread
   across runs at identical conditions. At die-dependent loads, compare each

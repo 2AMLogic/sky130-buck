@@ -939,9 +939,12 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     disposition, leaves it open. The 21 deterministic points and the 15 cells
     also leave local mismatch at skewed oscillator R/C unbounded. Document
     a bound on the remaining low-side interval under that combination before
-    closing high-duty timing in either tier (spec §0.5). Each 3.0 V cell uses
-    the die draws and trim codes from the matching 3.3 V cell. Apply the
-    static reference offset and verify the achieved output per spec §0.5,
+    closing high-duty timing in either tier (spec §0.5). For the nine
+    `tt_mm`/`ss_mm`/`ff_mm` cells, replay the matching 3.3 V cell.
+    For the six skew cells, use each section's 3.3 V, 27 °C calibration
+    as the source of the frozen die draws and codes at all three replay
+    temperatures. Apply the static reference offset and verify both
+    output-window means under timestep refinement per spec §0.5,
     then measure frequency, high-side duty, both dead times and the minimum
     low-side on-time. A converged cycle without a low-side on interval
     fails `DT` for that point or die. Log the failure before adjusting
