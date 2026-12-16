@@ -245,7 +245,12 @@ rated-load peak is 0.500 + 0.251 = 0.751 A against a 0.9 A minimum.
 The trip window (0.55–1.4 A target, 0.9–2.2 A stretch) is an allocation for
 a VIN-referenced ratioed PMOS sense finger and comparator. Match the sense
 finger's VSD to the main PMOS and refer its output to inductor current.
-Verify ratio error, offset and delay over C-full and MC with the real driver.
+Verify sense-ratio error and offset with the real driver. Use the
+phase-locked 10 mA/µs load ramp of spec §0.4 at C-full points
+and on every §0.5 die and control. Read the trip current at the first
+input-referred crossing, including a crossing during blanking. Reading it
+at the latch reset would charge part of the propagation delay to the
+threshold and understate the remaining current rise.
 The appendix's LS resistance spread cannot establish this HS threshold.
 
 If current reaches the trip threshold during a PWM or PFM pulse, the HS
@@ -269,11 +274,18 @@ through the entire fault current range. The table rounds each current rise upwar
 
 The bench must test the voltage and inductance assumptions, the actual
 delay, and the first and every later inductor peak through the 1 ms short
-and release. Sweep short onset through the switching period, including HS
-turn-on and blanking, and test startup into a short. Record the fastest
-rise, the highest retry valley, any skipped pulses, and the worst mean die
-dissipation over the fault. The output capacitor discharges directly into
-the short. Measure inductor current separately from this discharge current.
+and release. Use the 16 uniformly spaced onsets and the edge-relative
+onsets in spec §0.4. A short just inside blanking can produce a different
+peak from a short just outside it. Record the fastest rise, highest retry
+valley, skipped pulses and highest mean die dissipation among the tested
+onsets and startup cases. To extend the peak bound to **arbitrary onset**,
+establish across the intervening phases the starting-current bound on each
+pulse, the input-referred trip ceiling, the 50 ns delay bound, the upper
+inductor voltage and the lower incremental inductance used above. Include
+the onset pulse and retries. Bound the peak directly on pulses that never
+reach threshold. An equivalent bound over each phase interval is acceptable.
+The sampled maximum alone leaves that qualification open (residual 14).
+The output capacitor discharges directly into the short. Measure inductor current separately from this discharge current.
 
 ### 4.3 Efficiency (`EFF`, `EFF-LOAD`)
 
@@ -656,9 +668,17 @@ pulse-skipping below it.**
   divider must say so and #2's manifest changes with it.
 
 **Stability evidence.** At each specified PVT/passive corner and VOUT
-setpoint, measure AC gain/phase margins and crossover in the averaged PWM
-model at 95 % and 100 % of rated load. Apply the same 1 A/µs step in both
-directions in the switched and averaged models. The target endpoints are
+setpoint, apply spec §0.4 to the averaged PWM model at 95 % and 100 % of
+rated load. The LC resonance and type-III compensator can produce multiple
+unity contacts. Keep the complete frequency and margin list at each load.
+Every unity frequency must lie in the tier's band, and the least phase and
+gain margins govern their respective limits. A pass also requires stable
+internal closed-loop poles. For mismatch, spec §0.5 grades gain margin on
+the reciprocal linear scale so a die with a verified infinite margin can
+contribute to the same statistic as every finite-margin die.
+
+Apply the same 1 A/µs step in both directions in the switched and averaged
+models. The target endpoints are
 237.5 and 250 mA. Even at 5.5 V → 2.5 V, 1.76 µH and 1.7 MHz, the predicted
 boundary is 227.9 mA, leaving a 9.6 mA valley at the lower endpoint. At
 stretch, 475 and 500 mA both exceed the worst predicted boundary of
@@ -732,7 +752,9 @@ Reading of the comparison:
 - **Target thermal protection.** The 250 mA target relies on a board-level
   cutoff. To size it, record the input current seen by the cutoff and the
   on-die dissipation waveform through a 5.5 V short, including startup,
-  retries and clearing. Report peak die power, fault energy (integral of
+  retries and clearing. Identify the fault-onset coverage of each record
+  per §4.2 and bound the intervening phases for system qualification.
+  Report peak die power, fault energy (integral of
   die power) and sustained retry-average power. The 2.0 A `OCP` ceiling
   applies to peak inductor current. Use the actual input-current waveform
   to establish the protective device's worst-case clearing time, including
@@ -784,9 +806,12 @@ Reading of the comparison:
   parts. Identify any peer trace outside the target's 250 mA or 3.0–5.5 V
   operating range as an unmatched comparison.
 - The 100 mA efficiency fixture excludes inductor
-  core/winding AC loss. Full-load efficiency is report-only. Ripple and
-  recovery comparisons need matched VIN, VOUT, load, slew, mode and
-  bandwidth. Report peak excursion and settling time separately. For SW,
+  core/winding AC loss. Full-load efficiency is report-only. For a board
+  comparison, also record output energy divided by board-input energy with
+  the selected physical inductor at 100 mA and rated load, with matched VIN,
+  VOUT, mode and temperature. Report those values separately from the two
+  fixture results. Ripple and recovery comparisons need matched VIN, VOUT,
+  load, slew, mode and bandwidth. Report peak excursion and settling time separately. For SW,
   the proposed voltage window applies throughout the trace. Record the
   peak and duration of each excursion after the step-refinement test
   of spec §0.4 before comparing it with a peer's pulsed rating. Compare IQ
@@ -915,7 +940,10 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
 14. <a name="residual-14"></a>**Fault protection and system thermal design.** Verify the HS trip,
     ≤ 50 ns cutoff and LS retry interlock on the extracted stage. The
     maximum target short-circuit inductor current is 2.0 A on any pulse
-    (3.0 A stretch). Target lacks on-die thermal shutdown. The integrator
+    (3.0 A stretch). Identify each peak by startup case or named onset in
+    spec §0.4. Keep the arbitrary-onset peak, delay and thermal exposure
+    open until the intervals between tested onsets are bounded (§4.2, §7).
+    Target lacks on-die thermal shutdown. The integrator
     must limit dissipation or fuse the input. Use the worst sustained fault
     dissipation and the package/system thermal response from the highest
     operating junction temperature to determine how quickly protection
