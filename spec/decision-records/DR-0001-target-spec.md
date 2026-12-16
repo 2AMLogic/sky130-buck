@@ -249,7 +249,10 @@ a VIN-referenced ratioed PMOS sense finger and comparator. Match the sense
 finger's VSD to the main PMOS and characterize the static transfer from
 main PMOS channel current to comparator input, including input offset.
 Use the phase-locked 10 mA/µs load ramp of spec §0.4 at C-full points
-and on every §0.5 die and control. Sample the signed series-inductor
+and on every §0.5 die and control. Both trip windows start above the
+fixture knees, so the change in current during sense delay depends on
+L_inc(I) along the ramp. Use the spec §0.2 bias curve for the entire
+ramp on each fixture. Sample the signed series-inductor
 current at the first rising crossing of the unblanked sense differential
 through its trip level. At a switching edge, winding capacitance draws
 current around the inductor and the sense path has finite bandwidth.
@@ -745,9 +748,12 @@ of 10 % of the averaged model's cycle-mean peak deviation at that resolution.
 
 For each cycle-mean trace, measure recovery time from the start of the
 load ramp to the final entry into this common band. Include the band
-edges and interpolate a crossing between adjacent samples. A trace that
-stays in the band throughout has a recovery time of zero. Require each
-trace to stay inside through the end of the run and observe at least
+edges. Use the continuous trailing mean defined in spec §0.4 for peaks
+and crossings on both traces. Between an original or T-shifted knot and
+the next knot the mean can turn, taking it outside the band even when
+both endpoint values are inside. A trace that stays in the band
+throughout has a recovery time of zero. Require each trace to stay
+inside through the end of the run and observe at least
 20 full periods T after its final entry. Extend a short observation to
 confirm this. If a confirmed steady-state cycle-mean range extends
 outside the band, the comparison fails. Inconclusive traces leave the
@@ -758,7 +764,9 @@ difference must be at most 30 % of the averaged value. For example,
 final entries at 4 µs (averaged) and 8 µs (switched) fail the comparison.
 An exact 30 % difference reproduced across both timestep halvings passes
 once the traces meet the convergence tests in spec §0.4. Carry its zero
-margin into the sampled-die statistics in spec §0.5.
+margin into the sampled-die statistics in spec §0.5. For each transient
+metric the full cohort must also resolve its lower 3σ bound across the
+same three refinement levels.
 Use all 145 fixtures (129 plus the 16 VDDC endpoint-pair runs of spec §0.2) per deterministic operating point and the all-typical
 fixture and per-cell distributions in spec §0.5 for local mismatch. The large
 mode-crossing step remains in `TRAN`; `MODE`, `VACC` and `VRIP-PFM` cover
@@ -867,16 +875,19 @@ Reading of the comparison:
   fixture results. Ripple and recovery comparisons need matched VIN, VOUT,
   load, slew, mode and bandwidth. Report peak excursion and settling time separately. For SW,
   the proposed voltage window applies throughout the trace. Record the
-  peak and duration of each excursion after the step-refinement test
-  of spec §0.4 before comparing it with a peer's pulsed rating. Compare IQ
-  and shutdown leakage separately at matched supply, EN state, load and
-  temperature. Compare DC accuracy in the same mode and at the same setpoint.
+  signed peak, duration beyond the applicable continuous voltage limit,
+  and repetition interval of successive excursions on the refined §0.4
+  trace. A pulsed-rating comparison requires qualified pulse widths and
+  repetition conditions on both parts. Compare IQ and shutdown leakage
+  separately at matched supply, EN state, load and temperature. Compare DC
+  accuracy in the same mode and at the same setpoint.
   Record the inductor's biased L and switching frequency with ripple current,
   gate drive and temperature with on-resistance, load and voltage endpoint
   with startup time, and both the sense-crossing sample and upstream-to-peak
   delay with the peak inductor current.
   Label typical values and guaranteed limits separately.
-  Publish the switched and averaged loop results (DR §6) and pad-free macro
+  Publish the switched and averaged step responses, the loop gain and phase
+  traces at 95 % and 100 % of rated load (DR §6), and pad-free macro
   width and height (item 19) when available. Comparable loop margins over
   this passive envelope and comparable public macro dimensions remain open.
 - **On-resistance**: 0.23 Ω / 0.22 Ω (HS / LS) expected at 3.3 V against 430 mΩ / 170 mΩ for a
@@ -996,7 +1007,7 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     ≤ 50 ns cutoff and LS retry interlock on the extracted stage. The
     maximum target short-circuit inductor current is 2.0 A on any pulse
     (3.0 A stretch). Identify each peak by startup case or named onset in
-    spec §0.4 and record the bias curve used. Replay the fault tests with
+    spec §0.4 and record the bias curve used. Replay the ramps and shorts with
     the selected inductor's qualified bias curve (§4.5). Keep the
     arbitrary-onset peak, delay and thermal exposure open until the
     intervals between tested onsets are bounded (§4.2, §7).
