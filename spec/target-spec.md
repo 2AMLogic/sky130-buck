@@ -430,6 +430,34 @@ peak leaves `SS` ungraded under §0.7; an unconverged trace is not a pass.
 Apply this to both the 0-load and resistive-load starts and to every
 start-up condition in the table above.
 
+**Filter definition (`VRIP`, `VRIP-PFM`, `SS`).** The 20 MHz first-order
+low-pass is H(s) = 1/(1 + s·τ) with τ = 1/(2π · 20 MHz) = 7.958 ns, applied to
+the saved capacitor-terminal VOUT trace in the time domain. Treat the trace as
+piecewise linear between saved points. For each interval of width h between
+points k and k+1, with slope m = (x[k+1] − x[k])/h, update exactly:
+y[k+1] = x[k+1] − m·τ + (y[k] − x[k] + m·τ)·exp(−h/τ). This is exact for
+non-uniform spacing, so the result does not depend on how ngspice spaced the
+points. The initial state is y = VOUT at the start of the first of the two
+settling windows (PWM) or groups (PFM) of §0.4, and for `SS` the initial VOUT.
+Take the peak-to-peak only over the last 20 settled cycles (PWM) or the 20
+complete burst intervals (PFM), which begin after at least 20 time constants.
+Do not use ngspice behavioural filters or `.meas` on a resampled trace.
+
+**Ripple-envelope convergence (`VRIP` and `VRIP-PFM`, both tiers).** The
+20 MHz pole passes part of the edge-coupled content that §0.4 refines for
+`VABS`/`DT`, so the filtered peak-to-peak depends on `tmax`. Run each graded
+ripple window with the T/200 step plus the `VABS`/`DT` refinement window
+(starting `tmax` as in the `SS` rule above) around every SW edge through its
+complete charge tail and ringing, keep the refinement active across the whole
+graded window, and save every accepted point. Halve `tmax`, rerun the same
+window and recompute the filtered peak-to-peak. For **two consecutive
+halvings**, require it to change by at most 0.2 mV (`VRIP`) or 0.5 mV
+(`VRIP-PFM`), with the same limit decision (20 mV / 54 mV) on each run. Apply
+the settling tests of §0.4 to the finest run. If the decision changes or a
+tolerance is missed, withhold the grade until two further halvings agree.
+Record the steps, peak-to-peak values and decisions, and grade the finest
+trace. An unresolved ripple window leaves the row ungraded under §0.7.
+
 **Step triggers (`TRAN`, `TRAN-LINE` and the switched `LOOP` test).** For
 each direction, run a settled trace at the initial load and VIN without
 the step. Use the first complete PWM cycle or PFM burst after the settling
@@ -494,7 +522,15 @@ PWM window at a required load, leave `FSW` there ungraded and record the
 reason and the separate `MODE` result (§0.7).
 
 **Soft-start ramp (`SS`, both tiers).** Begin with the output discharged.
-For power-on, assert EN before applying VIN. Ramp the board-side VIN pin
+**EN stimulus (all start-up and UVLO runs).** Drive EN from an ideal voltage
+source referenced to the board-side GND pin, with no series resistance and no
+added pin capacitance. EN low is 0 V. EN high is the run's final VIN value;
+during the power-on ramp it is the instantaneous board-side VIN (EN tied to the
+VIN pin), so EN never exceeds VIN. Every `IQ` "EN high" and `IQ-SD` "EN low"
+condition uses these two levels. Any delay the die's EN threshold adds is part
+of the graded time and is not subtracted.
+
+For power-on, assert EN before applying VIN (EN tied to the VIN pin, as above). Ramp the board-side VIN pin
 linearly from 0 V at 1 V/µs to the corner's final VIN (3.0, 3.3, 5.0 or
 5.5 V for C-full, 3.0 or 5.5 V for C-rc), then hold it through the run.
 Start timing when that pin crosses the rising threshold measured in the
@@ -505,7 +541,11 @@ at UVLO release. This requires 12 sections × 3 temperatures = 36 ramps per
 tier and startup fixture. Reuse a threshold for the two final VIN values
 of that fixture. A missing threshold leaves the corresponding power-on
 times ungraded (§0.7). For enable startup, hold VIN at the final value with
-EN low and start timing at EN assertion.
+EN at 0 V, then ramp EN linearly from 0 V to the final VIN at 1 V/µs
+starting at t = 0. Start timing when EN crosses 50 % of the final VIN on
+that ramp. Use the same EN ramp, timing crossing and 90 % crossing for the
+target and stretch tiers. Run one enable start per C-full corner and startup
+fixture that grades `SS`.
 For timing and monotonicity, apply the 20 MHz first-order low-pass used by
 `VRIP` to VOUT at the capacitor terminals, starting with the filter at the
 initial VOUT. Measure the time to the first upward crossing of 90 % of the
