@@ -263,9 +263,12 @@ allocation includes the protection circuit.
 | **Total** | | **≈ 14.5 mW** |
 | **Expectation** | 180 / (180 + 14.5) | **≈ 92.5 %** |
 
-The estimated margin to the 86 % bound is ≈ 6.5 points at the grading point, which the
-hot/slow corner trims by about a point (the conduction terms rise ≈ 1.6×; the
-dead-time and switching terms do not move). At 250 mA the same budget totals
+The estimated margin to the 86 % bound is ≈ 6.5 points at the grading point.
+Applying the §4.1 hot/slow, 3.0 V switch resistances (1.43× HS and 1.50× LS)
+and stepping inductor DCR from 0.100 Ω typical to 0.180 Ω maximum (1.8×)
+raises the weighted sum of these three loss terms by about 1.6× at the same
+duty and RMS current. Holding the other terms fixed in this estimate trims
+the margin by about one percentage point. At 250 mA the nominal budget totals
 ≈ 39 mW on 450 mW, ≈ 92 %. Two terms are new relative to a thin-oxide design
 and are the ones to watch: **dead time** (7.5 mW per 10 ns at 250 mA, 1.7 % of
 Pout) and **switching loss**, set by the 200 pC gate charge of a 30 mm
@@ -412,6 +415,13 @@ PVT* needs `TRIM-F`. The residual budget, each an allocation:
 | Trim quantisation (5 bits over ±30 %) | ±2 % |
 | Residual mismatch after trim | ±1 % |
 | **Total** | **±15 %** |
+
+Choose each code at 27 °C and VIN 3.3 V, then hold it and the Monte Carlo
+parameter draw fixed across temperature and supply. Spec §0.5 grades total
+frequency error from nominal separately from residual mismatch, which is
+the difference in frequency drift between each enabled sample and its
+individually trimmed disabled control. The calibration frequency error is
+reported separately.
 
 No sky130 oscillator evidence exists in the sibling set (gf180-buck's
 oscillator decision is a gf180 sibling's, `gf180-rcosc`), so the temperature
@@ -697,8 +707,11 @@ that closes it.
    charge of those fingers, the VDRV clamp, and the extracted power path
    (§4.1). If the budget of §4.3 is not met, the response is a new record that
    changes `EFF` *with its reason*, never a silent relaxation.
-4. **`EFF-LOAD` has no floor.** Needs the sizing above and the hot/slow
-   `R_on` rise (1.6× in the screening: `ss` / 125 °C over `tt` / 27 °C).
+4. **`EFF-LOAD` has no floor.** Needs the sizing above and verification of
+   hot/slow switch resistance. In the pinned screening at 3.3 V gate drive,
+   `R_on` rises 1.32× for the PMOS and 1.40× for the NMOS from `tt` / 27 °C
+   to `ss` / 125 °C. Comparing the §4.1 sizing points (`ss` / 125 °C at
+   3.0 V versus `tt` / 27 °C at 3.3 V) gives 1.43× and 1.50×, respectively.
 5. **`FSW` ±15 % rests on allocations** (§5.3); no sky130 oscillator evidence
    exists in the sibling set. Closes with: an oscillator characterization
    over C-rc and the §0.5 Monte Carlo, and the `TRIM-F` interface it needs.

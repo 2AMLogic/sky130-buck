@@ -68,8 +68,8 @@ integrator reads first. A ratified row is a design-to target, never "met".
 | `VACC` Output voltage accuracy | ±3 % over line, load and temperature, both modes (untrimmed) | ±2 % (trimmed reference) |
 | `IOUT` Continuous load current | 0 – 250 mA | 500 mA |
 | `MODE` Light-load behaviour | PFM pulse-skipping with zero-current detection; PWM above | same |
-| `FSW` Switching frequency | 2.0 MHz ± 15 % across PVT (with frequency trim) | 4.0 MHz ± 15 % |
-| `TRIM-F` Frequency trim | one-time, ≥ ±30 % range, ≤ 2 % per step | same |
+| `FSW` Switching frequency | 2.0 MHz ± 15 % across PVT with a fixed trim code | 4.0 MHz ± 15 % with a fixed trim code |
+| `TRIM-F` Frequency trim | one-time at 27 °C and VIN 3.3 V, ≥ ±30 % range, ≤ 2 % per step | same |
 | `ILRIP` Inductor ripple (derived) | 0.07 – 0.46 A p-p | 0.075 – 0.50 A p-p |
 | `RON` Power-stage on-resistance | reported, post-layout with extracted metal (expected ≈ 0.23 Ω HS / 0.22 Ω LS at 3.3 V) | reported |
 | `EFF` Peak conversion efficiency | ≥ 86 % at 3.3 V → 1.8 V, 100 mA, including wires and extracted metal, excluding inductor core and AC loss | ≥ 90 % at the same point, integrated over whole bursts in PFM |

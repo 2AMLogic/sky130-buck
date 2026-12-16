@@ -170,7 +170,7 @@ global process Monte Carlo (`mc_pr_switch`, the `mc` section).
 
 | Kind | Library section | Samples N | Cells | Rows |
 |---|---|---|---|---|
-| Local mismatch | `<mos>_mm`, `mc_mm_switch = 1` | ≥ 300 per cell | {`tt`, `ss`, `ff`} × {−40, 27, 125 °C} × VIN 3.3 V = 9 | `VACC`, `TRIM-F`, `OCP`, `DT`, `LOOP` |
+| Local mismatch | `<mos>_mm`, `mc_mm_switch = 1` | ≥ 300 per cell | {`tt`, `ss`, `ff`} × {−40, 27, 125 °C} × VIN 3.3 V = 9 | `VACC`, `FSW`, `TRIM-F`, `OCP`, `DT`, `LOOP` |
 | Global process | `mc`, `mc_pr_switch = 1` | ≥ 300 | 27 °C, VIN 3.3 V | `VACC`, `TRIM-F`, `OCP` |
 
 - Repeat the seed list with the sampled variation disabled and every other
@@ -182,6 +182,28 @@ global process Monte Carlo (`mc_pr_switch`, the `mc` section).
 - For `VACC`, include the reference, its on-chip 0.600 V tap and the error
   amplifier at that input common mode. Archive the netlist revision, seeds,
   enabled and disabled-control samples and per-cell statistics.
+
+**Frequency trim (both tiers).** Select the code closest to the tier's
+nominal frequency at 27 °C and VIN 3.3 V, once per deterministic process
+corner or Monte Carlo die. Retain that code and, for Monte Carlo, the same
+sampled device-parameter draw at every test temperature and VIN. Use the same
+seed list at all three temperatures within each local-mismatch MOS corner.
+
+- **Global process:** At the calibration point, report the untrimmed
+  frequency at the default code and verify that the trim range covers the
+  untrimmed process spread by checking that the available codes bracket the
+  nominal frequency over that spread. Record the selected code and calibration
+  error.
+- **Local mismatch:** Select each enabled sample's code and its paired
+  disabled control's code at the calibration point, then keep both fixed.
+  For each of the nine cells, calculate total `FSW` error as
+  (frequency − nominal frequency) / nominal frequency and grade it against
+  ±15 %. To isolate residual mismatch, subtract each run's own calibration
+  frequency from its cell frequency, then subtract the control's change from
+  the enabled sample's change. Divide the difference by the tier's nominal
+  frequency and grade it against ±1 %. Apply mean ± 3σ to both metrics in
+  each cell. Report the error from nominal at calibration separately against
+  the ±2 % trim-quantisation allocation.
 
 ### 0.6 Signed device voltages (`VABS`, both tiers)
 
@@ -222,8 +244,8 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `VACC` | Output voltage accuracy (DC) | −3 % of the set value | 0 | +3 % of the set value | Mean VOUT (settled, §0.4) over line, load (0–250 mA), temperature, both modes (PWM and PFM), **untrimmed**. Budget: reference ±2.0 % + FB-divider ratio ±0.4 % + error-amplifier offset ±0.3 % + finite loop gain, line and load regulation ±0.3 % = ±3 % (linear sum, decision record §5). Statistical per §0.5 | C-full × load {0, 1, 10, 50, 100, 250 mA}; MC §0.5 | P-T |
 | `IOUT` | Load current | 0 | 125 mA (mid-point, for efficiency reporting) | 250 mA | DC, with VOUT inside `VACC` | C-full | P-T |
 | `MODE` | Light-load behaviour | PFM pulse-skipping below the zero-current boundary | ideal ΔIL/2 estimate: 34–228 mA over all VOUT setpoints, VIN and L, and 60–203 mA at VOUT 1.8 V | PWM (continuous conduction) above | **Pulse-frequency modulation with zero-current detection**: the converter skips pulses once the inductor valley current would fall below zero; fixed-frequency PWM above that load. VOUT stays inside ±5 % of the set value during a 0 → 250 mA → 0 load sweep at 100 mA/ms through both boundaries (no limit cycle, no latch at the mode boundary). Forced continuous conduction is rejected (decision record §6). **Measure the boundary at each corner** (§0.4 "Mode of a test point"). Use that measurement to choose mode-dependent test loads | C-full | P-T |
-| `FSW` | Switching frequency | 1.7 MHz | 2.0 MHz | 2.3 MHz | Fundamental of the SW node in PWM, measured over ≥ 100 settled cycles at loads ≥ `MODE` boundary. ±15 % is over PVT **with the `TRIM-F` trim applied**. Budget: temperature ±8 % + supply pushing ±4 % + trim quantisation ±2 % + residual mismatch ±1 % (decision record §5) | C-full **and** C-rc | P-T |
-| `TRIM-F` | Frequency trim | range ≥ ±30 % of 2.0 MHz; ≥ 31 steps | one-time, at 27 °C | resolution ≤ 2 % per step | One-time trim that removes the process spread of the oscillator at 27 °C. The untrimmed 27 °C spread (global process Monte Carlo, §0.5) is reported and must fit inside the trim range. In each local-mismatch cell of §0.5 the same trim procedure is applied and the trimmed frequency error is graded against the residual-mismatch term of `FSW`. No trim interface is opened for other rows | MC §0.5 (global process: untrimmed spread and trim-range fit; local mismatch: residual error of the **trimmed** frequency in each of the nine cells) | n/a |
+| `FSW` | Switching frequency | 1.7 MHz | 2.0 MHz | 2.3 MHz | Fundamental of the SW node in PWM, measured over ≥ 100 settled cycles at loads ≥ `MODE` boundary. Grade total frequency error over PVT with the code selected by `TRIM-F` held fixed. Budget: temperature ±8 % + supply pushing ±4 % + trim quantisation ±2 % + residual mismatch ±1 % (decision record §5.3) | C-full **and** C-rc, local mismatch MC §0.5 | P-T |
+| `TRIM-F` | Frequency trim | range ≥ ±30 % of 2.0 MHz; ≥ 31 steps | one-time, at 27 °C and VIN 3.3 V | resolution ≤ 2 % per step | Select one oscillator code per process corner or sampled die, then freeze the code and any sampled parameters per §0.5. Grade global process trim-range fit and local residual mismatch separately from total `FSW` error. This trim applies only to oscillator frequency | MC §0.5 (global process: untrimmed spread and trim-range fit, local mismatch: residual mismatch and total `FSW` error in all nine cells) | n/a |
 | `ILRIP` | Inductor ripple (derived) | 0.069 A p-p | 0.186 A p-p | 0.456 A p-p | **Not a design bound** — the consequence of `VIN`, `VOUT`, `FSW` and the P-T tolerances: ΔIL = VOUT(1 − VOUT/VIN)/(L·f). Min at **VOUT 2.5 V**, VIN 3.0 V / L +20 % / f 2.3 MHz (at VOUT 1.8 V the minimum is 0.119 A p-p); typ at VIN 3.3 V / 2.2 µH / 2.0 MHz; max at VOUT 2.5 V, VIN 5.5 V / L −20 % / f 1.7 MHz (0.405 A p-p at VOUT 1.8 V). Graded as a check that the build matches the arithmetic | C-ex: the combinations named | P-T |
 | `RON` | Power-stage on-resistance | n/b | exp: 0.23 Ω HS / 0.22 Ω LS | n/b | HS and LS on-resistance at VIN 3.3 V, tt / 27 °C, gate drive per `DEV`, **post-layout including the extracted power-path metal routing resistance**. Reported at every C-full point. Expectation from the device screening and the sizing of decision record §4 | C-full (reported) | n/a (on-die) |
 | `EFF` | Peak conversion efficiency | 86 % | exp: 93 % | n/b | η = delivered load energy / input energy over the same settled interval (§0.4) at **VIN 3.3 V → VOUT 1.8 V, IOUT 100 mA** (the README's grading point), in **the mode the converter is actually in at that point** (the record states PWM or PFM, from the corner's own boundary; PFM uses total delivered and input energy over ≥ 100 complete burst intervals), PIN at the VIN pad **source side** of the bond-wire model (wire loss included). Includes: on-die conduction (extracted power path), gate drive, controller, reference and control-rail quiescent, dead-time body-diode loss, inductor DCR, capacitor ESR. **Excludes** inductor core/AC loss (§0.2). Post-layout, extracted | C-typ (tt, 27 °C, VIN 3.3 V) | P-T, §0.3 |
@@ -262,10 +284,10 @@ larger power stage drive the layout before the target closes).
 | `DEV` | Power-stage and device flavors | as target `DEV` | — | — | Same device flavors, same VDDC rail, re-sized | n/a | control-rail capacitor, §0.2 |
 | `VOUT` | Regulated output voltage | 1.0 V | 1.800 V | 2.5 V | As target `VOUT` | C-full | P-S |
 | `VACC` | Output voltage accuracy (DC) | −2 % of the set value | 0 | +2 % of the set value | As target `VACC`, **with the reference trimmed** (reference ±0.5 % + divider ±0.4 % + amplifier ±0.3 % + loop ±0.3 % = ±1.5 %, decision record §5). The reference trim is the sibling bandgap's stretch row; opening it here needs its own record | C-full × load {0, 10, 50, 250, 500 mA}; MC §0.5 | P-S |
-| `IOUT` | Load current | 0 | 250 mA | 500 mA | DC; load edge rate for transient rows 2 A/µs | C-full | P-S |
+| `IOUT` | Load current | 0 | 250 mA | 500 mA | DC. For load steps, use 2 A/µs for `TRAN` and 1 A/µs for `LOOP` | C-full | P-S |
 | `MODE` | Light-load behaviour | PFM with zero-current detection | ideal ΔIL/2 estimate: 38–250 mA over all VOUT setpoints, VIN and L, and 65–222 mA at VOUT 1.8 V | PWM above | As target `MODE`; sweep 0 → 500 mA → 0 | C-full | P-S |
-| `FSW` | Switching frequency | 3.4 MHz | 4.0 MHz | 4.6 MHz | As target `FSW` (±15 % with `TRIM-F` applied) | C-full **and** C-rc | P-S |
-| `TRIM-F` | Frequency trim | range ≥ ±30 % of 4.0 MHz; ≥ 31 steps | one-time, at 27 °C | resolution ≤ 2 % per step | As target `TRIM-F` | MC §0.5 | n/a |
+| `FSW` | Switching frequency | 3.4 MHz | 4.0 MHz | 4.6 MHz | As target `FSW`, grading total frequency error with the code held fixed | C-full **and** C-rc, local mismatch MC §0.5 | P-S |
+| `TRIM-F` | Frequency trim | range ≥ ±30 % of 4.0 MHz; ≥ 31 steps | one-time, at 27 °C and VIN 3.3 V | resolution ≤ 2 % per step | As target `TRIM-F`, using the 4.0 MHz nominal frequency | MC §0.5 (global process trim-range fit, local residual mismatch and total `FSW` error) | n/a |
 | `ILRIP` | Inductor ripple (derived) | 0.075 A p-p | 0.205 A p-p | 0.501 A p-p | ΔIL = VOUT(1 − VOUT/VIN)/(L·f) with P-S and 4 MHz: min at VOUT 2.5 V, VIN 3.0 V / 1.2 µH / 4.6 MHz (0.130 A p-p at VOUT 1.8 V); typ at VIN 3.3 V / 1.0 µH / 4.0 MHz; max at VOUT 2.5 V, VIN 5.5 V / 0.8 µH / 3.4 MHz (0.445 A p-p at VOUT 1.8 V) | C-ex | P-S |
 | `RON` | Power-stage on-resistance | n/b | exp: 0.11 Ω each (HS and LS) | n/b | As target `RON`; double the target-tier width for half the resistance | C-full (reported) | n/a |
 | `EFF` | Peak conversion efficiency | 90 % | n/b | n/b | At VIN 3.3 V → VOUT 1.8 V, 100 mA, P-S, the ideal nominal boundary estimate is 102 mA. For PFM, divide the integral of VOUT × Iload by the integral of VIN × Iin over the same ≥ 100 complete settled burst intervals (§0.4). Record pulse count, peak and RMS inductor current, and interval length. Use the target whole-cycle method if observed in PWM. The 90 % floor applies in the observed mode. External loss exclusions and extraction as target | C-typ | P-S, §0.3 |
