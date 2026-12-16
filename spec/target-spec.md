@@ -1204,6 +1204,13 @@ the elapsed time between the first and last SW rising edges. Count the
 first crossing of half the local supply on each commanded high-side pulse.
 Rated load requires CCM even if the bracket cannot be found.
 
+The frequency grade applies at the tested loads in both tiers. Record
+the tested loads and leave coverage of the intervening load intervals
+open. At a target corner with an upper CCM endpoint below 100 mA, for
+example, SW can repeat once per 500 ns at 100 and 250 mA but alternate
+pulse widths at 175 mA on the same clock. The 175 mA waveform then has a
+1 µs repeat period and fails the period-one requirement there.
+
 **Active-valley resolution.** The +1 mA decision above depends on the
 minimum active-cycle current, so convergence of peak current and high-side
 on-time alone does not qualify it. In both PWM and PFM, apply the §0.4
@@ -1514,13 +1521,9 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   limits together, fail `DT` on that die even when the failing direction
   or restart is unresolved. Keep the separate grades for the directions
   and restarts.
-  Carry each direction's full per-die charge interval into its cohort
-  uncertainty calculation below. For the timing quantities, require a
-  resolved value from every die before computing the mean and sample
-  standard deviation. Compare mean − 3σ
-  to each lower limit and mean + 3σ to each upper limit. Apply the §0.5
-  numerical uncertainty rule to each sample endpoint, including the
-  one-sided through-charge check before leaving that endpoint open. When at
+  Compare mean − 3σ to each lower limit and mean + 3σ to each upper
+  limit. Carry each direction's full per-die timing and joint charge
+  intervals into the cohort uncertainty and failure checks below. When at
   least one die is confirmed inapplicable, apply the individual bounds to
   every applicable die and mark the full-cohort direction statistic N/A.
   Unknown applicability or an unresolved required edge grade keeps the
@@ -1564,12 +1567,11 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   For each tier, cell, setpoint and extraction style, grade the
   series-inductor current sampled at the unblanked sense crossing and both
   endpoints of its enabled full-cohort mean ± 3σ in amperes against the
-  trip window. Require a resolved interval for both
-  sample endpoints under the §0.5 numerical uncertainty rule before grading;
-  an endpoint whose widened interval straddles the limit of the tier being
-  graded (0.55 A or 1.40 A for target, 0.90 A or 2.20 A for stretch) stays
-  open. Keep the paired controls
-  separate and retain the upstream delay origin and the inductor peak.
+  trip window (0.55–1.40 A for target, 0.90–2.20 A for stretch).
+  Apply the cohort uncertainty and failure checks below to both endpoints
+  and to the joint window, keeping unresolved trips in the required cohort.
+  Keep the paired controls separate and retain the upstream delay origin
+  and the inductor peak.
 - Verify variation separately for `tt_mm`, `ss_mm`, `ff_mm`, `sf_mm`, `fs_mm`, `mc` and both
   sources of variation in the joint ensemble. Before sampling, list the
   instances and parameter families each metric relies on for each source
@@ -1646,9 +1648,9 @@ mean + 3s calculation is [251, 502] pC (xᵢ = 376.5 pC, uᵢ = 125.5 pC).
 
 For the cohort widening, recompute the mean and sample standard deviation s
 at each resolution over the identical declared membership. This calculation
-requires a finite error bound for every required die. If a bound is missing,
-apply the one-sided through-charge check below for that statistic and leave
-other endpoints open.
+requires a finite error bound for every required member. Apply the
+cohort failure check below before leaving any required statistic open,
+including when a bound is missing or the widened interval straddles a limit.
 Widen each finest mean ± 3s endpoint by mean(u) +
 3√(Σu²/(N − 1)) on either side. The first term bounds the change in mean.
 The second bounds the change in 3s because subtracting the mean cannot
@@ -1662,35 +1664,59 @@ or refine the AC contact brackets, as applicable. Extend any run whose
 remaining settling error limits the decision. This widening covers
 measurement uncertainty for the same frozen dies. Even with exact
 measurements, another independent cohort can give a different mean and s.
-A sample endpoint whose widened interval straddles its limit stays open,
-even when every individual die passes at every resolution, subject to the
-one-sided through-charge check below. Archive the steps, raw measurements,
-uncertainty intervals and dispositions (§0.7). Retain independently resolved
-failures.
+Archive the steps, raw measurements, uncertainty intervals and
+dispositions (§0.7). Retain independently resolved failures.
 
-**One-sided cohort failure for maximum through-charge.** Before leaving the
-full-cohort directional mean + 3s endpoint open, test whether all values
-allowed by the per-die joint intervals exceed the inclusive 250 pC limit.
-At each of the three matched resolutions, keep the same applicable dies and
-take a certified lower bound on the minimum of mean(q) + 3s(q), subject to
-Lᵢ ≤ qᵢ ≤ Hᵢ for every die. For Hᵢ = +∞, keep the lower constraint and leave
-qᵢ free above it. The objective is convex because s(q) is the Euclidean
-norm of the mean-centered vector divided by √(N − 1). Use a convex solver
-with a certified lower bound or a direct inequality, allowing for solver
-and rounding error. An unresolved die stays in the calculation with its
-supported interval, including [0, +∞] where necessary.
+**Proven cohort failures with unresolved measurements.** For every required
+full-cohort statistic, retain the same declared dies or pairs at each
+matched resolution. Use each member's supported interval, including
+settling and numerical uncertainty. Leave any unsupported side unbounded.
+For maximum through-charge, use the directional joint intervals above,
+including [0, +∞] when only nonnegativity is known. Apply this test to a
+conditional statistic once its full-cohort applicability is established.
 
-If the certified lower bound exceeds 250 pC at all three resolutions, fail
-the cohort endpoint. Otherwise keep it open. This decision leaves each
-die's own charge grade governed by §0.4. Record the intervals, lower bounds
-and their derivation at each resolution with the cohort disposition.
+Let x be any completion of these intervals, with sample mean m and sample
+standard deviation s. For an inclusive lower limit a, a certified positive
+lower bound on the minimum of a − m + 3s establishes failure of the lower
+endpoint. For an inclusive upper limit b, use m + 3s − b. For a strict
+lower limit (positive low-side on-time), a certified bound of zero also
+establishes failure. When both inclusive limits apply to the same quantity,
+take the minimum of max(a − m + 3s, m + 3s − b) over the **same** x. A
+certified positive lower bound proves failure of the window even if the
+failing endpoint remains unidentified. For a joint grade on several
+quantities with inclusive limits, minimize the maximum of their signed
+excesses over one common completion, preserving supported relationships
+between the inputs. These objectives are convex because s is the
+Euclidean norm of the mean-centered values divided by √(N − 1). Use a
+certified solver bound or a direct inequality and account for rounding
+and solver error.
 
-For example, at each resolution 149 disjoint pairs of dies have maximum
-charges of 10 and 210 pC, one further die has 10 pC, and the last die has
-[0, +∞] pC. For any cohort mean, each pair contributes at least
-2 × (100 pC)² to the sum of squared deviations. With N = 300 and a
-nonnegative mean, mean + 3s is at least 3√(149 × 20,000 / 299) pC, above
-299 pC. The cohort fails while the last die's own charge grade stays open.
+Require proof at all three matched resolutions for timestep-derived
+statistics and from the contact intervals for AC `LOOP`. Record the
+intervals, certificate and disposition at each required resolution. Fail
+the cohort when the proof rules out every passing completion. Keep
+unresolved individual grades and unresolved endpoints open, and retain
+any independently established endpoint grade. An inconclusive proof leaves
+the unresolved cohort grade open. The requirements for a cohort pass
+still apply.
+
+For example, each of 149 disjoint pairs with exact values p and q
+contributes at least (q − p)²/2 to the sum of squared deviations about
+any mean. With N = 300, the following inputs at every matched resolution
+give three certificates.
+
+- **Target OCP.** Pairs at 0.60 and 1.35 A, with two unresolved trips,
+  give 6s ≥ 6√(149 × 0.75² / (2 × 299)) A ≈ 2.2462 A. The allowed
+  0.55–1.40 A window is 0.85 A wide, so the cohort fails. This span
+  certificate alone leaves both endpoint grades open.
+- **Target maximum dead time.** Pairs at 4 and 18 ns, one further die at
+  4 ns and one die in [0, 200] ns give m ≥ 10.94 ns and
+  3s ≥ 3√(149 × 14² / (2 × 299)) ns ≈ 20.9649 ns. Their sum exceeds
+  31.90 ns, so the upper endpoint fails the 20 ns limit.
+- **Directional maximum through-charge.** Pairs at 10 and 210 pC, one
+  further die at 10 pC and one die in [0, +∞] pC have a nonnegative
+  mean and 3s ≥ 3√(149 × 200² / (2 × 299)) pC, above 299 pC. The
+  upper endpoint fails the inclusive 250 pC limit.
 
 **Feedback-divider accuracy (both tiers).** The external divider contributes
 at most ±0.20 % to VOUT through the feedback gain 1 + R1/R2. Keep R2 (FB to
@@ -1767,7 +1793,8 @@ scale for finite, mixed and entirely unbounded cohorts. Require both
 each q and the widened mean(q) + 3 × sample standard deviation(q) endpoint
 ≤ 10^(−10/20), with q's bracket as u.
 Report individual dB margins, finite and unbounded counts, and the
-statistic on q. An incomplete search is ungraded and keeps the full-cohort
+statistic on q. An incomplete search leaves the individual grade ungraded.
+Apply the cohort failure check above before leaving the full-cohort
 statistic open (§0.7). Keep disabled controls separate.
 
 For the transient comparison, group enabled dies by tier, cell, setpoint,
@@ -1778,11 +1805,12 @@ the last three matched refinement levels compute B = mean(M) − 3s(M) on
 the same frozen dies. Use each die's supported §0.4 margin error bound
 as its u in the widening of B. Compare before rounding. Pass the cohort
 bound if all three B values and the lower end of the widened finest
-interval are ≥ 0. Fail
-it if all three B values and the upper end are < 0. Otherwise refine the
-whole cohort together, even when every individual margin passes. Leave the bound ungraded under §0.7
-while the decision is ambiguous or any required die's margin is missing
-or unresolved. Preserve resolved individual failures, including `MODE`.
+interval are ≥ 0. Fail it if all three B values and the upper end are
+negative. Otherwise apply the cohort failure check above and refine the
+whole cohort together if the decision is still ambiguous, even when
+every individual margin passes.
+Record unresolved grades under §0.7. Preserve resolved individual
+failures, including `MODE`.
 The paired all-disabled controls validate sampling. The 145 deterministic
 fixtures still apply under §0.2.
 
@@ -1887,7 +1915,8 @@ reference offset. The 3.0 V high-duty `DT` runs use a separate stimulus.
 setpoint and fixture, find the enabled and control CCM brackets separately
 with the codes frozen. Use the same VIN, temperature, setpoint, fixture
 and load for the two frequency traces in each drift calculation. Apply
-§0.4 to each trace.
+§0.4 to each trace and report the grades at the tested loads. Keep
+coverage between those loads open for both total error and paired drift.
 
 1. **Rated load** requires CCM in both traces for every attempted die.
    Compute a fixed-load distribution over the enabled dies and, for local
@@ -1904,7 +1933,9 @@ and load for the two frequency traces in each drift calculation. Apply
    The fixed-load 3σ statistic then does not apply. A missing
    bracket leaves applicability unresolved unless the other trace already
    establishes inapplicability for that pair. An unresolved entry stays
-   ungraded and leaves a potentially full-cohort statistical grade open.
+   ungraded. If this leaves full-cohort applicability unresolved, keep the
+   statistic open. If full-cohort applicability is established, apply the
+   cohort failure check before leaving the statistic open.
 3. **CCM endpoints** give separate distributions for total and paired
    error. For total frequency error, take one value per enabled die at
    its own upper endpoint. For local and joint residual mismatch, measure
@@ -2046,9 +2077,9 @@ unobserved. Keep the independent, unfiltered peak grade.
   a mandatory full-cohort statistic has fewer than **300 graded dies**
   (300 graded pairs for a paired metric). To pass, grade every attempted
   member of a mandatory distribution, even when more than 300 are attempted.
-  Apply mean ± 3σ to the complete distribution. The §0.5 one-sided
-  directional charge check can establish a statistical failure while a
-  die's individual grade stays open. The rated-load
+  Apply mean ± 3σ to the complete distribution. Under §0.5 a proven
+  cohort failure fails the row even when individual grades or the
+  identity of the failing endpoint are unresolved. The rated-load
   and endpoint frequency statistics and the required `VACC` and `LOOP`
   distributions in §0.5 are mandatory in each applicable cell.
   A row passes once all its required individual and statistical grades pass.
@@ -2116,7 +2147,7 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `VACC` | Output voltage accuracy (DC) | −3 % of the set value | 0 | +3 % of the set value | Mean VOUT across the external output-capacitor terminals (settling §0.4, probes §0.5) over line, load (0–250 mA), temperature, both modes (PWM and PFM), **untrimmed**. Budget: reference ±2.0 % + FB-divider ratio ±0.4 % + error-amplifier offset ±0.3 % + finite loop gain, line and load regulation ±0.3 % = ±3 % (linear sum, decision record §5). Statistical per §0.5 | C-full × load {0, 1, 10, 50, 100, 250 mA}; MC §0.5 | P-T | Proposed ([1](decision-records/DR-0001-target-spec.md#residual-1), [16](decision-records/DR-0001-target-spec.md#residual-16), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `IOUT` | Load current | 0 | 125 mA (mid-point, for efficiency reporting) | 250 mA | DC, with VOUT inside `VACC` | C-full | P-T | Proposed ([16](decision-records/DR-0001-target-spec.md#residual-16)) |
 | `MODE` | Light-load behaviour | PFM pulse-skipping below the zero-current boundary | ideal ΔIL/2 estimate: 34–228 mA over all VOUT setpoints, VIN and L, and 60–203 mA at VOUT 1.8 V | PWM (continuous conduction) above | **Pulse-frequency modulation with zero-current detection**: the converter skips pulses once the inductor valley current would fall below zero; fixed-frequency PWM above that load. Apply the period-one PWM requirement in §0.4. VOUT stays inside ±5 % of the set value during a 0 → 250 mA → 0 load sweep at 100 mA/ms through both boundaries (no limit cycle, no latch at the mode boundary). Forced continuous conduction is rejected (decision record §6). **Measure the boundary at each corner** (§0.4 "Mode of a test point"). Use that measurement to choose mode-dependent test loads | C-full | P-T | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
-| `FSW` | Switching frequency | 1.7 MHz | 2.0 MHz | 2.3 MHz | Fundamental of SW over ≥ 100 consecutive settled PWM periods, from the upper CCM bracket endpoint through rated load, after establishing the one-cycle SW waveform repeat (§0.4). Grade total frequency error over PVT with the code selected by `TRIM-F` held fixed. Budget: temperature ±8 % + supply pushing ±4 % + trim quantisation ±2 % + residual mismatch ±1 % (decision record §5.3) | C-full **and** C-rc, local mismatch, global process and joint MC §0.5 | P-T | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
+| `FSW` | Switching frequency | 1.7 MHz | 2.0 MHz | 2.3 MHz | Fundamental of SW over ≥ 100 consecutive settled PWM periods after establishing the one-cycle repeat. Grade the upper CCM bracket endpoint, rated load and tabulated `VACC` loads at or above the endpoint (§§0.4–0.5). Coverage between tested loads stays open. Grade total frequency error over PVT with the code selected by `TRIM-F` held fixed. Budget: temperature ±8 % + supply pushing ±4 % + trim quantisation ±2 % + residual mismatch ±1 % (decision record §5.3) | C-full **and** C-rc, local mismatch, global process and joint MC §0.5 | P-T | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `TRIM-F` | Frequency trim | range ≥ ±30 % of 2.0 MHz; ≥ 31 steps | one-time, at 27 °C and VIN 3.3 V | resolution ≤ 2 % per step | Select one oscillator code per process corner or sampled die, then freeze the code and any sampled parameters per §0.5. Grade global process trim-range fit and local residual mismatch separately from total `FSW` error. This trim applies only to oscillator frequency | MC §0.5 (local mismatch, global process and joint runs) | n/a | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `ILRIP` | Inductor ripple (derived) | 0.069 A p-p | 0.186 A p-p | 0.456 A p-p | **Not a design bound** — the consequence of `VIN`, `VOUT`, `FSW` and the P-T tolerances: ΔIL = VOUT(1 − VOUT/VIN)/(L·f). Min at **VOUT 2.5 V**, VIN 3.0 V / L +20 % / f 2.3 MHz (at VOUT 1.8 V the minimum is 0.119 A p-p); typ at VIN 3.3 V / 2.2 µH / 2.0 MHz; max at VOUT 2.5 V, VIN 5.5 V / L −20 % / f 1.7 MHz (0.405 A p-p at VOUT 1.8 V). Graded as a check that the build matches the arithmetic | C-ex: the combinations named | P-T | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `RON` | Power-stage on-resistance | n/b | exp: 0.23 Ω HS / 0.22 Ω LS | n/b | HS and LS on-resistance at VIN 3.3 V, tt / 27 °C, gate drive per `DEV`, **post-layout including the extracted power-path metal routing resistance**. Reported at every C-full point. Expectation from the device screening and the sizing of decision record §4 | C-full (reported) | n/a (on-die) | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3), [7](decision-records/DR-0001-target-spec.md#residual-7)) |
@@ -2158,7 +2189,7 @@ larger power stage drive the layout before the target closes).
 | `VACC` | Output voltage accuracy (DC) | −2 % of the set value | 0 | +2 % of the set value | As target `VACC`, **with the reference trimmed** (reference ±0.5 % + divider ±0.4 % + amplifier ±0.3 % + loop ±0.3 % = ±1.5 %, decision record §5). Apply the one-point 1.200 V bandgap calibration and frozen code of §0.5. Opening the sibling-derived stretch trim here needs its own record | C-full × load {0, 10, 50, 250, 500 mA}; MC §0.5 | P-S | Proposed ([1](decision-records/DR-0001-target-spec.md#residual-1), [16](decision-records/DR-0001-target-spec.md#residual-16), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `IOUT` | Load current | 0 | 250 mA | 500 mA | DC. For load steps, use 2 A/µs for `TRAN` and 1 A/µs for `LOOP` | C-full | P-S | Proposed ([16](decision-records/DR-0001-target-spec.md#residual-16)) |
 | `MODE` | Light-load behaviour | PFM with zero-current detection | ideal ΔIL/2 estimate: 38–250 mA over all VOUT setpoints, VIN and L, and 65–222 mA at VOUT 1.8 V | PWM above | As target `MODE`; sweep 0 → 500 mA → 0 | C-full | P-S | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
-| `FSW` | Switching frequency | 3.4 MHz | 4.0 MHz | 4.6 MHz | As target `FSW`, grading total frequency error with the code held fixed | C-full **and** C-rc, local mismatch, global process and joint MC §0.5 | P-S | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
+| `FSW` | Switching frequency | 3.4 MHz | 4.0 MHz | 4.6 MHz | As target `FSW` with fixed trim, using the stretch upper CCM bracket endpoint, 500 mA rated load and eligible stretch `VACC` loads. Coverage between tested loads stays open | C-full **and** C-rc, local mismatch, global process and joint MC §0.5 | P-S | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `TRIM-F` | Frequency trim | range ≥ ±30 % of 4.0 MHz; ≥ 31 steps | one-time, at 27 °C and VIN 3.3 V | resolution ≤ 2 % per step | As target `TRIM-F`, using the 4.0 MHz nominal frequency | MC §0.5 (local mismatch, global process and joint runs) | n/a | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `ILRIP` | Inductor ripple (derived) | 0.075 A p-p | 0.205 A p-p | 0.501 A p-p | ΔIL = VOUT(1 − VOUT/VIN)/(L·f) with P-S and 4 MHz: min at VOUT 2.5 V, VIN 3.0 V / 1.2 µH / 4.6 MHz (0.130 A p-p at VOUT 1.8 V); typ at VIN 3.3 V / 1.0 µH / 4.0 MHz; max at VOUT 2.5 V, VIN 5.5 V / 0.8 µH / 3.4 MHz (0.445 A p-p at VOUT 1.8 V) | C-ex | P-S | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `RON` | Power-stage on-resistance | n/b | exp: 0.11 Ω each (HS and LS) | n/b | As target `RON`; double the target-tier width for half the resistance | C-full (reported) | n/a | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3), [7](decision-records/DR-0001-target-spec.md#residual-7)) |

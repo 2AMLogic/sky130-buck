@@ -32,6 +32,11 @@ and the rows are ratified in a subsequent decision record.
 - **Revision 2026-12-16e** (EE review of `725f9ad`) checks the lowest
   directional cohort mean + 3s allowed by those intervals before leaving
   the charge endpoint open, including when a die's upper bound is unbounded.
+- **Revision 2026-12-16f** addresses the Judge and EE reviews of `8bd66a2`.
+  Spec §0.5 retains proven failures for required cohort statistics, including
+  two-sided windows with unresolved measurements. The `FSW` grade covers
+  the tested loads in both tiers (§§0.4–0.5). Coverage between them stays
+  open.
 - **Specification**: [`../target-spec.md`](../target-spec.md)
 - **Supersedes**: the README's DRAFT target table, with the stretch ripple change documented in §2.
 - **Author**: Builder agent (drafted per #1).
@@ -592,6 +597,9 @@ PVT* needs `TRIM-F`. The residual budget, each an allocation:
 Grade the SW fundamental. Establish a one-clock repeat of the settled SW
 waveform for every candidate code and again at each replay point before
 using its edge count to measure frequency (spec §§0.4–0.5).
+Record the grade at each tested load. Keep coverage of the intervals
+between tested loads open until evidence bounds the SW period and
+frequency throughout each interval.
 Choose each code at 27 °C and VIN 3.3 V, then hold it and the Monte Carlo
 parameter draw fixed across temperature and supply. Calibrate each of the
 12 C-rc sections there before running its six grading points. Spec §0.5
@@ -1013,6 +1021,7 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
 5. <a name="residual-5"></a>**`FSW` ±15 % rests on allocations** (§5.3); no sky130 oscillator evidence
    exists in the sibling set. Closes with: an oscillator characterization
    over C-rc and the §0.5 Monte Carlo, and the `TRIM-F` interface it needs.
+   A continuous-load claim also needs a bound between the graded loads.
 6. <a name="residual-6"></a>**125 °C EM qualification and li1/licon limits.** The applicability of the
    listed LEF values at 125 °C needs a source or qualified derating curve.
    The tool reports neither li1 nor licon limits at
@@ -1166,10 +1175,11 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     `OCP`, `DT` and `LOOP`. Record seeds, enabled and same-seed disabled
     controls, sample counts, variation witnesses and per-cell statistics.
     Each mean ± 3s verdict covers only the sampled cohort. Numerical
-    refinement reuses those dies. A population endpoint requires a
-    separate bound on sampling uncertainty. Verify the parameter families
-    each metric depends on, including oscillator timing resistance and
-    capacitance for `FSW` and `TRIM-F`.
+    refinement reuses those dies. Record any interval certificate that
+    proves a cohort failure with unresolved measurements. A population
+    endpoint requires a separate bound on sampling uncertainty. Verify
+    the parameter families each metric depends on, including oscillator
+    timing resistance and capacitance for `FSW` and `TRIM-F`.
     Verify draw retention across supply and temperature and preserve each
     die's calibration code for the rows with trim.
     For `VACC`, `FSW`, `TRIM-F` and `OCP`, qualify the joint model and
