@@ -281,8 +281,8 @@ dead time (10 ns → 5 ns) so both switching terms hold at their 2 MHz values, a
 fixed swing, Qg·V·f): 1.756 → **7.02 mW** (8.1 mW with the 15 % overhead) in
 continuous PWM at 3.3 V. Recomputed stretch budget at 100 mA, 4 MHz, PWM:
 conduction 1.5 mW, DCR 0.8, dead time 5 ns 3.0, HS switching 3.3, gate drive
-8.1, controller 1.0, wires 1.0 (I²R in the bond wires depends on the load
-current) = **18.7 mW**, η ≈ **90.6 %** for the illustrative continuous-PWM
+8.1, controller 1.0, wires 0.7 (2 × (0.10/4) × (0.1² + 0.205²/12) = 0.675 mW; four
+0.10 Ω wires per net) = **18.4 mW**, η ≈ **90.7 %** for the illustrative continuous-PWM
 case. The ideal nominal boundary estimate is 102 mA. Measure the boundary
 and confirm the mode at 100 mA per spec §0.4.
 PFM changes both pulse rate and peak and RMS current. The PWM sum gives
@@ -341,6 +341,13 @@ The fixture is the §0.2 envelope, which these parts are chosen to sit inside.
 **Not established by these sources, and required before the fixtures are used
 to grade a result:**
 
+- the rated-load operating bands of spec §0.2: P-T 1.76–2.64 µH and P-S
+  0.80–1.20 µH at operating bias and temperature, checked separately from the
+  fault floors. For example, 1.50 µH under target operating bias exceeds the
+  1.232 µH fault floor but falls below the 1.76 µH rated-load minimum. Murata's
+  sheet defines the 4.4 A and 6.7 A saturation ratings at a 30 % inductance
+  drop (page 2); the temperature-dependent incremental curves remain
+  unverified;
 - the inductance-versus-DC-bias curve of each inductor through the §0.2
   incremental floors through the full allowed fault peaks (1.232 µH out to
   2.0 A for P-T, 0.560 µH out to 3.0 A for P-S, §4.2; the 1.664 A and
@@ -349,8 +356,10 @@ to grade a result:**
   incremental curve. Read it from Murata's published L-versus-current data at
   125 °C and compare with the floor. If a part does not meet the floor, the
   floor in the spec stands and the part is not a valid reference;
-- the capacitor's effective capacitance at 1.0, 1.8 and 2.5 V DC bias, at
-  −40 and 125 °C, against the ≥ 5 µF envelope. Murata's DC-bias data was not
+- the capacitor's effective capacitance at 1.0, 1.8 and 2.5 V DC bias (including
+  the `VACC` output excursions), at −40 and 125 °C, against the **full
+  5–12 µF envelope**: a part that clears 5 µF but exceeds 12 µF (e.g. 12.5 µF)
+  fails the loop-grading maximum; Murata's DC-bias data was not
   retrieved for this record;
 - the P-S inductor against its 0.560 µH floor through 3.0 A (§0.2). A
   1.0 µH part passes only if its incremental inductance stays at or above
@@ -483,7 +492,12 @@ VOUT + I × R_common = D × (VIN − I × R_HS) − (1 − D) × I × R_LS
 `R_common` includes inductor DCR, SW routing and SW bond wires. `R_HS` and
 `R_LS` include the respective switch on-resistance, routed supply or return
 path and bond wires. Extract these paths and verify regulation and duty at
-the high end of `VACC` as well as the other operating corners. The switched
+the high end of `VACC` as well as the other operating corners. **Duty feasibility is open:** at 2.3 MHz (target) and 4.6 MHz (stretch) the
+0.9113 / 0.9046 duties leave 38.59 ns / 20.74 ns of off-time, against two 20 ns /
+two 10 ns allowed dead times (40 / 20 ns). The separate maxima may not coincide
+on one die; the joint duty/dead-time condition in the spec `DT` rows records achieved VOUT, fsw,
+both dead times and low-side on-time on one run, and the duty bound is not
+closed until it passes. The switched
 runs include dead time, ripple and current distribution for the final
 current calculation.
 
