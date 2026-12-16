@@ -475,20 +475,31 @@ branch (positive from SW to VOUT).
 Measure high-side on-time as the total time in the cycle for which local PMOS
 VSG exceeds the threshold probed for that device in DR §3.1. Interpolate each
 crossing between its bracketing points.
+Measure turn-on spacing as the time between the first rising crossing of
+half the local supply on the commanded pulse of one cycle and the same
+crossing on the next cycle's pulse, interpolated between bracketing
+points. Compare each spacing with the oscillator clock (timed from its
+edges) and with the window's mean spacing.
 
 Starting at T/200, halve `tmax` across both complete windows and recompute
 the window statistics and period-one checks. For two successive halvings
-require each cycle peak and on-time to change by at most 0.1 % of the
-finer trace's mean cycle peak or mean on-time for that window, respectively.
+require each cycle peak, on-time and turn-on spacing to change by at most
+0.1 % of the finer trace's mean cycle peak, mean on-time or mean spacing
+for that window, respectively.
 This allocates one tenth of the 1 % uniformity tolerance to step convergence.
 Record the timesteps, cycle values and decisions. Require every settling
 decision to agree across those halvings and use the finest trace. Once the
-inter-window drift tests pass, screen for period doubling in each metric.
+inter-window drift tests pass, screen for period doubling in each of the three metrics (peak, on-time
+and turn-on spacing). Peak and on-time can be uniform while the spacing
+alternates, so the spacing metric is required.
 Flag a candidate if the higher parity's minimum exceeds the lower parity's
 maximum, the same parity is higher, and the metric exceeds the 1 %
 uniformity tolerance in both windows at all three resolutions.
 When accepting period-one PWM, apply the settling-error rule to the
-uniformity checks for both peak current and on-time.
+uniformity checks for peak current, on-time and turn-on spacing. Every
+spacing must also stay within the 1 % uniformity tolerance of the window's
+mean spacing and agree with the oscillator period, so that one pulse per
+cycle falls at evenly spaced edges.
 
 For a candidate, continue at the same operating point for at least two
 more consecutive 20-cycle windows. Keep the original oscillator parity
@@ -504,7 +515,10 @@ as observed and a lower bound on |O − E|/(O + E) strictly above 1 %
 (positive mean). This is the limiting fractional deviation from the
 two-cycle mean. For example, peaks of 1 + 0.02·(−0.999)ⁿ have separated
 parities in the early windows, but both parities approach 1. Peaks of
-1 + 0.02·(−1)ⁿ sustain a 2 % deviation. If the alternation decays,
+1 + 0.02·(−1)ⁿ sustain a 2 % deviation. Pulses of equal width at 488 ns
+and 512 ns spacing with a 500 ns clock have equal peaks and on-times but
+a 2.4 % spacing deviation; they fail, whereas evenly spaced 500 ns pulses
+with the same pulse count pass. If the alternation decays,
 repeat the period-one checks on later windows. If persistence or settling
 remains unresolved, keep the mode check open.
 
@@ -1005,7 +1019,11 @@ and report what prevented the bracket from closing.
 For `FSW`, the first graded load is the **upper, confirmed CCM endpoint**.
 Test that endpoint, rated load and each of the tier's tabulated `VACC`
 loads between them. At each load, require all valleys above +1 mA and
-one SW pulse per oscillator cycle for ≥ 100 consecutive settled periods.
+one SW pulse per oscillator cycle for ≥ 100 consecutive settled periods,
+with period-one PWM qualified under §0.4 including turn-on spacing. A
+point that fails period-one leaves its `FSW` grade open: a two-cycle
+spacing pattern has its fundamental at half the pulse rate, so the pulse
+count must not be graded as the SW fundamental.
 Divide the number of complete periods by the elapsed time between the
 first and last SW rising edges. Count the first crossing of half the local
 supply on each commanded high-side pulse. Rated load requires CCM even if the
@@ -1572,7 +1590,9 @@ reference throughout.
 **Frequency trim (both tiers).** Calibrate at 27 °C and VIN 3.3 V once
 per deterministic process section, sampled die or paired control. For
 each legal code, measure the SW fundamental over ≥ 100 consecutive
-settled PWM periods per §0.4. Minimize the absolute difference from
+settled PWM periods per §0.4, after period-one PWM (including turn-on
+spacing) is qualified for that code; leave a code with unresolved or
+confirmed spacing alternation open. Minimize the absolute difference from
 the tier's nominal frequency using the unrounded measurements. Choose
 the lowest numeric code among resolved equal minima.
 
@@ -1675,8 +1695,8 @@ together. Use the same ≥ 100 consecutive period indices at each resolution,
 with homologous indices in the two traces of a pair. Interpolate the
 first rising half-local-supply crossing on each commanded pulse, retain
 all crossing times and compute f = period count / (last time − first time)
-in each trace's own clock. Check the CCM criteria at each resolution.
-Repeat for the selected-code, rated-load calibration record of each member
+in each trace's own clock. Check the CCM criteria and the §0.4 turn-on spacing criteria at each
+resolution. Repeat for the selected-code, rated-load calibration record of each member
 when its frequency enters the drift calculation.
 
 On two consecutive halvings require each boundary crossing time to change
@@ -1855,7 +1875,7 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `VACC` | Output voltage accuracy (DC) | −3 % of the set value | 0 | +3 % of the set value | Mean VOUT across the external output-capacitor terminals (settling §0.4, probes §0.5) over line, load (0–250 mA), temperature, both modes (PWM and PFM), **untrimmed**. Budget: reference ±2.0 % + FB-divider ratio ±0.4 % + error-amplifier offset ±0.3 % + finite loop gain, line and load regulation ±0.3 % = ±3 % (linear sum, decision record §5). Statistical per §0.5 | C-full × load {0, 1, 10, 50, 100, 250 mA}; MC §0.5 | P-T | Proposed ([1](decision-records/DR-0001-target-spec.md#residual-1), [16](decision-records/DR-0001-target-spec.md#residual-16), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `IOUT` | Load current | 0 | 125 mA (mid-point, for efficiency reporting) | 250 mA | DC, with VOUT inside `VACC` | C-full | P-T | Proposed ([16](decision-records/DR-0001-target-spec.md#residual-16)) |
 | `MODE` | Light-load behaviour | PFM pulse-skipping below the zero-current boundary | ideal ΔIL/2 estimate: 34–228 mA over all VOUT setpoints, VIN and L, and 60–203 mA at VOUT 1.8 V | PWM (continuous conduction) above | **Pulse-frequency modulation with zero-current detection**: the converter skips pulses once the inductor valley current would fall below zero; fixed-frequency PWM above that load. Apply the period-one PWM requirement in §0.4. VOUT stays inside ±5 % of the set value during a 0 → 250 mA → 0 load sweep at 100 mA/ms through both boundaries (no limit cycle, no latch at the mode boundary). Forced continuous conduction is rejected (decision record §6). **Measure the boundary at each corner** (§0.4 "Mode of a test point"). Use that measurement to choose mode-dependent test loads | C-full | P-T | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
-| `FSW` | Switching frequency | 1.7 MHz | 2.0 MHz | 2.3 MHz | Fundamental of SW over ≥ 100 consecutive settled PWM periods, from the upper CCM bracket endpoint through rated load (§0.4). Grade total frequency error over PVT with the code selected by `TRIM-F` held fixed. Budget: temperature ±8 % + supply pushing ±4 % + trim quantisation ±2 % + residual mismatch ±1 % (decision record §5.3) | C-full **and** C-rc, local mismatch, global process and joint MC §0.5 | P-T | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
+| `FSW` | Switching frequency | 1.7 MHz | 2.0 MHz | 2.3 MHz | Fundamental of SW over ≥ 100 consecutive settled PWM periods, from the upper CCM bracket endpoint through rated load (§0.4), with period-one turn-on spacing qualified there. Grade total frequency error over PVT with the code selected by `TRIM-F` held fixed. Budget: temperature ±8 % + supply pushing ±4 % + trim quantisation ±2 % + residual mismatch ±1 % (decision record §5.3) | C-full **and** C-rc, local mismatch, global process and joint MC §0.5 | P-T | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `TRIM-F` | Frequency trim | range ≥ ±30 % of 2.0 MHz; ≥ 31 steps | one-time, at 27 °C and VIN 3.3 V | resolution ≤ 2 % per step | Select one oscillator code per process corner or sampled die, then freeze the code and any sampled parameters per §0.5. Grade global process trim-range fit and local residual mismatch separately from total `FSW` error. This trim applies only to oscillator frequency | MC §0.5 (local mismatch, global process and joint runs) | n/a | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `ILRIP` | Inductor ripple (derived) | 0.069 A p-p | 0.186 A p-p | 0.456 A p-p | **Not a design bound** — the consequence of `VIN`, `VOUT`, `FSW` and the P-T tolerances: ΔIL = VOUT(1 − VOUT/VIN)/(L·f). Min at **VOUT 2.5 V**, VIN 3.0 V / L +20 % / f 2.3 MHz (at VOUT 1.8 V the minimum is 0.119 A p-p); typ at VIN 3.3 V / 2.2 µH / 2.0 MHz; max at VOUT 2.5 V, VIN 5.5 V / L −20 % / f 1.7 MHz (0.405 A p-p at VOUT 1.8 V). Graded as a check that the build matches the arithmetic | C-ex: the combinations named | P-T | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `RON` | Power-stage on-resistance | n/b | exp: 0.23 Ω HS / 0.22 Ω LS | n/b | HS and LS on-resistance at VIN 3.3 V, tt / 27 °C, gate drive per `DEV`, **post-layout including the extracted power-path metal routing resistance**. Reported at every C-full point. Expectation from the device screening and the sizing of decision record §4 | C-full (reported) | n/a (on-die) | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3), [7](decision-records/DR-0001-target-spec.md#residual-7)) |

@@ -1082,7 +1082,8 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     at high duty.
 17. <a name="residual-17"></a>**Operating modes, ripple and loop response.** Record the mode
     transition and inductor valley current across the load sweeps. Check
-    period-one PWM at required points. For alternating peaks or on-times,
+    period-one PWM at required points. For alternating peaks, on-times or
+    turn-on spacing against the oscillator,
     record their evolution in later windows and the bounds on the limiting
     parity values (spec §0.4). Confirmed period doubling fails
     `MODE` at that point or die. Leave inconclusive mode traces and
