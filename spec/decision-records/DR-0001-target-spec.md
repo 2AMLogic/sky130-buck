@@ -6,8 +6,7 @@ block's **target** numbers are; it is not a claim that any row is met.
 
 - **Date**: 2026-12-15
 - **Ratifies**: [`../target-spec.md`](../target-spec.md)
-- **Supersedes**: the README's DRAFT target table. No number in that table is
-  changed (§2).
+- **Supersedes**: the README's DRAFT target table, with the stretch ripple change documented in §2.
 - **Author**: Builder agent (drafted per #1).
 - **Claims made**: none. This record sets targets, a method, and a set of
   adopt-or-keep decisions. It runs no schematic, simulation or layout. The
@@ -64,7 +63,7 @@ What this record adds, each as a row the draft did not have:
 | `RON` on-resistance | The row that carries "efficiency claims must include extracted metal routing resistance" |
 | `EFF-LOAD` efficiency at full load | The README's efficiency row is graded at one point; corner behaviour is `rep` until sizing evidence sets a floor (§9) |
 | `VRIP-PFM` PFM ripple | PFM ripple is a different quantity from the CCM row the README has |
-| `IQ-SD`, `UVLO`, `TSD` | Every buck has them; `TSD` is stretch only. Both public peers carry on-die thermal shutdown, so the target tier's omission is a **named gap against the market**, mitigated by `OCP` bounding the worst-case dissipation and by the integrator-supplied protection stated in the target `TSD` row; the stretch trip is observed by an up/down junction-temperature sweep to 175 °C |
+| `IQ-SD`, `UVLO`, `TSD` | Every buck has them; `TSD` is stretch only. Both public peers carry on-die thermal shutdown, so the target tier's omission is a **named gap against the market**. The integrator must use the `OCP` short-circuit dissipation record to size system protection (target `TSD` and §9); the stretch trip is observed by an up/down junction-temperature sweep to 175 °C |
 | `TRAN`, `TRAN-LINE` | "load-step transient recovery" and the line-step bench `CLAUDE.md` names |
 | `LOOP` stability margins, `DT` dead time, `SS` soft start, `OCP` trip window | The issue asks for them with trip points |
 | `AREA-EFF` | The issue names both area rows |
@@ -77,24 +76,20 @@ rather than by reference to the target.
 
 ### 3.1 What the PDK documents
 
-SkyWater's device details page (read 2026-12-15) gives, per device, the
-operating voltages **where the SPICE models are valid**. This spec takes those
-as the terminal ceilings (`VABS`) and adds design targets inside them.
+Spec §0.6 tabulates the signed VDS, VGS and VBS operating ranges for the two
+power and two core device models. Use the source diffusion on the schematic
+as the reference even when the channel carries reverse current. The PMOS
+power switch has its source at local VIN. The NMOS power switch has its
+source at local power ground.
+[SkyWater device documentation at 7198cf6](https://github.com/google/skywater-pdk/tree/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/device-details)
 
-| Device | \|VDS\| | \|VGS\| | \|VBS\| | Used as |
-|---|---|---|---|---|
-| `sky130_fd_pr__nfet_g5v0d10v5` | 11.0 V | 5.5 V | 5.5 V | low-side switch, level shifters, gate drivers |
-| `sky130_fd_pr__pfet_g5v0d10v5` | 11.0 V | 5.5 V | 5.5 V | high-side switch, control-rail pass device |
-| `sky130_fd_pr__nfet_01v8` | 1.95 V | 1.95 V | 1.95 V (source-to-bulk +0.3 V) | controller |
-| `sky130_fd_pr__pfet_01v8` | 1.95 V | 1.95 V | 1.95 V | controller |
-
-The ranges are **signed** and per device: NMOS VDS 0 … +11 V, PMOS VDS −11 … 0 V,
-VGS and VBS ±5.5 V (1.8 V PMOS VBS −0.1 … +1.95 V). `VABS` is therefore graded
-as signed terminal pairs at each device's pins. SW below ground (−1 V with the
-LS source at ground) makes the NMOS VDS negative, outside its model-valid
-window; that is reverse (body-diode) conduction and is graded as its own
-criterion (SW ≥ −1.0 V, duration ≤ dead time, current ≤ the inductor current),
-with the model-validity caveat stated in the result record.
+A synchronous buck uses the LS channel in the reverse direction throughout
+normal freewheel. During dead time its body diode can take over. Ringing
+above local VIN can reverse the HS drain-source voltage as well. The signed
+assertions flag all three cases. Record channel and diode currents separately
+and qualify each excursion under spec §0.6 before using it for stress, loss
+or protection signoff. The forward-device screening in the appendix covers
+only forward bias.
 
 Two consequences are pinned in `VABS`:
 
@@ -106,11 +101,23 @@ Two consequences are pinned in `VABS`:
 - No `*_01v8` terminal may see VIN, SW or a power gate. That is a structural
   rule the schematic can be checked against, not a number to simulate.
 
-Threshold voltages from the model cards at the pin (first bin, W = 10 µm,
-L = 0.5 µm): NFET 5 V 0.786–0.792 V (`ss`–`ff`), PFET 5 V 0.979–1.043 V. The
-`DT` overlap threshold of 0.5 V sits below every corner's \|Vth\| at 27 °C and
-stays below the hot-corner threshold even at a drift of −1 mV/°C to 125 °C; a
-device at \|VGS\| = 0.5 V is in subthreshold at every corner.
+**Dead-time detector.** Use 0.5 V gate crossings as a diagnostic screen.
+For the `DT` timing and overlap verdict use the actual corner thresholds.
+Record a DC probe per switch using its unit-finger geometry, body bias,
+temperature, process and the device's own sampled model parameters in MC.
+Sweep the gate at 50 mV forward drain bias and read the magnitude of VGS at
+100 nA × W/L of drain current (W and L in the same units). Apply the
+resulting VGS threshold to the LS waveform and VSG threshold to the HS.
+This follows the distinction between screening and grading in
+[gf180-buck DR 0007](https://github.com/2AMLogic/gf180-buck/blob/0aff28c2/spec/decision-records/0007-deadtime-detector-vs-corner-vth.md).
+
+Independently integrate direct cross-conduction over each complete
+commutation, with the current window extending through the tails on both
+sides of the edge. With channel currents positive VIN → SW (HS) and
+SW → GND (LS), the common through-current is max(0, min(I_HS, I_LS)).
+Use channel currents separated from diode, gate and capacitive currents.
+Report the worst charge on each edge direction and the worst signed
+gate-overlap interval. Both charge and timing must pass.
 
 ### 3.2 High-side PMOS, low-side NMOS, no bootstrap
 
@@ -201,20 +208,47 @@ post-layout only.
 | max, VOUT 2.5 V | 5.5 V | 1.76 µH | 1.7 MHz | **0.456 A** |
 
 Peak inductor current at 250 mA and the worst ripple is 0.25 + 0.228 = **0.478 A**.
-`OCP`'s minimum trip is 0.55 A (15 % above it). The sense device's
-on-resistance window sets the maximum: at VGS = 3.0 V the appendix screening
-spans 1.55 kΩ·µm (`ff`, −40 °C) to 3.48 kΩ·µm (`ss`, 125 °C), 2.25 : 1, and a
-sense comparator's offset widens it, so `OCP`'s maximum is taken at ≈ 2.5 : 1
-= 1.4 A. The trip is a **die-protection threshold, not a precision limit**; a
-precision limit would need a ratioed sense FET and its own record. The
-inductor's saturation rating in §0.2 (≥ 2.0 A target, ≥ 3.0 A stretch) is chosen against the
-first-pulse peak under a short (maximum trip plus (VIN − VOUT)/L × a 50 ns detection delay: 1.56 A / 2.54 A), with margin, following the TPS62840 datasheet's conservative guidance. The low-side sensor sees current only after the high-side pulse, so the next pulse is inhibited until the low-side current falls below the trip (valley check).
+The minimum trip of 0.55 A leaves 15 % margin. At stretch the worst
+rated-load peak is 0.500 + 0.251 = 0.751 A against a 0.9 A minimum.
+The trip window (0.55–1.4 A target, 0.9–2.2 A stretch) is an allocation for
+a VIN-referenced ratioed PMOS sense finger and comparator. Match the sense
+finger's VSD to the main PMOS and refer its output to inductor current.
+Verify ratio error, offset and delay over C-full and MC with the real driver.
+The appendix's LS resistance spread cannot establish this HS threshold.
+
+If current reaches the trip threshold during a PWM or PFM pulse, the HS
+comparator resets the drive latch within that pulse. After a fault the LS
+valley detector holds off retries until the inductor current is below the
+minimum trip, including detector error. Thus
+each new pulse starts below threshold even during a sustained short. Check
+this interlock on every retry. From the upward trip crossing to the end of
+current rise, the total time including any remaining leading-edge blanking,
+sense delay, level shifting, latch and gate turn-off must be ≤ 50 ns.
+
+For the hard short, ΔI ≤ max(V_L) × 50 ns / L_inc,min. Budget 6.5 V
+**across the external inductance** including SW overshoot. Check its actual
+terminal voltage with the package present. Use the §0.2 differential-L floor
+through the entire fault current range. The table rounds each current rise upward to the next milliampere.
+
+| Tier | Largest trip | L_inc,min | Additional rise | Peak estimate | Maximum allowed per pulse / minimum Isat |
+|---|---|---|---|---|---|
+| Target | 1.4 A | 1.232 µH | 0.264 A | 1.664 A | 2.0 A |
+| Stretch | 2.2 A | 0.560 µH | 0.581 A | 2.781 A | 3.0 A |
+
+The bench must test the voltage and inductance assumptions, the actual
+delay, and the first and every later inductor peak through the 1 ms short
+and release. Sweep short onset through the switching period, including HS
+turn-on and blanking, and test startup into a short. Record the fastest
+rise, the highest retry valley, any skipped pulses, and the worst mean die
+dissipation over the fault. The output capacitor discharges directly into
+the short. Measure inductor current separately from this discharge current.
 
 ### 4.3 Efficiency (`EFF`, `EFF-LOAD`)
 
 At the grading point (3.3 V → 1.8 V, 100 mA, `tt` / 27 °C, P-T) Pout = 180 mW;
-the 86 % target allows total loss Pout/0.86 − Pout = **29.3 mW**. The budget
-with the §4.1 sizing (D = 0.545, I_L,rms² = 0.1² + 0.186²/12 = 0.0129 A²):
+the 86 % target allows total loss Pout/0.86 − Pout = **29.3 mW**. With the §4.1 sizing,
+D = 0.545 and I_L,rms² = 0.1² + 0.186²/12 = 0.0129 A². The controller
+allocation includes the protection circuit.
 
 | Item | Arithmetic | Loss |
 |---|---|---|
@@ -229,7 +263,7 @@ with the §4.1 sizing (D = 0.545, I_L,rms² = 0.1² + 0.186²/12 = 0.0129 A²):
 | **Total** | | **≈ 14.4 mW** |
 | **Expectation** | 180 / (180 + 14.4) | **≈ 92.6 %** |
 
-The margin to the 86 % bound is ≈ 6.6 points at the grading point, which the
+The estimated margin to the 86 % bound is ≈ 6.6 points at the grading point, which the
 hot/slow corner trims by about a point (the conduction terms rise ≈ 1.6×; the
 dead-time and switching terms do not move). At 250 mA the same budget totals
 ≈ 39 mW on 450 mW, ≈ 92 %. Two terms are new relative to a thin-oxide design
@@ -242,10 +276,16 @@ fixed swing, Qg·V·f): 1.756 → **7.02 mW** (8.1 mW with the 15 % overhead) in
 continuous PWM at 3.3 V. Recomputed stretch budget at 100 mA, 4 MHz, PWM:
 conduction 1.5 mW, DCR 0.8, dead time 5 ns 3.0, HS switching 3.3, gate drive
 8.1, controller 1.0, wires 1.0 (I²R in the bond wires depends on the load
-current, not on fsw, so the term does not halve) = **18.7 mW**, η = 180/198.7 ≈ **90.6 %**, 0.6
-points over the bound. At nominal the 100 mA point is in PFM
-(ΔIL/2 = 102 mA), where the gate-drive and switching terms scale with the
-pulse rate and are lower; it is graded in the mode it is in (`EFF`).
+current) = **18.7 mW**, η ≈ **90.6 %** for the illustrative continuous-PWM
+case. At nominal the 100 mA load is below the stretch boundary of 102 mA.
+PFM changes both pulse rate and peak and RMS current. The PWM sum gives
+no bound or typical estimate for burst efficiency. Grade the 90 % floor
+from load energy divided by input energy over the same ≥ 100 complete
+settled burst intervals, including idle input current, extracted switch and
+wire losses, and the protection circuit. With 180 mW output the allowed
+mean loss is 20 mW. Report the pulse rate, peak and RMS currents and
+simulated energy per interval. The external losses excluded
+by spec §0.2 still apply.
 
 Whether ≈ 14 mW is achieved is **not** established: it needs the sizing, the
 gate charge of the real fingers, the VDRV clamp (§9) and the extracted power
@@ -314,9 +354,9 @@ stretch), each the maximum over C-full:
 | Control-rail regulator (VDDC) | 8 µA | 4 µA |
 | Error amplifier and compensation buffer | 12 µA | 5 µA |
 | Oscillator and ramp at their PFM duty | 5 µA | 2 µA |
-| PFM and PWM comparators | 8 µA | 3 µA |
+| PFM, PWM and protection sensing at their no-load duty | 8 µA | 3 µA |
 | Bias, UVLO, leakage | 5 µA | 2 µA |
-| FB divider (≥ 600 kΩ total) | 3 µA | 1.5 µA |
+| FB divider (spec §0.2, 1 µA nominal output load at each setpoint, input-current allocation) | 3 µA | 1.5 µA |
 | PFM burst energy at no load | 2 µA | 1 µA |
 | **Total** | **58 µA** | **24.5 µA** |
 | **Bound** | **60 µA** | **25 µA** |
@@ -353,7 +393,8 @@ tech LEFs (DC current density). The limits are per unit width at the LEF's
 reference conditions; this record budgets them at 125 °C with a **0.8 design
 factor** (this record's choice, not the PDK's: it absorbs slot width, edge
 crowding at via arrays, and the difference between a drawn and an effective
-width; it is stricter than the source, not a relaxation).
+width). This factor is a geometry allowance. The LEF values still need a
+source establishing their temperature and lifetime applicability at 125 °C.
 
 | Layer | LEF DC limit | × 0.8 |
 |---|---|---|
@@ -432,19 +473,17 @@ verdict is recorded beside the numbers, as the convention's judgment layer.
 **Voltage-mode PWM, type-III compensation, above a zero-current boundary; PFM
 pulse-skipping below it.**
 
-- *Why voltage mode.* Peak-current-mode control needs an inductor-current
-  sense with better than a 2.25 : 1 PVT window (§4.2), i.e. a ratioed sense
-  FET. On sky130 the high-side source is the switching node, so a high-side
-  sense signal rides on SW and needs a high-voltage level shifter before it is
-  a control signal; a low-side-only sense sees the current for only part of
-  the cycle; and at VOUT 2.5 V and VIN 3.0 V the duty ratio is 0.83, above the
-  0.5 at which peak-current-mode loops need slope compensation across corners.
-  Each is another circuit to verify across 60 corners. Voltage mode needs no
-  current sense in the loop, and its averaged model is the textbook one
-  (Erickson & Maksimović, *Fundamentals of Power Electronics*, 3rd ed., 2020),
-  which is the cross-check `LOOP` rests on. The cycle-by-cycle limit (`OCP`)
-  is a separate, slower comparator on the low-side switch's on-state voltage,
-  where a 2.25 : 1 window is acceptable.
+- *Voltage-mode regulation and independent protection.* The voltage loop
+  drives the PWM latch from its compensated error voltage. At 2.5 V out and
+  3.0 V in the ideal duty is 0.83, where a peak-current-mode loop would need
+  slope compensation. The HS PMOS source is local VIN and its drain is SW.
+  A VIN-referenced high-side sense finger and fast comparator can reset the
+  latch during the pulse (§4.2). The LS detector supplies zero-current
+  detection and the post-trip retry interlock. Budget the added sensing,
+  level shift and latch in `IQ`, `EFF` and `AREA`, and grade their devices
+  in `VABS`. The averaged voltage-loop model describes normal regulation
+  with the protection latch inactive.
+
 - *Why PFM, not forced continuous conduction.* Forced PWM at no load would
   switch 266 pC of gate charge at 2 MHz: ≈ 1.8 mW of gate drive alone, nine
   times the whole `IQ` budget (198 µW), and ≈ 3 mW more of switching loss at
@@ -465,22 +504,35 @@ pulse-skipping below it.**
   therefore stays `analog`; a later record that introduces a counter or
   divider must say so and #2's manifest changes with it.
 
-**Stability evidence, all three required (spec `LOOP`):** (a) AC loop gain
-from an **averaged** model; (b) a small switched load step wholly inside CCM (±10 % of IOUT,max around 0.75 × IOUT,max, both ends ≥ 1.2 × the corner's boundary), because the large `TRAN` step crosses the PFM/PWM boundary and is graded separately; (c) a
-cross-check: the small step's peak deviation and recovery time within
-**±30 %** of the averaged model's prediction. ±30 % is a chosen tolerance:
-tight enough that a wrong averaged model fails it, loose enough to survive the
-switching-ripple content a small-signal model omits. Margins (PM ≥ 45°, GM ≥
-10 dB) are held at the external-part tolerance corners and at the three
-graded output voltages, not only at nominal.
+**Stability evidence.** At each specified PVT/passive corner and VOUT
+setpoint, measure AC gain/phase margins and crossover in the averaged PWM
+model at 95 % and 100 % of rated load. Apply the same 1 A/µs step in both
+directions in the switched and averaged models. The target endpoints are
+237.5 and 250 mA. Even at 5.5 V → 2.5 V, 1.76 µH and 1.7 MHz, the predicted
+boundary is 227.9 mA, leaving a 9.6 mA valley at the lower endpoint. At
+stretch, 475 and 500 mA both exceed the worst predicted boundary of
+250.7 mA. Confirm positive valleys and continuous PWM during each step.
+A skipped pulse or zero valley leaves that CCM cross-check open. Record
+the affected corner and its automatic-mode waveform.
+
+Compare the cycle-mean voltage envelopes, using the same one-period
+averaging on both traces. Measure peak deviation from the settled post-step
+mean, and time from the load edge to the last exit from a band of ±10 % of
+the averaged model's peak deviation around that mean. Use the same absolute
+band in both traces and confirm settling for 20 periods. Both switched
+quantities must agree with the averaged model within ±30 %. The large
+mode-crossing step remains in `TRAN`; `MODE`, `VACC` and `VRIP-PFM` cover
+light-load operation. For the separate `VRIP` test, 1.2 × the boundary may
+exceed rated load (273.5 mA in the worst target corner at 2.5 V). Report
+the full-load point and omit only that out-of-rating second point.
 
 **Run length, step, steady state** are fixed once in the spec §0.4 and
 restated in every result record.
 
 ## 7. Public datasheet and literature comparison
 
-Two same-class commercial regulators, read from their public documentation on
-2026-12-15, position the rows. Nothing is copied from them; the comparison
+The table compares two same-class commercial regulators using their public
+datasheets. The no-load comparison below also includes the TPS62260. Nothing is copied from them; the comparison
 shows where a 130 nm open-PDK design with 5 V thick-oxide switches can and
 cannot sit.
 
@@ -512,26 +564,30 @@ Reading of the comparison:
   derating. The DCR, ESR and ESL figures are the fixture's chosen envelope
   for this part class, not quoted from one data sheet; the fixture parameters
   are what is binding.
-- **Quiescent current** is the widest gap: 60 µA against 60 nA. The reference
-  and regulator alone on this PDK draw tens of µA (§8); a 60 nA number is not
-  a target this process can be held to, and 60 µA is what the sibling blocks
-  make plausible. **Named gap against the market:** `IQ` carries one bound over
-  all of C-full, 125 °C included, where `IQ-SD` splits 27 °C and 125 °C and
-  both peers publish a typical figure. The record reports the 27 °C and 125 °C
-  values separately (expected ≈ 35 µA typical, §5.2) but does not bound them
-  separately: the allocations of §5.2 are maxima over C-full and no sky130
-  evidence yet says how much of the 125 °C leakage allowance (the 5 µA bias,
-  UVLO and leakage line) the 27 °C case sheds. **Buyer-side offset:** the no-load
-  term is 60 µA × 3.3 V = 198 µW; at a 10 mA load that is ≈ 1 % of the 18 mW
-  delivered at 1.8 V, and it matters only below ≈ 1 mA (≈ 10 % of 1.8 mW). A
-  split limit is a candidate for a later record once a reference and
-  regulator exist to measure.
-- **Accuracy**: ±3 % against ±1.5 %. The gap is the untrimmed reference term
+- **No-load switching current.** At 1.8 V out with zero external sink load
+  and PFM switching enabled, TI specifies 18.5 µA typical for the TPS62260
+  (3.6 V in, 25 °C). This design budgets 35 µA typical at 3.3 V and 27 °C.
+  Target maxima at 27 °C and 125 °C are 60 µA each (25 µA each at stretch)
+  across all four C-full supply voltages and the three divider settings.
+  These allocations still need characterization.
+  The maximum at 3.3 V allows 198 µW of no-load power. That is about 1 %
+  of the 18 mW delivered at a 10 mA load and about 11 % at 1 mA. At zero
+  external load the consumption can reach 198 µW at the specified limit. A tighter room limit
+  needs separate leakage and burst data for the reference and controller.
+  [TPS62260 electrical characteristics, §7.5](https://www.ti.com/lit/ds/symlink/tps62260.pdf)
+- **Accuracy**: ±3 % against ±1.5 %. The TPS62840 figure applies in PWM.
+  This row covers PWM and PFM, and its largest allocation is the untrimmed reference
   (§5.1); the stretch row needs the trimmed reference.
 - **Efficiency**: 86 % at 100 mA is modest against "up to 95 %", and §4.3
   shows the expectation nearer 93 %; the bound is left where the README put it
   because it is the first loop and the thick-oxide switching terms are
   unmeasured.
+- **Comparison limits.** The 100 mA efficiency fixture excludes inductor
+  core/winding AC loss. Full-load efficiency is report-only. Ripple and
+  recovery need matched load, slew and bandwidth before comparing waveforms.
+  SW peak limits need a pulse duration, and soft-start comparisons need the
+  same end voltage and load. Pad-free macro area and loop margins over this
+  passive envelope have no matched public comparison.
 - **On-resistance**: 0.22 Ω expected at 3.3 V against 430 mΩ / 170 mΩ for a
   750 mA part in a 1.5 × 2 mm package. A 130 nm 5 V device is larger per ohm;
   the die area row (0.65 mm² for 250 mA) is where that is paid.
@@ -592,13 +648,17 @@ that closes it.
 5. **`FSW` ±15 % rests on allocations** (§5.3); no sky130 oscillator evidence
    exists in the sibling set. Closes with: an oscillator characterization
    over C-rc and the §0.5 Monte Carlo, and the `TRIM-F` interface it needs.
-6. **li1 and licon electromigration limits** are not reported by the tool at
+6. **125 °C EM qualification and li1/licon limits.** The applicability of the
+   listed LEF values at 125 °C needs a source or qualified derating curve.
+   The tool reports neither li1 nor licon limits at
    the pin (§5.4). Closes with: the foundry documentation's figures, pinned
    by a record, before the power-stage layout is signed off. Until then the
    EM leg of `SIGNOFF` is unmet by construction.
 7. **`VABS`'s 6.5 V switch-node peak** needs the pad-to-switch inductance and
    the dead-time and edge-rate choices before it can be called achievable;
-   no sky130 switch-node ringing data exists.
+   no sky130 switch-node ringing data exists. Signoff also requires qualified
+   reverse-channel and junction characteristics for the signed excursions of
+   spec §0.6, including normal LS freewheel.
 8. **`DT`'s 3–20 ns window** sits on gate nodes charged by 40 mA drivers that
    are not designed, with delays that spread over C-full and mismatch; the
    shoot-through charge bound is unmeasured.
@@ -614,6 +674,13 @@ that closes it.
     `sim/common/` and should cite the parts it assumes.
 13. **Stretch tier not opened**: the 500 mA / 4 MHz stage may not drive the
     layout until the target closes (`CLAUDE.md`).
+14. **Fault protection and system thermal design.** Verify the HS trip,
+    ≤ 50 ns cutoff and LS retry interlock on the extracted stage. The
+    maximum target short-circuit inductor current is 2.0 A on any pulse
+    (3.0 A stretch). Target lacks on-die thermal shutdown. The integrator
+    must limit dissipation or fuse the input, using the worst-case simulated
+    die dissipation and a package/system thermal model. The 1 ms
+    bench cannot establish indefinite short-circuit survival.
 
 ## 10. Acceptance cross-check
 

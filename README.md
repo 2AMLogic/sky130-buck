@@ -62,7 +62,7 @@ integrator reads first. A ratified row is a design-to target, never "met".
 | Parameter | Target | Stretch |
 |---|---|---|
 | `VIN` Input voltage | 3.0 V – 5.5 V (5 V-rated `sky130_fd_pr` devices in the power stage and level shifters) | — |
-| `VABS` Device terminal maximum | SW −1.0 V to +6.5 V; signed VDS/VGS/VBS within each 5 V device's model-valid range (reverse conduction graded separately); ≤ 1.95 V on 1.8 V devices | same |
+| `VABS` Device terminal maximum | SW −1.0 to +6.5 V. Signed VDS, VGS and VBS limits for all four device models in spec §0.6. Reverse channel and diode operation require qualification | same |
 | `DEV` Power-stage devices | HS `pfet_g5v0d10v5`, LS `nfet_g5v0d10v5`; 1.8 V controller on an internal rail; gate-drive rail ≤ 5.0 V | same devices, re-sized |
 | `VOUT` Regulated output | 1.8 V nominal (divider-set 1.0 V – 2.5 V) | — |
 | `VACC` Output voltage accuracy | ±3 % over line, load and temperature, both modes (untrimmed) | ±2 % (trimmed reference) |
@@ -72,23 +72,23 @@ integrator reads first. A ratified row is a design-to target, never "met".
 | `TRIM-F` Frequency trim | one-time, ≥ ±30 % range, ≤ 2 % per step | same |
 | `ILRIP` Inductor ripple (derived) | 0.07 – 0.46 A p-p | 0.075 – 0.50 A p-p |
 | `RON` Power-stage on-resistance | reported, post-layout with extracted metal (expected ≈ 0.22 Ω each at 3.3 V) | reported |
-| `EFF` Peak conversion efficiency | ≥ 86 % at 3.3 V → 1.8 V, 100 mA (specified external L/C, extracted metal routing resistance) | ≥ 90 % |
+| `EFF` Peak conversion efficiency | ≥ 86 % at 3.3 V → 1.8 V, 100 mA, including wires and extracted metal, excluding inductor core and AC loss | ≥ 90 % at the same point, integrated over whole bursts in PFM |
 | `EFF-LOAD` Efficiency at full load, all corners | reported (no floor ratified) | reported |
-| `VRIP` Output voltage ripple (CCM) | ≤ 20 mVpp steady-state | ≤ 20 mVpp |
+| `VRIP` Output voltage ripple (CCM) | ≤ 20 mVpp at 1.8 V, 20 MHz bandwidth | ≤ 20 mVpp |
 | `VRIP-PFM` Output voltage ripple (PFM) | ≤ 3 % of VOUT | ≤ 1.5 % of VOUT |
-| `IQ` Quiescent current (no-load / PFM) | ≤ 60 µA | ≤ 25 µA |
+| `IQ` Quiescent current (no-load / PFM) | ≤ 60 µA across C-full, including 27 and 125 °C | ≤ 25 µA across C-full |
 | `IQ-SD` Shutdown current | ≤ 1 µA at 27 °C, ≤ 10 µA at 125 °C | ≤ 0.5 µA, ≤ 5 µA |
 | `TRAN` Load-step transient | 10 % → 90 % step: ≤ 10 % deviation, back within ±2 % in 50 µs | ≤ 5 % deviation, ±1 % in 25 µs |
 | `TRAN-LINE` Line-step transient | ≤ 5 % deviation, back within ±2 % in 100 µs | same |
-| `LOOP` Control and stability | Voltage-mode PWM, type-III; PM ≥ 45°, GM ≥ 10 dB; crossover 100 – 200 kHz | crossover 200 – 400 kHz |
-| `DT` Dead time and shoot-through | 3 – 20 ns, zero gate overlap, ≤ 0.25 nC shoot-through per edge | 2 – 10 ns, ≤ 0.25 nC |
+| `LOOP` Control and stability | Voltage-mode PWM, type-III, PM ≥ 45°, GM ≥ 10 dB, crossover 100–200 kHz. CCM cross-check at 237.5 ↔ 250 mA | 200–400 kHz, 475 ↔ 500 mA |
+| `DT` Dead time and shoot-through | 3–20 ns at corner thresholds, zero overlap, ≤ 0.25 nC direct shoot-through per edge | 2 – 10 ns, ≤ 0.25 nC |
 | `SS` Soft start | 100 µs – 1 ms, monotonic, overshoot ≤ 3 % | 50 µs – 500 µs |
-| `OCP` Cycle-by-cycle current limit | 0.55 – 1.4 A peak inductor current | 0.9 – 2.2 A |
+| `OCP` Cycle-by-cycle current limit | 0.55–1.4 A high-side trip, ≤ 2.0 A actual inductor peak on every short-circuit pulse | 0.9–2.2 A trip, ≤ 3.0 A actual peak |
 | `UVLO` Undervoltage lockout | 2.4 – 2.8 V rising, ≥ 100 mV hysteresis | same |
-| `TSD` Thermal shutdown | not provided on die (integrator supplies protection; `OCP` bounds dissipation) | 150 °C trip, 10 – 25 °C hysteresis |
+| `TSD` Thermal shutdown | system thermal protection required, sized from fault dissipation (2.0 A inductor peak limit) | 150 °C trip, 10 – 25 °C hysteresis |
 | `AREA` Area (macro incl. power switches) | ≤ 0.65 mm² | ≤ 0.40 mm² |
 | `AREA-EFF` Layout efficiency | utilization ≥ 0.40; dead margins ≤ 20 µm; largest empty region ≤ 15 %; tight bbox | ≥ 0.50; ≤ 10 µm; ≤ 8 % |
-| `EM` Electromigration budget | PDK DC limits × 0.8 at 250 mA (widths and via counts in DR-0001 §5.4) | same limits at 500 mA |
+| `EM` Electromigration budget | LEF DC limits × 0.8 at 250 mA, pending 125 °C qualification and li1/licon limits (DR-0001 §5.4) | same limits at 500 mA |
 | `PKG` Package model | 2 bond wires per power net (0.10 Ω, 2 nH each, typ) | 4 per net |
 | `PVT` PVT corner set | 5 MOS corners × −40/27/125 °C × 4 VIN points = 60 (+72 R/C corners where a row names them) | same |
 | `MC` Statistical matrix | Mismatch Monte Carlo N ≥ 300 in 9 cells; process Monte Carlo N ≥ 300; bounds at 3σ | same |
