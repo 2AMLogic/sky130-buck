@@ -1181,7 +1181,9 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   and maximum integrated through-charge. For each quantity, require a
   resolved value from every die before computing its mean and sample
   standard deviation. Compare mean − 3σ to each lower limit and mean + 3σ
-  to each upper limit. When at least
+  to each upper limit, each with its widened interval under the population
+  uncertainty rule in §0.5, and leave an endpoint open while that interval
+  straddles its limit. When at least
   one die is confirmed inapplicable, apply the individual bounds to every
   applicable die and mark the full-cohort direction statistic N/A.
   Unknown applicability or an unresolved required edge grade keeps the
@@ -1190,8 +1192,8 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   point. All restart and other required checks still apply.
 
   For the high-duty check, take the minimum low-side on-time over all
-  40 cycles on each die and require its full-cohort mean − 3σ to be
-  strictly positive. Keep controls separate throughout.
+  40 cycles on each die and require its full-cohort mean − 3σ, with its
+  widened interval, to be strictly positive. Keep controls separate throughout.
 - Repeat the seed list with the sampled variation disabled and every other
   condition fixed. The all-disabled control distribution must have zero spread
   across runs at identical conditions. At die-dependent loads, compare each
@@ -1225,7 +1227,10 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   For each tier, cell, setpoint and extraction style, grade the
   series-inductor current sampled at the unblanked sense crossing and both
   endpoints of its enabled full-cohort mean ± 3σ in amperes against the
-  trip window. Keep the paired controls
+  trip window. Require a resolved interval for both
+  endpoints under the population uncertainty rule in §0.5 before grading;
+  an endpoint whose widened interval straddles the 0.55 A or 1.40 A limit
+  stays open. Keep the paired controls
   separate and retain the upstream delay origin and the inductor peak.
 - Verify variation separately for `tt_mm`, `ss_mm`, `ff_mm`, `sf_mm`, `fs_mm`, `mc` and both
   sources of variation in the joint ensemble. Before sampling, list the
@@ -1269,8 +1274,15 @@ require the individual limit decision to agree at all three resolutions.
 An interval wholly inside an inclusive limit passes. An interval wholly
 beyond one limit fails. Refine an interval that straddles a limit.
 
-**Population uncertainty for accuracy, frequency and the two transient
-`LOOP` margins.** For each required full-cohort bound recompute the mean
+**Population uncertainty for every full-cohort bound.** This rule covers
+accuracy, frequency, the two transient `LOOP` margins, both `OCP` trip-current
+endpoints, every `DT` statistic (minimum and maximum dead time, overlap
+duration, through-charge and the high-duty low-side on-time) and the AC `LOOP`
+phase-margin, crossover and reciprocal gain-margin statistics. For the `OCP`
+and `DT` quantities, each die's u is its larger last-two change at the
+§0.4 refinements, and every die is recomputed at all three resolutions on the
+same pulse and membership. For the AC statistics, each die's u is the width of
+the contact bracket propagated to that quantity. For each required full-cohort bound recompute the mean
 and sample standard deviation s at each resolution over the identical
 declared membership.
 Widen each finest mean ± 3s endpoint by mean(u) +
@@ -1279,7 +1291,10 @@ The second bounds the change in 3s because subtracting the mean cannot
 increase the Euclidean norm of the error vector. Require the widened
 endpoint and all three estimates to give the same decision against its
 applicable limit. Continue halving for an ambiguous individual or cohort
-decision. Archive the steps, raw measurements, uncertainty intervals and
+decision. A population endpoint whose widened interval
+straddles its limit is open and ungraded, even when every individual die
+passes at every resolution. Preserve any independently resolved failure
+and leave only the ambiguous endpoint open. Archive the steps, raw measurements, uncertainty intervals and
 dispositions (§0.7), retaining each independently resolved failure.
 
 **Feedback-divider accuracy (both tiers).** The external divider contributes
@@ -1342,14 +1357,15 @@ checks to each die. For each tier, cell, setpoint, load and extraction style,
 use one minimum phase margin, one lowest crossover and one highest crossover
 per enabled die. Compare the lower 3σ endpoints of the first two quantities
 with their lower limits and the upper 3σ endpoint of the highest crossover
-with the upper band edge.
+with the upper band edge. Widen each endpoint under the §0.5 population uncertainty rule, propagating each die's contact brackets as its u, and leave an endpoint open while its widened interval straddles its limit.
 
 For gain margin, use **one reciprocal linear gain margin** q per die for
 the cohort statistic. It is the largest |L| at a negative-real contact,
 or zero if complete coverage proves there are none. Thus 10 dB gives
 q = 10^(−10/20) ≈ 0.31623, 20 dB gives 0.1 and +∞ gives 0. Use this
 scale for finite, mixed and entirely unbounded cohorts. Require both
-each q and mean(q) + 3 × sample standard deviation(q) ≤ 10^(−10/20).
+each q and the widened mean(q) + 3 × sample standard deviation(q) endpoint
+≤ 10^(−10/20), with q's bracket as u.
 Report individual dB margins, finite and unbounded counts, and the
 statistic on q. An incomplete search is ungraded and keeps the full-cohort
 statistic open (§0.7). Keep disabled controls separate.
