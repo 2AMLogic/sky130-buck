@@ -849,7 +849,7 @@ SW-to-VOUT ringing timescale (3 pF winding capacitance, 1 nH output ESL,
 about 0.34 ns) is shorter than the T/200 step, so the peak deviation and the
 band-entry instant depend on sampling. Grade the peak deviation on the
 unfiltered capacitor-terminal trace, and the band crossings, the
-confirmation interval and the post-deadline excursion maximum below on the
+confirmation interval and any deadline excursion on the
 same trace after the 20 MHz low-pass of the filter definition. As in
 `VRIP`, the filter attenuates the C·dV/dt and ESL edge contributions.
 Use the T/200 step plus the `VABS`/`DT` refinement
@@ -877,13 +877,24 @@ at the deadline meets the timing limit if VOUT stays in band.
 The deadlines from ramp onset are 50 µs (P-T `TRAN`), 25 µs (P-S `TRAN`)
 and 100 µs (both `TRAN-LINE`). A resolved excursion outside the band at or
 after the deadline proves **failed recovery timing**, even without a
-confirmed final entry. On each refined, 20 MHz-filtered trace take the maximum absolute
-deviation from its settled mean between the deadline and the common
-observation end, including both endpoints. Require all three maxima to
-exceed the row's half-width, their changes to be ≤ 1 mV on both halvings,
-and the lower endpoint of the numerical interval for the finest maximum
-deviation to exceed the half-width. Record the time and magnitude
-of the excursion. Leave an unobserved final entry time unknown. Refine
+confirmed final entry. At a common elapsed time on the three matched
+traces, bound the signed difference between filtered VOUT and that
+trace's settled post-step mean. Include filter and interpolation error,
+uncertainty in elapsed time from ramp onset, and numerical and settling
+error in the mean. If the time interval starts at or after the deadline
+and all three difference intervals lie strictly above the upper limit or
+all strictly below the lower limit, fail timing. For example, at 51 µs
+on P-T `TRAN`, three intervals contained in [+37, +39] mV establish a missed
+50 µs deadline against the ±36 mV band, even if a larger, later excursion
+is unresolved. A value on a band edge is inside.
+
+The maximum absolute filtered deviation from the deadline through the
+common observation end (both endpoints included) can also establish
+failure. For this test require all three maxima to exceed the half-width,
+their changes to be ≤ 1 mV on both halvings, and the finest maximum's
+supported lower bound to exceed the half-width. Either test suffices.
+Record the excursion times and deviation intervals used for the decision.
+Leave an unobserved final entry time unknown. Refine
 borderline decisions and extend short traces for settling or confirmation.
 If evidence remains inconclusive, leave only the affected grade ungraded
 (§0.7). Record peak and timing dispositions separately for each trigger.
@@ -1012,14 +1023,18 @@ Evaluate the switched trailing mean at the same elapsed time t on all
 three matched resolutions. Confirm that it lies strictly outside the
 common band, including numerical uncertainty in the mean and numerical
 and settling uncertainty in the band edges. If t_lo is the supported
-lower bound on that elapsed time, any later switched final entry gives
-M ≤ 1.30 × A_hi − t_lo. Use outward rounding for this upper bound.
-When all three resolutions support the excursion and a strictly negative
-upper bound, fail recovery at that point or on that die. For example,
-A_hi = 4.00 µs and a confirmed excursion at t_lo = 6.00 µs bound M above
-by −0.80 µs. Retain the one-sided margin interval with an unbounded
-lower side at each resolution for §0.5 and leave the unconfirmed switched
-entry time unknown. Grade peak deviation independently. If neither the
+lower bound on that elapsed time, fail the individual comparison when
+t_lo ≥ 1.30 × A_hi on all three resolutions. Use exact arithmetic or an
+upward-rounded deadline. The continuous switched mean is strictly outside
+at t, so final entry, if it occurs, must be later than t. For example,
+with A exactly 4.00 µs, a strictly outside value at exactly 5.20 µs
+proves late recovery. A confirmed final entry at 5.20 µs meets the limit.
+
+For the §0.5 cohort retain the closed one-sided interval with upper end
+1.30 × A_hi − t_lo (rounded outward) and unbounded lower end at each
+resolution. In the example its upper end is zero. An excursion at
+t_lo = 6.00 µs instead gives −0.80 µs. Keep the unconfirmed switched
+entry time unknown and grade peak deviation independently. If neither the
 two-time comparison nor the failure rules resolve recovery, leave it
 ungraded (§0.7).
 
@@ -1640,8 +1655,8 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   each metric separately against the applicable row limits. For `VACC`,
   use the external divider-ratio endpoints below on each die. For `FSW`,
   use the post-trim loads and measurement below.
-  Check `TRIM-F` code coverage and step size on each die. For its residual
-  mismatch metric, pair the joint die with the same global draw but local
+  Apply the `TRIM-F` span, step-count and largest-gap tests below to each
+  die. For its residual mismatch metric, pair the joint die with the same global draw but local
   mismatch disabled. Calibrate this control independently, freeze its code
   and apply the drift calculation below. This matched process control
   varies across dies. Report both fractions under §0.7 for every cell.
@@ -1933,8 +1948,10 @@ recovery time separately. Apply §0.4 to each die's margin M for that
 metric, retaining independently established equalities as zero. If a
 switched entry is unconfirmed after a proven deadline failure, keep that
 die in the cohort and use its one-sided recovery margin interval in the
-cohort failure check at each matched resolution. With finite bounds for
-all dies, compute B = mean(M) − 3s(M) at each of the last three matched
+cohort failure check at each matched resolution, including a zero upper
+bound for an outside observation exactly at the deadline. The individual
+failure stands while the cohort decision uses its own bound.
+With finite bounds for all dies, compute B = mean(M) − 3s(M) at each of the last three matched
 refinement levels on the same frozen dies. Use each die's supported §0.4
 margin error bound as its u in the widening of B. Compare before rounding.
 Pass the cohort bound if all three B values and the lower end of the
@@ -2013,6 +2030,39 @@ input C/ESR 4.7 µF / 3 mΩ, VDDC 1.0 µF / 10 mΩ and the typical package. Reta
 sampled device-parameter draw at every test temperature and VIN. Use the same
 seed list at all three temperatures within each local-mismatch MOS corner.
 
+**Trim span and resolution.** On each calibration sweep, grade the
+attainable frequencies separately from the choice of the closest code.
+Let f₀ be the tier nominal. Sort all legal codes by *attained frequency*
+from low to high, retaining their numeric codes in the record. Equal
+frequencies give one setting. Apply all three limits on each sweep.
+
+- The lowest frequency must be ≤ 0.70 f₀ and the highest ≥ 1.30 f₀
+  (1.40 and 2.60 MHz for P-T, 2.80 and 5.20 MHz for P-S).
+- At least 32 distinct frequencies must give at least 31 positive steps.
+- Across the full sweep, every gap between adjacent settings must be
+  ≤ 0.02 f₀ (40 kHz P-T, 80 kHz P-S). A target gap from 1.40 to
+  1.44 MHz meets the limit exactly.
+
+At each of the three resolutions, bound the sorted frequencies even if
+two codes could trade places. Sort all lower endpoints to obtain L₁…Lₙ
+and all upper endpoints to obtain H₁…Hₙ. The i-th smallest frequency
+then lies in [Lᵢ, Hᵢ]. Use the first and last intervals to grade the
+span. Each adjacent gap lies between max(0, Lᵢ₊₁ − Hᵢ) and Hᵢ₊₁ − Lᵢ.
+Take the largest lower and upper bounds for the maximum gap. The number
+of gaps with a positive lower bound is a lower bound on step count, and
+the number with a positive upper bound is an upper bound. A proven tie
+contributes zero steps. Tighter joint bounds may resolve overlapping
+intervals. Apply the §0.5 numerical decision rule to each limit. Refine
+an ambiguous result and leave it open if the evidence still admits both
+outcomes. For example, if an adjacent target gap lies in [39, 41] kHz,
+its 40 kHz limit remains unresolved.
+
+Record each code and its frequency interval, both span endpoints, the
+step count and the largest gap with their bounds. For an unmeasured
+code include every possible placement before using a partial sweep to
+prove an outcome. Retain any established failure even if selection of
+the closest code is unresolved.
+
 - **Deterministic C-rc:** Per tier, calibrate once for each of the 12 `.lib`
   sections listed in §0.1 at 27 °C and VIN 3.3 V. These 12 calibration
   runs are separate from the 72 grading points within each extraction
@@ -2030,9 +2080,9 @@ seed list at all three temperatures within each local-mismatch MOS corner.
   runs with their same-seed all-disabled control. For joint residual
   mismatch use the process-matched control defined above, and retain the
   joint all-disabled control for the variation check.
-  For each, record the default-code frequency, verify that the available
-  codes bracket nominal, then freeze the code selected by the common
-  frequency-trim rule above. Record
+  For each, record the default-code frequency and the span, step count and
+  largest gap from the calibration sweep. Freeze the code selected by the
+  common frequency-trim rule above. Record
   the calibration error against the ±2 % trim allocation.
 
 **Frequency replays at the supply endpoints.** For each 3.3 V local or
@@ -2191,8 +2241,9 @@ leaves dependent settled-PWM measurements ungraded (§0.4). An odd/even
 split with unresolved persistence leaves both checks open. A resolved loss
 of CCM during a required `LOOP` step also fails `MODE` and leaves the model
 comparison ungraded, including on a sampled die. With CCM confirmed,
-a resolved switched excursion beyond the `LOOP` recovery deadline fails
-recovery even when final entry is unconfirmed (§0.4). Likewise, a settled,
+a resolved switched excursion strictly outside the band at or after the
+`LOOP` recovery deadline fails recovery even when final entry is
+unconfirmed (§0.4). Likewise, a settled,
 edge-converged high-duty trace at the prescribed output and load that
 shows a cycle without positive low-side on-time fails `DT` (§0.5).
 A resolved joint charge violation fails `DT` at the point or on the
@@ -2299,7 +2350,7 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `IOUT` | Load current | 0 | 125 mA (mid-point, for efficiency reporting) | 250 mA | DC, with VOUT inside `VACC` | C-full | P-T | Proposed ([16](decision-records/DR-0001-target-spec.md#residual-16)) |
 | `MODE` | Light-load behaviour | PFM pulse-skipping below the zero-current boundary | ideal ΔIL/2 estimate: 34–228 mA over all VOUT setpoints, VIN and L, and 60–203 mA at VOUT 1.8 V | PWM (continuous conduction) above | **Pulse-frequency modulation with zero-current detection**: the converter skips pulses once the inductor valley current would fall below zero; fixed-frequency PWM above that load. Apply the period-one PWM requirement in §0.4. VOUT stays inside ±5 % of the set value during a 0 → 250 mA → 0 load sweep at 100 mA/ms through both boundaries (no limit cycle, no latch at the mode boundary). Forced continuous conduction is rejected (decision record §6). **Measure the boundary at each corner** (§0.4 "Mode of a test point"). Use that measurement to choose mode-dependent test loads | C-full | P-T | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `FSW` | Switching frequency | 1.7 MHz | 2.0 MHz | 2.3 MHz | Fundamental of SW over ≥ 100 consecutive settled PWM periods after establishing the one-cycle repeat. Grade the upper CCM bracket endpoint, rated load and tabulated `VACC` loads at or above the endpoint (§§0.4–0.5). Coverage between tested loads stays open. Grade total frequency error over PVT with the code selected by `TRIM-F` held fixed. Budget: temperature ±8 % + supply pushing ±4 % + trim quantisation ±2 % + residual mismatch ±1 % (decision record §5.3) | C-full **and** C-rc, local mismatch, global process and joint MC §0.5 | P-T | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
-| `TRIM-F` | Frequency trim | range ≥ ±30 % of 2.0 MHz; ≥ 31 steps | one-time, at 27 °C and VIN 3.3 V | resolution ≤ 2 % per step | Select one oscillator code per process corner or sampled die, then freeze the code and any sampled parameters per §0.5. Grade global process trim-range fit and local residual mismatch separately from total `FSW` error. This trim applies only to oscillator frequency | MC §0.5 (local mismatch, global process and joint runs) | n/a | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
+| `TRIM-F` | Frequency trim | range ≥ ±30 % of 2.0 MHz; ≥ 31 steps | one-time, at 27 °C and VIN 3.3 V | largest adjacent frequency gap ≤ 2 % of tier nominal (§0.5) | Select one oscillator code per process corner or sampled die, then freeze the code and any sampled parameters per §0.5. Grade global process trim-range fit and local residual mismatch separately from total `FSW` error. This trim applies only to oscillator frequency | MC §0.5 (local mismatch, global process and joint runs) | n/a | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `ILRIP` | Inductor ripple (derived) | 0.069 A p-p | 0.186 A p-p | 0.456 A p-p | **Not a design bound** — the consequence of `VIN`, `VOUT`, `FSW` and the P-T tolerances: ΔIL = VOUT(1 − VOUT/VIN)/(L·f). Min at **VOUT 2.5 V**, VIN 3.0 V / L +20 % / f 2.3 MHz (at VOUT 1.8 V the minimum is 0.119 A p-p); typ at VIN 3.3 V / 2.2 µH / 2.0 MHz; max at VOUT 2.5 V, VIN 5.5 V / L −20 % / f 1.7 MHz (0.405 A p-p at VOUT 1.8 V). Graded as a check that the build matches the arithmetic | C-ex: the combinations named | P-T | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `RON` | Power-stage on-resistance | n/b | exp: 0.23 Ω HS / 0.22 Ω LS | n/b | HS and LS on-resistance at VIN 3.3 V, tt / 27 °C, gate drive per `DEV`, **post-layout including the extracted power-path metal routing resistance**. Reported at every C-full point. Expectation from the device screening and the sizing of decision record §4 | C-full (reported) | n/a (on-die) | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3), [7](decision-records/DR-0001-target-spec.md#residual-7)) |
 | `EFF` | Peak conversion efficiency | 86 % | exp: 92.4 % (nominal PWM loss budget, DR §4.3) | n/b | η = delivered load energy / input energy over the same settled interval (§0.4) at **VIN 3.3 V → VOUT 1.8 V, IOUT 100 mA** (the README's grading point), in **the mode the converter is actually in at that point** (the record states PWM or PFM, from the corner's own boundary; PFM uses total delivered and input energy over ≥ 100 complete burst intervals), input energy measured at the board-side VIN port (§0.2). Includes: on-die conduction (extracted power path), gate drive, controller, reference and control-rail quiescent, dead-time body-diode loss, inductor DCR, capacitor ESR. **Excludes** inductor core/AC loss (§0.2). Post-layout, extracted | C-typ (tt, 27 °C, VIN 3.3 V) | P-T, §0.3, C_in | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3)) |
@@ -2341,7 +2392,7 @@ larger power stage drive the layout before the target closes).
 | `IOUT` | Load current | 0 | 250 mA | 500 mA | DC. For load steps, use 2 A/µs for `TRAN` and 1 A/µs for `LOOP` | C-full | P-S | Proposed ([16](decision-records/DR-0001-target-spec.md#residual-16)) |
 | `MODE` | Light-load behaviour | PFM with zero-current detection | ideal ΔIL/2 estimate: 38–250 mA over all VOUT setpoints, VIN and L, and 65–222 mA at VOUT 1.8 V | PWM above | As target `MODE`; sweep 0 → 500 mA → 0 | C-full | P-S | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `FSW` | Switching frequency | 3.4 MHz | 4.0 MHz | 4.6 MHz | As target `FSW` with fixed trim, using the stretch upper CCM bracket endpoint, 500 mA rated load and eligible stretch `VACC` loads. Coverage between tested loads stays open | C-full **and** C-rc, local mismatch, global process and joint MC §0.5 | P-S | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
-| `TRIM-F` | Frequency trim | range ≥ ±30 % of 4.0 MHz; ≥ 31 steps | one-time, at 27 °C and VIN 3.3 V | resolution ≤ 2 % per step | As target `TRIM-F`, using the 4.0 MHz nominal frequency | MC §0.5 (local mismatch, global process and joint runs) | n/a | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
+| `TRIM-F` | Frequency trim | range ≥ ±30 % of 4.0 MHz; ≥ 31 steps | one-time, at 27 °C and VIN 3.3 V | largest adjacent frequency gap ≤ 2 % of tier nominal (§0.5) | As target `TRIM-F`, using the 4.0 MHz nominal frequency | MC §0.5 (local mismatch, global process and joint runs) | n/a | Proposed ([5](decision-records/DR-0001-target-spec.md#residual-5), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `ILRIP` | Inductor ripple (derived) | 0.075 A p-p | 0.205 A p-p | 0.501 A p-p | ΔIL = VOUT(1 − VOUT/VIN)/(L·f) with P-S and 4 MHz: min at VOUT 2.5 V, VIN 3.0 V / 1.2 µH / 4.6 MHz (0.130 A p-p at VOUT 1.8 V); typ at VIN 3.3 V / 1.0 µH / 4.0 MHz; max at VOUT 2.5 V, VIN 5.5 V / 0.8 µH / 3.4 MHz (0.445 A p-p at VOUT 1.8 V) | C-ex | P-S | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17)) |
 | `RON` | Power-stage on-resistance | n/b | exp: 0.11 Ω each (HS and LS) | n/b | As target `RON`; double the target-tier width for half the resistance | C-full (reported) | n/a | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3), [7](decision-records/DR-0001-target-spec.md#residual-7)) |
 | `EFF` | Peak conversion efficiency | 90 % | n/b | n/b | At VIN 3.3 V → VOUT 1.8 V, 100 mA, P-S, the ideal nominal boundary estimate is 102 mA. For PFM, divide the integral of VOUT × Iload by the integral of VIN × Iin over the same ≥ 100 complete settled burst intervals (§0.4). Record pulse count, peak and RMS inductor current, and interval length. Use the target whole-cycle method if observed in PWM. The 90 % floor applies in the observed mode. External loss exclusions and extraction as target | C-typ | P-S, §0.3, C_in | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3)) |

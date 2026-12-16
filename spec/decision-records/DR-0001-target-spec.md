@@ -468,9 +468,11 @@ nominal 186 mA p-p (225 + 93 = 318 mA) and settles to 25 mA, the same
 expression gives ≈ 7.7 mV. Spec §0.4 therefore grades both high-side edges
 in PWM and uses burst-relative triggers in PFM. Report the initial inductor
 current for each trigger and the worst peak and recovery across triggers.
-An edge-converged excursion of the 20 MHz-filtered trace outside the band at or
-after the deadline establishes a timing failure even when final entry is
-unobserved. The filter attenuates the SW-edge C·dV/dt and ESL contributions
+A filtered excursion strictly outside the band at one common time at or
+after the deadline establishes a timing failure when its uncertainty
+interval clears the band on all three refined traces. This also grades
+a missed deadline when the later maximum or final entry is unresolved.
+The 20 MHz filter attenuates the SW-edge C·dV/dt and ESL contributions
 to the observed recovery waveform. Retain the measured unfiltered peak
 and its own grade (spec §0.4).
 The transient rows are deliberately loose: this is the block's first loop,
@@ -603,6 +605,13 @@ PVT* needs `TRIM-F`. The residual budget, each an allocation:
 | Trim quantisation (5 bits over ±30 %) | ±2 % |
 | Residual mismatch after trim | ±1 % |
 | **Total** | **±15 %** |
+
+The five-bit allocation assumes 32 distinct settings over a span of
+60 % of the tier nominal. Uniform spacing would give 60 % / 31 ≈ 1.94 %
+of nominal per step. Spec §0.5 grades both span endpoints, the number
+of distinct settings and the largest adjacent gap in measured frequency
+order on each calibration sweep. It uses the fixed tier nominal as the
+step denominator, consistent with the frequency-error budget.
 
 Grade the SW fundamental. Establish a one-clock repeat of the settled SW
 waveform for every candidate code and again at each replay point before
@@ -821,9 +830,10 @@ inside through the end of the run and observe at least
 20 full periods T after its final entry. Extend a short observation to
 confirm this. If a confirmed steady-state cycle-mean range extends
 outside the band, the comparison fails. With confirmed CCM, a resolved
-switched excursion after 1.30 times the upper bound on averaged recovery
-also fails recovery at that point or on that die. Use spec §0.4 to bound
-the excursion against the common band and record the resulting one-sided
+switched mean strictly outside the common band at or after 1.30 times
+the upper bound on averaged recovery also fails recovery at that point
+or on that die. Use spec §0.4 to bound the excursion against the common
+band and record the resulting one-sided
 margin interval. Leave an unconfirmed switched final-entry time unknown.
 Otherwise leave inconclusive measurements ungraded under spec §0.7.
 
