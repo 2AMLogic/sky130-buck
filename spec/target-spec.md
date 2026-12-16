@@ -912,11 +912,14 @@ AC plot alone cannot exclude missed contacts or establish an infinite margin.
   unity frequencies. A verified absence of unity gain fails the crossover requirement.
 - At each negative-real contact, gain margin in dB is −20 log10(|L|).
   The smallest margin must be ≥ 10 dB. A verified absence of such contacts
-  gives +∞ for this individual grade. One verified negative-real contact at
-  L = −0.5 or larger in magnitude (margin ≤ 6.02 dB) proves the individual
-  gain-margin failure even when the AC search is incomplete: further contacts
-  can only lower the minimum. Record that failure and leave the exact worst
-  margin open. A pass requires complete frequency coverage. Otherwise an
+  gives +∞ for this individual grade. One verified negative-real contact whose
+  |L| lower bound exceeds 10^(−10/20) ≈ 0.31623 (margin strictly below
+  10 dB, e.g. L = −0.40 gives 7.96 dB) proves the individual gain-margin
+  failure even when the AC search is incomplete: further contacts can only
+  lower the minimum. Record that failure and leave the exact worst margin
+  open. A contact exactly at the limit (margin 10 dB) passes the limit and
+  proves nothing alone: with an incomplete search it leaves the individual
+  grade ungraded unless another contact proves failure. A pass requires complete frequency coverage. Otherwise an
   incomplete frequency range or unresolved contact leaves the affected grade
   ungraded (§0.7).
 - Independently compute **all internal poles** of the reclosed averaged
@@ -1285,8 +1288,10 @@ the hold. Grade the rising threshold and hysteresis for each sweep using
 that sweep's release and trip events.
 
 Ramp board-side VIN from 0 V to 5.5 V at 1 V/ms. Following an observed
-release, hold at 5.5 V until the §0.4 settling test passes, then ramp back
-to 0 V at 1 V/ms. If release has not been observed, end the run at the
+release that is not followed by a resolved re-entry trip, hold at 5.5 V until
+the §0.4 settling test passes, then ramp back to 0 V at 1 V/ms. If release
+has not been observed, or the last release is followed by a resolved trip
+that leaves the decision in lockout through the endpoint, end the run at the
 5.5 V ramp endpoint (5.5 ms from ramp onset), before the settling hold.
 
 Probe the internal UVLO decision that inhibits the controller, before EN
@@ -1321,7 +1326,14 @@ on the down leg after a trip is a **re-entry**. Report every re-entry with
 its interval. A resolved re-entry on either leg fails `UVLO` hysteresis
 for that sweep, because the lockout decision is not monotonic through the
 threshold region. The rising grade uses only the final release, so a
-re-entry never selects an earlier, lower release. Leave a re-entry whose powered state or
+re-entry never selects an earlier, lower release. If the powered up-leg
+trace has a resolved trip after the last release and the decision then stays
+in lockout, powered, through the 5.5 V endpoint, there is no qualifying
+final release: fail the rising grade (a release at 2.60 V, a trip at 2.70 V
+and lockout through 5.5 V fails) and retain the re-entry failure. The
+observation ends at the 5.5 V endpoint (5.5 ms from ramp onset) with no
+settling hold, so the run cannot wait indefinitely; report the falling
+threshold and hysteresis as ungraded. Leave a re-entry whose powered state or
 interval is unresolved ungraded (§0.7).
 
 Grade the C-full rising threshold independently. Pass when the entire
@@ -1793,8 +1805,12 @@ Form separate distributions of each quantity by cell, setpoint, load,
 fixture and divider endpoint. Keep the chip variation and trim codes
 fixed between the two endpoint runs.
 
-Label every `VACC` pass as a pass **on the tested VIN, temperature and
-load grid** (C-full points and the tabulated loads), in both tiers. The same
+Label every `VACC` pass with the grid it actually covers, in both tiers.
+A deterministic pass is a pass **on the tested VIN, temperature and load
+grid** (C-full points and the tabulated loads). A sampled (local, global or
+joint) pass is a pass only on its own sampled cells: VIN 3.3 V, the tier's
+all-typical fixture, the cell's temperature and the tabulated loads. It
+says nothing about the other VIN values or fixtures. The same
 interval argument applies to line and temperature: a curve that reaches
 1.872 V at VIN = 4.0 V and returns to 1.800 V at the adjacent tested
 voltages passes the grid and exceeds ±3 % and ±2 % between them. A
@@ -1856,7 +1872,7 @@ scale for finite, mixed and entirely unbounded cohorts. A pass requires
 each q and the upper end of the widened mean(q) + 3 × sample standard
 deviation(q) endpoint to be ≤ 10^(−10/20), with q's bracket as u.
 Report individual dB margins, finite and unbounded counts, and the
-statistic on q. A verified individual failure of the 10 dB limit (a contact with q ≥ 10^(−10/20)) is recorded as that die's failure even if the search is incomplete; the cohort check is separate and may still pass. An incomplete search otherwise leaves the individual grade ungraded.
+statistic on q. A verified individual failure of the 10 dB limit (a contact whose q lower bound strictly exceeds 10^(−10/20)) is recorded as that die's failure even if the search is incomplete; the cohort check is separate and may still pass. A contact with q exactly 10^(−10/20) meets the limit, so it is not a failure by itself. An incomplete search otherwise leaves the individual grade ungraded.
 For phase margin, both crossover endpoints and reciprocal gain margin,
 apply the cohort failure check above to the supported contact intervals
 before leaving any endpoint or joint AC grade open. This includes a
