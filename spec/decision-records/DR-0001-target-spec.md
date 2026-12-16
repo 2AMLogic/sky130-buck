@@ -129,12 +129,14 @@ This follows the distinction between screening and grading in
 [gf180-buck DR 0007](https://github.com/2AMLogic/gf180-buck/blob/0aff28c2/spec/decision-records/0007-deadtime-detector-vs-corner-vth.md).
 
 Independently integrate direct cross-conduction over each complete
-commutation, with the current window extending through the tails on both
-sides of the edge. With channel currents positive VIN → SW (HS) and
-SW → GND (LS), the common through-current is max(0, min(I_HS, I_LS)).
+commutation and idle restart, with the current window extending through
+the tails on both sides of the edge. With channel currents positive
+VIN → SW (HS) and SW → GND (LS), the common through-current is
+max(0, min(I_HS, I_LS)).
 Use channel currents separated from diode, gate and capacitive currents.
-Report the worst charge on each edge direction and the worst signed
-gate-overlap interval. Both charge and timing must pass.
+Report the worst charge and gate-overlap interval by direction. For an
+idle restart, apply the zero-overlap and per-edge charge limits and report
+those grades separately from paired dead time (spec §0.4).
 
 ### 3.2 High-side PMOS, low-side NMOS, no bootstrap
 
@@ -1050,21 +1052,31 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     temperature accuracy in the specified modes. Apply item 15 at high duty.
 17. <a name="residual-17"></a>**Operating modes, ripple and loop response.** Record the mode
     transition and inductor valley current across the load sweeps. Check
-    the derived `ILRIP` envelope against switched traces and record filtered
-    ripple in each mode using the complete fixture. Record the load and
-    line steps and the separate CCM switched-step and averaged-loop
+    period-one PWM at required points. Confirmed period doubling fails
+    `MODE` at that point or die. Leave inconclusive mode traces and
+    measurements that require settled PWM ungraded (spec §§0.4, 0.7).
+    Check the derived `ILRIP` envelope against switched traces and record
+    filtered ripple in each mode using the complete fixture. Record the
+    load and line steps and the separate CCM switched-step and averaged-loop
     comparison under the `LOOP` conditions. Limit deterministic loop and
     transient claims to the 145 fixtures in spec §0.2. VDDC endpoints with
     non-typical output parts remain outside that coverage.
 18. <a name="residual-18"></a>**Bias, startup and shutdown.** Record settled no-load switching
     current and shutdown leakage at the specified line and temperature
-    points. Verify the soft-start ramp, peak current and overshoot under
+    points. For `IQ-SD`, retain the refined two-window measurements,
+    resolve the current-limit decision at bounded points and apply the
+    10 nA (P-T) or 5 nA (P-S) convergence tolerance at report-only points
+    (spec §0.4). Verify the soft-start ramp, peak current and overshoot under
     both startup conditions. Retain the internal UVLO decision and board-side
     VIN on each completed leg of the 1 V/ms sweep, including observed
-    release and trip voltages and the separate SW pulse observations.
-    For powered lockout throughout the rising ramp, retain the 5.5 V
-    endpoint and the failed C-full rising-threshold grade. Keep the C-rc rising
-    reference traces. For each power-on run, retain the UVLO release on the
+    release and trip intervals from timestep refinement and the separate
+    SW pulse observations. Grade the rising threshold and hysteresis
+    independently, propagating both event intervals into the hysteresis
+    interval. With no observed release, retain the 5.5 V ramp endpoint
+    and fail the C-full rising threshold if powered lockout is verified
+    through 2.8 V under spec §0.4. Leave falling threshold and hysteresis
+    ungraded in that case. Keep the C-rc rising reference traces.
+    For each power-on run, retain the UVLO release on the
     1 V/µs trace used to time the rise to 90 % of setpoint (spec §0.4).
 19. <a name="residual-19"></a>**Physical verification.** Record the floorplan and final macro
     dimensions, check `AREA` and `AREA-EFF` from the GDS, and record DRC and
@@ -1086,7 +1098,12 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     in trim code. Keep each combined grade open until joint evidence is
     available. Report the disposition of every required point and attempted
     die, the demonstrated-pass fraction and the conditional yield with
-    their respective denominators per spec §0.7.
+    their respective denominators per spec §0.7. For `DT`, determine
+    applicability per die and direction. Require a directional mean ± 3σ
+    when the full cohort is applicable. In a mixed cohort, retain each
+    applicable die's individual grade and distinguish missing waveforms
+    from valid traces without a transfer in that direction. Report the
+    independent restart overlap and charge grades.
 
 ## 10. Acceptance cross-check
 
