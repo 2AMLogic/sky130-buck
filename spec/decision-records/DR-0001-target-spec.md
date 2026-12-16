@@ -936,7 +936,10 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     Record the `sf_lh` disposition here: a justified bound from the run data,
     a qualified substitute, or an explicit open `DT` grade under spec §0.7.
     Closing this item without all 21 points and 15 cells, or without that
-    disposition, leaves it open. Each 3.0 V cell uses
+    disposition, leaves it open. The 21 deterministic points and the 15 cells
+    also leave local mismatch at skewed oscillator R/C unbounded. Document
+    a bound on the remaining low-side interval under that combination before
+    closing high-duty timing in either tier (spec §0.5). Each 3.0 V cell uses
     the die draws and trim codes from the matching 3.3 V cell. Apply the
     static reference offset and verify the achieved output per spec §0.5,
     then measure frequency, high-side duty, both dead times and the minimum
@@ -959,7 +962,9 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     the derived `ILRIP` envelope against switched traces and record filtered
     ripple in each mode using the complete fixture. Record the load and
     line steps and the separate CCM switched-step and averaged-loop
-    comparison under the `LOOP` conditions.
+    comparison under the `LOOP` conditions. Limit deterministic loop and
+    transient claims to the 145 fixtures in spec §0.2. VDDC endpoints with
+    non-typical output parts remain outside that coverage.
 18. <a name="residual-18"></a>**Bias, startup and shutdown.** Record settled no-load switching
     current and shutdown leakage at the specified line and temperature
     points. Verify the soft-start ramp, peak current and overshoot under
