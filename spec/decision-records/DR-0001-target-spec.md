@@ -155,7 +155,14 @@ NMOS-low-side design whose on-resistance is specified as a function of VIN.
 sections of `sky130.lib.spice` at the pin; `ll`, `hh`, `hl`, `lh` and the
 combined `<mos>_<rc>` sections skew resistors and capacitors. C-rc uses the
 bare R/C names for typical MOS and the `ss_` and `ff_` prefixes for slow
-and fast MOS (spec §0.1). The `*_mm` sections enable per-instance mismatch.
+and fast MOS (spec §0.1). Post-layout grades independently select the
+interconnect extraction style in §0.1. For example, a 1,000-square met1
+strip has 105, 125 or 145 Ω at low, nominal or high routing R. All three
+can occur in a bench using the same MOS section. The installed Magic deck
+supplies separate sheet and contact values for each resistance corner.
+[Pinned open_pdks SKY130 extraction rules](https://github.com/fossi-foundation/open-pdks/blob/f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7/sky130/magic/sky130.tech)
+
+The `*_mm` sections enable per-instance mismatch.
 The `mc` section enables global process Monte Carlo. The
 `sky130.lib.spice` at this pin (`f6eeac7d`) is byte-identical, comments
 aside, to the one `sky130-ldo` DR-004 ratified against (`c6d73a35`), so its
@@ -351,7 +358,7 @@ use ideal zero-resistance endpoints for DCR and ESR to test low damping.
 | P-T inductor | Murata `DFE322520F-2R2M=P2` (3.2 × 2.5 × 2.0 mm) | 2.2 µH ±20 %; DCR 40 mΩ max; rated 3.3 A, Isat 4.4 A as listed by the distributor, −40…125 °C ([DigiKey listing](https://www.digikey.com/en/products/detail/murata-electronics/DFE322520F-2R2M-P2/16892666); Murata sheet [J(E)TE243A-0040](https://pim.murata.com/asset/pim4/inductor/J(E)TE243A-0040_PDF_INDUCTOR)) | 2.2 µH ±20 %, DCR 0 / 100 / 180 mΩ, Isat ≥ 2.0 A |
 | P-S inductor | Murata `DFE322520F-1R0M=P2` | 1.0 µH ±20 %; DCR 19 mΩ max; 5.4 A rated, 6.7 A Isat as listed by [Farnell](https://it.farnell.com/en-IT/murata/dfe322520f-1r0m-p2/power-inductor-1uh-shielded-6/dp/4062081) and [DigiKey](https://www.digikey.in/en/products/detail/murata-electronics/DFE322520F-1R0M-P2/16892665); same Murata sheet | 1.0 µH ±20 %, DCR 0 / 60 / 100 mΩ, Isat ≥ 3.0 A |
 | Output capacitor, both tiers | Murata `GRM21BR71A106KE51`, 10 µF ±10 %, 10 V, X7R, 0805, −55…125 °C | Rating, dielectric and tolerance only, from a distributor reproduction of Murata's sheet | 10 µF nominal, 5–12 µF effective at each setpoint, ESR 0 / 3 / 10 mΩ, ESL 1 nH |
-| Input capacitor | Same family, 4.7 µF 10 V X7R 0805 | Not individually sourced here | 4.7 µF across board-side VIN and GND, with the §0.2 source and ESR/ESL |
+| Input capacitor | Same family, 4.7 µF 10 V X7R 0805 | Not individually sourced here | 4.7 µF **effective**, fixed for simulation at every VIN and temperature, with the §0.2 source and ESR/ESL. Physical input capacitance under bias remains to be characterized |
 
 **Not established by these sources, and required before the fixtures are used
 to grade a result:**
@@ -462,8 +469,8 @@ error distribution. The residual mismatch statistic compares drift at
 the same load in both traces, using the higher of their two CCM endpoints
 for the paired endpoint measurement. The control is trimmed independently
 with local mismatch disabled and retains the same global process draw in
-the joint run. Spec §0.5 defines the fixed-load populations, yield
-denominators and calibration checks.
+the joint run. Report the demonstrated-pass fraction over all attempted
+members and conditional yield over applicable members under spec §0.7.
 
 No sky130 oscillator evidence exists in the sibling set (gf180-buck's
 oscillator decision is a gf180 sibling's, `gf180-rcosc`), so the temperature
@@ -515,7 +522,8 @@ VOUT + I × R_common = D × (VIN − I × R_HS) − (1 − D) × I × R_LS
 `R_common` includes inductor DCR, SW routing and SW bond wires. `R_HS` and
 `R_LS` include the respective switch on-resistance, routed supply or return
 path and bond wires. Extract these paths and verify regulation and duty at
-the high end of `VACC` as well as the other operating corners. **Duty feasibility is open:** at 2.3 MHz (target) and 4.6 MHz (stretch) the
+the high end of `VACC` as well as the other operating corners. In the
+pre-layout estimate, at 2.3 MHz (target) and 4.6 MHz (stretch) the
 0.9113 / 0.9046 duties leave 38.59 ns / 20.74 ns of off-time, against two 20 ns /
 two 10 ns allowed dead times (40 / 20 ns). The separate maxima may not coincide
 on one die; the joint duty/dead-time condition in the spec `DT` rows records achieved VOUT, fsw,
@@ -542,6 +550,8 @@ current divided by the margin-adjusted per-cut limit at each level.
 
 Grade the RC-extracted layout at C-full and C-rc, with the tier’s package
 and passive tolerances, at all three setpoints including both `VACC` edges.
+For each device point use all five routing styles of spec §0.1 and the
+four package R/L endpoint pairs of spec §0.3.
 Include full load and check for larger branch currents at lower loads and
 through the mode boundary. For each segment and via bank, average the
 magnitude of its current over whole settled PWM cycles or PFM burst
@@ -681,8 +691,12 @@ Reading of the comparison:
   condition. Verify that the junction stays within its qualified limit
   through clearing and cooldown, and hold the input off while the fault
   persists. A continuously limiting supply must meet that junction limit
-  in steady state as well. The cutoff time and allowed watts remain open
-  until item 14 supplies the fault and thermal data.
+  in steady state as well. Report the pre-fault junction temperature,
+  the sourced junction limit and the resulting thermal headroom in °C.
+  At zero headroom, any positive rise exceeds the limit. A finite clearing
+  time needs demonstrated headroom or evidence that junction temperature
+  does not rise above its initial value. The cutoff time and allowed watts
+  remain open until item 14 supplies the fault and thermal data.
 - **VOUT coverage.** The named TPS62840 reaches 1.8 V and above, so it does
   not cover this spec's 1.0 V setpoint; only the TPS62841 variant (0.8–1.55 V)
   does. Output ranges are from TI's device comparison table, SLVSEC6D.
@@ -713,19 +727,28 @@ Reading of the comparison:
 - **Efficiency**: 86 % at 100 mA is modest against "up to 95 %", and §4.3
   estimates 92.4 %. The proposed bound comes from the README draft and
   leaves margin for the unmeasured thick-oxide switching terms.
-- **Comparison limits.** The 100 mA efficiency fixture excludes inductor
+- **Records for market comparison.** Publish the 1.8 V ripple and load-
+  and line-step traces with VIN at the pins, load endpoints, slew, mode,
+  measurement bandwidth, peak excursion, recovery band and time to
+  re-enter and stay in that band. Use a common in-range stimulus for both
+  parts. Identify any peer trace outside the target's 250 mA or 3.0–5.5 V
+  operating range as an unmatched comparison.
+- The 100 mA efficiency fixture excludes inductor
   core/winding AC loss. Full-load efficiency is report-only. Ripple and
   recovery comparisons need matched VIN, VOUT, load, slew, mode and
   bandwidth. Report peak excursion and settling time separately. For SW,
   the proposed voltage window applies throughout the trace. Record the
   peak and duration of each excursion after the step-refinement test
   of spec §0.4 before comparing it with a peer's pulsed rating. Compare IQ
-  at the same switching state and temperature, and accuracy in the same mode
-  and at the same setpoint. Match the startup load and voltage endpoint for
-  soft start, and gate drive and temperature for on-resistance. Label
-  typical values and guaranteed limits separately.
-  Pad-free macro area and loop margins over this passive envelope have
-  no matched public comparison.
+  and shutdown leakage separately at matched supply, EN state, load and
+  temperature. Compare DC accuracy in the same mode and at the same setpoint.
+  Record the inductor's biased L and switching frequency with ripple current,
+  gate drive and temperature with on-resistance, load and voltage endpoint
+  with startup time, and trip-to-peak delay with both trip and peak current.
+  Label typical values and guaranteed limits separately.
+  Publish the switched and averaged loop results (DR §6) and pad-free macro
+  width and height (item 19) when available. Comparable loop margins over
+  this passive envelope and comparable public macro dimensions remain open.
 - **On-resistance**: 0.23 Ω / 0.22 Ω (HS / LS) expected at 3.3 V against 430 mΩ / 170 mΩ for a
   750 mA part in a 1.5 × 2 mm package. A 130 nm 5 V device is larger per ohm;
   the die area row (0.65 mm² for 250 mA) is where that is paid.
@@ -863,11 +886,11 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     high-duty mismatch cells of spec §0.5 per tier. Each 3.0 V cell uses
     the die draws and trim codes from the matching 3.3 V cell. Apply the
     static reference offset and verify the achieved output per spec §0.5,
-    then measure frequency, high-side duty, both dead times and positive
-    low-side conduction time on that trace. Apply the zero-overlap and
-    shoot-through charge limits on the same runs. If off-time is
-    insufficient, first adjust the commutation within the existing `DT`
-    limits. If off-time still falls short, propose a lower high-duty
+    then measure frequency, high-side duty, both dead times and the minimum
+    low-side on-time. A converged cycle without a low-side on interval
+    fails `DT` for that point or die. Log the failure before adjusting
+    commutation within the existing `DT` limits. Apply the zero-overlap
+    and shoot-through charge limits on the same runs. If off-time still falls short, propose a lower high-duty
     `FSW` ceiling in a new decision record, preserving the `DT`, `VACC`
     and `VOUT` bounds.
     Set the ceiling from the measured time budget, allowing margin for
@@ -906,7 +929,8 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     separate ensembles cannot resolve process-dependent mismatch or changes
     in trim code. Keep each combined grade open until joint evidence is
     available. Report the disposition of every required point and attempted
-    die, including the yield denominator, per spec §0.7.
+    die, the demonstrated-pass fraction and the conditional yield with
+    their respective denominators per spec §0.7.
 
 ## 10. Acceptance cross-check
 
