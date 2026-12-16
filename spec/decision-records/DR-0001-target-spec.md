@@ -244,13 +244,14 @@ The minimum trip of 0.55 A leaves 15 % margin. At stretch the worst
 rated-load peak is 0.500 + 0.251 = 0.751 A against a 0.9 A minimum.
 The trip window (0.55–1.4 A target, 0.9–2.2 A stretch) is an allocation for
 a VIN-referenced ratioed PMOS sense finger and comparator. Match the sense
-finger's VSD to the main PMOS and refer its output to inductor current.
-Verify sense-ratio error and offset with the real driver. Use the
-phase-locked 10 mA/µs load ramp of spec §0.4 at C-full points
-and on every §0.5 die and control. Read the trip current at the first
-input-referred crossing, including a crossing during blanking. Reading it
-at the latch reset would charge part of the propagation delay to the
-threshold and understate the remaining current rise.
+finger's VSD to the main PMOS and characterize the static transfer from
+main PMOS channel current to comparator input, including input offset.
+Use the phase-locked 10 mA/µs load ramp of spec §0.4 at C-full points
+and on every §0.5 die and control. Sample the signed series-inductor
+current at the first rising crossing of the unblanked sense differential
+through its trip level. At a switching edge, winding capacitance draws
+current around the inductor and the sense path has finite bandwidth.
+Record both branch currents, the sense crossing and the latch reset.
 The appendix's LS resistance spread cannot establish this HS threshold.
 
 If current reaches the trip threshold during a PWM or PFM pulse, the HS
@@ -258,15 +259,21 @@ comparator resets the drive latch within that pulse. After a fault the LS
 valley detector holds off retries until the inductor current is below the
 minimum trip, including detector error. Thus
 each new pulse starts below threshold even during a sustained short. Check
-this interlock on every retry. From the upward trip crossing to the end of
-current rise, the total time including any remaining leading-edge blanking,
-sense delay, level shifting, latch and gate turn-off must be ≤ 50 ns.
+this interlock on every retry. Time the ≤ 50 ns delay from the **main HS
+current** crossing its statically calibrated level, upstream of the dynamic
+sense path, to the inductor peak defined in spec §0.4. The interval includes
+sense delay, remaining leading-edge blanking, level shifting, latch and
+gate turn-off.
 
 For the hard short, ΔI ≤ max(V_L) × 50 ns / L_inc,min. Budget 6.5 V
 **across the external inductance** including SW overshoot. Check its actual
 terminal voltage with the package present. The §0.2 incremental-inductance
 floor bounds the current rise throughout the fault-current range. The table
-rounds each current rise upward to the next milliampere.
+rounds each current rise upward to the next milliampere. Its peak estimate
+assumes the inductor current at the upstream timing origin is at most the
+listed largest trip current. Verify that assumption independently at each
+origin and bound earlier peaks directly. Record the actual peaks even on
+pulses where the estimate does not apply.
 
 | Tier | Largest trip | L_inc,min | Additional rise | Peak estimate | Maximum allowed per pulse / minimum Isat |
 |---|---|---|---|---|---|
@@ -301,7 +308,7 @@ peak from a short just outside it. Record the fastest rise, highest retry
 valley, skipped pulses and highest mean die dissipation among the tested
 onsets and startup cases. To extend the peak bound to **arbitrary onset**,
 establish across the intervening phases the starting-current bound on each
-pulse, the input-referred trip ceiling, the 50 ns delay bound, the upper
+pulse, the series current at the upstream timing origin, the 50 ns delay bound, the upper
 inductor voltage and the lower incremental inductance used above. Include
 the onset pulse and retries. Bound the peak directly on pulses that never
 reach threshold. An equivalent bound over each phase interval is acceptable.
@@ -354,8 +361,9 @@ PFM changes both pulse rate and peak and RMS current. The PWM sum gives
 no bound or typical estimate for burst efficiency. In PFM, grade the 90 % floor
 from load energy divided by input energy over the same ≥ 100 complete
 settled burst intervals, including idle input current, extracted switch and
-wire losses, and the protection circuit. Apply the input and load energy
-convergence rule in spec §0.4 to both efficiency rows in either mode.
+wire losses, and the protection circuit. Apply both the timestep and
+endpoint stored-energy tests in spec §0.4 to both efficiency rows in
+either mode, and the corresponding charge and energy tests to `IQ`.
 With 180 mW output the allowed mean loss is 20 mW. Report the pulse
 rate, peak and RMS currents and simulated energy per interval. The
 external losses excluded by spec §0.2 still apply.
@@ -851,7 +859,8 @@ Reading of the comparison:
   temperature. Compare DC accuracy in the same mode and at the same setpoint.
   Record the inductor's biased L and switching frequency with ripple current,
   gate drive and temperature with on-resistance, load and voltage endpoint
-  with startup time, and trip-to-peak delay with both trip and peak current.
+  with startup time, and both the sense-crossing sample and upstream-to-peak
+  delay with the peak inductor current.
   Label typical values and guaranteed limits separately.
   Publish the switched and averaged loop results (DR §6) and pad-free macro
   width and height (item 19) when available. Comparable loop margins over
@@ -978,7 +987,9 @@ Tie each result to the source revision, DUT netlist hash and fixture used.
     arbitrary-onset peak, delay and thermal exposure open until the
     intervals between tested onsets are bounded (§4.2, §7).
     Target lacks on-die thermal shutdown. The integrator
-    must limit dissipation or fuse the input. Use the worst sustained fault
+    must limit dissipation or fuse the input. Before ratifying the product
+    target, identify the protective device and qualify it through a sustained
+    short on the intended board and package. Use the worst sustained fault
     dissipation and the package/system thermal response from the highest
     operating junction temperature to determine how quickly protection
     must act. Verify that it clears the fault before the junction limit, or

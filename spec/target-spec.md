@@ -449,6 +449,39 @@ boundaries, integrals, resulting efficiency or current, and any limit
 decisions. If the windows cannot be matched or convergence stays
 inconclusive, leave the affected result ungraded under §0.7.
 
+**Stored energy at the boundaries.** At the same two cycle or burst
+boundaries, record the energy in each storage element inside the measured
+ports. Include the input, output and VDDC capacitors, the inductor, winding,
+ESL and package parasitics, and on-die storage. Use the voltage across the
+capacitive element and the current in the inductive branch. For linear
+elements use ½CV² and ½LI². Use the model's stored energy for nonlinear
+elements, or bound their endpoint changes. Let B (joules) be the sum of
+the absolute endpoint energy changes plus conservative bounds for any
+unobserved storage. Record the terms so opposite changes cannot cancel.
+
+- For `IQ` the pin supply is constant. Over duration Δt the endpoint-energy
+  contribution to mean input current is bounded by B/(VIN·Δt). Require
+  this to be ≤ 0.1 µA and B/VIN to be ≤ 0.1 % of the measured input
+  charge. For example, an
+  8 µF capacitor moving from 1.800 to 1.801 V contributes 14.404 nJ,
+  equivalent to 0.436 µA at 3.3 V over 10 ms. That window is too short.
+- For both efficiency rows let E and W be the positive measured input and
+  load energies. Require B ≤ 0.1 % of each. Bracket the port ratio by
+  (W − B)/(E + B) and (W + B)/(E − B), with E > B. Both endpoints must
+  lie within 0.1 percentage point of W/E. This conservatively allows the
+  stored energy at either port. Report the measured W/E.
+
+Apply these tests at all three timestep resolutions. For a bounded point
+take the union of the three resulting IQ or efficiency intervals (`IQ`
+uses measured mean ± B/(VIN·Δt)), expanded on both sides by the largest
+change in the measured metric over the two halvings. Grade only when this
+whole range gives one decision. If the storage tests miss either tolerance
+or the storage interval straddles a limit, keep the start boundary and
+double the number of complete intervals.
+Repeat the integration, storage and timestep checks on the extended window.
+Record B, duration, interval count and bounds even at report-only points.
+Unbounded storage or an unresolved window leaves the point ungraded (§0.7).
+
 **Switching-edge convergence (`VABS` and `DT`, both tiers).** The target
 typical 1 nH wire bank and 0.5 pF pad alone have a period of about 140 ps
 (2π√LC). For each fixture start with an ngspice maximum internal time step
@@ -593,8 +626,17 @@ same halvings require the unfiltered VOUT maximum and the maximum filtered
 running-peak drop each to change by at most 1 mV, and peak inductor
 current by at most 5 mA. Require the same decisions on timing, overshoot,
 drop and current against the minimum `OCP` trip at all three resolutions.
-A missing crossing or unresolved measurement leaves the affected `SS`
-grade open under §0.7.
+If the timing origin resolves but there is no 90 % crossing by the inclusive
+deadline (1 ms P-T, 500 µs P-S after that trace's origin), test the maximum
+filtered VOUT from the origin through the deadline, including the endpoints
+and interior extrema below. Require complete coverage on all three traces,
+origin shifts ≤ 1 ns and maximum changes ≤ 1 mV on both halvings. If all
+three maxima are below 90 % and the finest maximum plus the larger change
+is still below 90 %, record **failed startup timing**, even if the eventual
+crossing time is unknown. A resolved crossing exactly at the deadline
+meets the upper limit. A missing origin, truncated trace or unresolved
+crossing decision leaves timing ungraded. Retain independently resolved
+failures of overshoot, running-peak drop or current under §0.7.
 Apply this to both the 0-load and resistive-load starts and to every
 start-up condition in the table above.
 
@@ -668,22 +710,35 @@ trip. Use this same stimulus relative to **each run's own** settled edge,
 including every sampled die and its disabled control. Record the edge time,
 initial inductor current, setpoint, fixture and actual load waveform.
 
-On the first HS pulse to reach threshold, locate the **first rising crossing**
-of the unblanked input-referred trip level by the signed inductor current. Use the die's sense ratio and
-comparator offset at the pulse bias to refer the threshold to inductor
-current ahead of dynamic sense, blanking and gate delays. Save the threshold
-witness, signed series-inductor current (SW to VOUT), blanking, latch reset
-and gate traces. Interpolate the crossing, including one inside blanking.
-The current at this instant is the trip-window sample. From this crossing
-through commutation to freewheel, record the largest actual inductor
-current and its first time of attainment.
-The delay from crossing to that peak includes blanking. Check the active-pulse
-latch action separately. A demonstrably missed reset or false trip fails the
-protection check. If the inductor current exceeds the upper trip bound
-while the input-referred witness still shows it below threshold in an active
-HS pulse, the upper bound fails. If the
-ramp ends without exciting the crossing, or the pulse begins above threshold
-and its crossing cannot be timed, the trip-current sample is ungraded (§0.7).
+Save the unblanked comparator input differential and its offset-inclusive
+trip level, oriented positive toward trip. Also save the sensed main PMOS
+channel current (VIN to SW), signed series-inductor current (SW to VOUT),
+blanking, latch reset and gate waveforms. Acquire from before HS turn-on
+through turn-off and commutation to freewheel. Winding capacitance alone
+carries 15 mA around the inductor at 5 V/ns. Use two timestamps on each
+threshold-reaching pulse, including events inside leading-edge blanking.
+
+- **Trip sample.** Interpolate the first rising crossing of the actual
+  unblanked sense differential through its trip level. At that time sample
+  both currents. Grade the signed **series-inductor current at the sense
+  crossing** against the trip window on the first such ramp pulse. Use
+  this same sample for each §0.5 die and its control.
+- **Delay.** Refer the offset-inclusive trip level back to main HS current
+  using that die's measured static sense transfer at the pulse bias.
+  Start the 50 ns clock at the first rising crossing of this level by the
+  main HS current upstream of the dynamic sense path. Keep that origin
+  through blanking and any recrossings. Stop at the first attainment of
+  the largest subsequent series-inductor current through commutation to
+  freewheel. Record both timestamps, sense and latch events, peak current
+  and delay. Check the absolute inductor peak over the whole pulse even
+  if either timestamp is missing. Use the same probes and definitions for
+  the ramp, named faults, retries, enabled dies and paired controls.
+
+A resolved excursion above the upper trip current while the unblanked
+sense input remains below threshold on the rising active pulse fails the
+upper bound. A demonstrably missed active-pulse reset or false trip fails
+protection. A missing probe, unexcited or unbracketed crossing leaves
+its dependent measurement ungraded (§0.7). Keep any independent failure.
 
 **Output-short onset (`OCP`, both tiers).** At 5.5 V and rated load settle on
 the continuous bias fixture of §0.2 with the fault shunt open. Use the first
@@ -716,8 +771,9 @@ Measure the first and every retry peak, delay on each threshold-reaching
 pulse, and valley before each retry. Starting with the switching-edge
 timestep above, halve it around fault application, release and every HS
 pulse through its peak. Require the same triggering pulse and limit decisions,
-and changes ≤ 5 mA in trip current and each peak and ≤ 0.1 ns in crossing
-and peak times, on two consecutive halvings for both ramp and fault tests.
+and changes ≤ 5 mA in trip current and each peak and ≤ 0.1 ns in both
+crossing times, peak time and end-to-end delay, on two consecutive halvings
+for both ramp and fault tests.
 Report the worst result and its trigger for each quantity. These runs grade
 only the named onsets and startup cases. Protection at intervening phases
 stays open until bounded for the whole period (DR §4.2 and residual 14).
@@ -881,6 +937,22 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   each required point's result. Even if all pass, the combined high-duty
   timing grade stays open until a decision record demonstrates a bound
   for the omitted combination (DR residual 15).
+- **Ordinary dead-time mismatch at 3.3 V.** In each of the nine local
+  cells, use the single typical output, input and VDDC tuple specified
+  for sampled `VACC` above. Cross it with all four §0.3 per-wire R/L
+  endpoint pairs. At each of these four fixtures replay every enabled die
+  and its paired control with separately frozen codes, zero injected
+  offset and all three nominal §0.2 dividers (1.0, 1.8 and 2.5 V).
+  For each divider use loads {0, 50, 250} mA in P-T and {0, 100, 500} mA
+  in P-S. This gives 36 points per die and per control in each cell, tier
+  and extraction style. The 3.3 V statistics cover typical passives only.
+  Grade every commanded commutation in the final 20 settled PWM cycles or 20 complete
+  PFM burst intervals (§0.4), including active edges at burst boundaries.
+  Pair gate edges only during a commanded transfer between switches.
+  Log a restart after idle and skipped opportunities separately. Record
+  the observed mode and form the directional statistics below
+  separately at each divider, load and fixture. The injected upper-edge
+  stimulus applies only to the 3.0 V high-duty cells.
 - For the joint high-duty `DT` check, use VIN 3.0 V and rated load. Form
   the 16 output tuples from all independent min/max choices of L and
   inductor DCR (P-T {1.76, 2.64} µH × {0, 180} mΩ, P-S {0.80, 1.20} µH
@@ -973,9 +1045,10 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   use the tier's typical parts and package, nominal divider at each setpoint,
   and frozen trim for that die. Run the §0.4 current-limit ramp on the
   enabled die and its paired control. For each tier, cell, setpoint and
-  extraction style, grade each enabled crossing current and both endpoints
-  of its full-cohort mean ± 3σ in amperes against the trip window. Retain
-  the separate turn-off peak and delay for each pulse.
+  extraction style, grade the series-inductor current sampled at the
+  unblanked sense crossing and both endpoints of its enabled full-cohort
+  mean ± 3σ in amperes against the trip window. Keep the paired controls
+  separate and retain the upstream delay origin and the inductor peak.
 - Verify variation separately for `tt_mm`, `ss_mm`, `ff_mm`, `sf_mm`, `fs_mm`, `mc` and both
   sources of variation in the joint ensemble. Before sampling, list the
   instances and parameter families each metric relies on for each source
@@ -1010,6 +1083,25 @@ sections), one enables only global process variation (`mc_pr_switch`, the
   enabled and disabled-control samples, variation witnesses and per-cell
   statistics.
 
+**Numerical decisions for accuracy and frequency.** Use the last three
+matched timestep resolutions specified below. For each individual metric x
+take u as the larger of its last two absolute changes, including any larger
+propagated input uncertainty specified below. Use the finest x ± u and
+require the individual limit decision to agree at all three resolutions.
+An interval wholly inside an inclusive limit passes. An interval wholly
+beyond one limit fails. Refine an interval that straddles a limit.
+
+For each required full-cohort bound recompute mean and sample standard
+deviation s at each resolution over the identical declared membership.
+Widen each finest mean ± 3s endpoint by mean(u) +
+3√(Σu²/(N − 1)) on either side. The first term bounds the change in mean.
+The second bounds the change in 3s because subtracting the mean cannot
+increase the Euclidean norm of the error vector. Require the widened
+endpoint and all three estimates to give the same decision against its
+applicable limit. Continue halving for an ambiguous individual or cohort
+decision. Archive the steps, raw measurements, uncertainty intervals and
+dispositions (§0.7), retaining each independently resolved failure.
+
 **Feedback-divider accuracy (both tiers).** The external divider contributes
 at most ±0.20 % to VOUT through the feedback gain 1 + R1/R2. Keep R2 (FB to
 the output capacitor's board-side GND return) at 600 kΩ and set R1
@@ -1039,6 +1131,21 @@ against the tap allocation.
 Form separate distributions of each quantity by cell, setpoint, load,
 fixture and divider endpoint. Keep the chip variation and trim codes
 fixed between the two endpoint runs.
+
+At **each** divider endpoint, on deterministic points, enabled dies and
+controls, integrate VOUT, Vtap and Vraw by trapezoids on accepted solver points
+over the same final 20 settled PWM cycle indices or 20 complete PFM
+burst intervals including idle time. Divide each integral by the actual
+elapsed time on that trace. Match the interval boundaries by event index,
+interpolating their endpoints. Start at T/200 with §0.4 switching-edge
+refinement and halve both steps over the complete windows. Confirm settling
+and the same mode at each resolution. On two successive halvings require
+each voltage mean to change by ≤ 0.01 % of its nominal value (setpoint,
+0.600 V and 1.200 V respectively). Recompute both fractional errors at
+each step. For the tap error also propagate the individual mean-voltage
+intervals through 2 × mean(Vtap) / mean(Vraw) − 1, using opposite endpoints
+of numerator and positive denominator. For each metric apply the numerical
+decision rule above to the individual limits and each required ±3s bound.
 
 **Loop mismatch fixtures (both tiers).** In each of the nine local
 mismatch cells at 3.3 V, use each tier's all-typical fixture with the
@@ -1198,6 +1305,30 @@ using the original 27 °C / 3.3 V calibration frequencies. Apply mean ± 3σ
 separately to each required distribution and report the calibration
 errors separately.
 
+**Frequency measurement on replay.** At every required deterministic
+and sampled load, freeze the code, draw and stimulus. Starting at T/200,
+refine the background step and the §0.4 edge windows at the SW crossings
+together. Use the same ≥ 100 consecutive period indices at each resolution,
+with homologous indices in the two traces of a pair. Interpolate the
+first rising half-local-supply crossing on each commanded pulse, retain
+all crossing times and compute f = period count / (last time − first time)
+in each trace's own clock. Check the CCM criteria at each resolution.
+Repeat for the selected-code, rated-load calibration record of each member
+when its frequency enters the drift calculation.
+
+On two consecutive halvings require each boundary crossing time to change
+by ≤ 0.1 ns and each resulting frequency by ≤ 0.01 % of nominal. Bound
+each elapsed time using the observed variations of both timestamps (the
+larger change over the two halvings at each end). Invert the positive
+duration interval and multiply by the period count to bound its frequency.
+Propagate these intervals through the total error and the **four**
+frequency terms in the paired drift, adding
+the absolute error contributions conservatively. Apply the numerical
+decision rule above to both errors, their individual ±15 % or ±1 % limits
+and their required full-cohort 3σ endpoints. Report enabled and control
+edge indices, times, frequencies and calibration values. An unresolved
+control can leave paired drift open while enabled total error is graded.
+
 Before sampling, list the fixed loads, the two endpoint rules and the
 attempted seed list for each cell. At each load and endpoint statistic
 report counts of graded-pass, graded-fail, ungraded and inapplicable dies
@@ -1265,6 +1396,8 @@ including on a sampled die. Likewise, a settled, edge-converged
 high-duty trace at the prescribed output and load that shows a cycle
 without positive low-side on-time fails `DT` (§0.5). Missing or
 inconclusive evidence leaves the affected check ungraded.
+A converged soft start that stays below 90 % through its resolved deadline
+fails `SS` timing even when a later crossing has yet to be observed (§0.4).
 
 - Before a run, list every required point (corner × VIN × load × setpoint
   × fixture endpoint) and every attempted die for the row. Report the count
@@ -1354,7 +1487,7 @@ VIN 3.0–5.5 V, VOUT 1.8 V, 0–250 mA, 2 MHz, external parts **P-T**, package
 | `LOOP` | Control architecture and stability | Phase margin ≥ 45°, gain margin ≥ 10 dB | PM 60°, GM 15 dB | crossover fc 200 kHz (min 100 kHz) | Voltage-mode PWM with type-III compensation. At 95 % and 100 % of rated load apply §0.4 to every AC contact and check the closed-loop poles. Step between those loads in both directions at 1 A/µs, starting settled. Compare switched and averaged peak deviation and recovery time for the identical step (both within ±30 %, method in DR §6). Confirm CCM at both endpoints and through the step (§0.4). Grade PFM separately by `VRIP-PFM`, `VACC` and `MODE` | C-full × P-T tolerances × VOUT {1.0, 1.8, 2.5 V}; C-rc; MC §0.5 | P-T, C_in | Proposed ([17](decision-records/DR-0001-target-spec.md#residual-17), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `DT` | Dead time and shoot-through | 3 ns | 10 ns | 20 ns; shoot-through charge ≤ 0.25 nC per edge | At each commanded commutation, time gate-off to gate-on at the local source-referenced Vth of each switch. Obtain thresholds for the actual device geometry, process, temperature and mismatch sample per DR §3.1. Use VGS for the NMOS and VSG for the PMOS. Require zero simultaneous above-threshold gate drive. Independently integrate direct VIN-to-GND channel current through each edge (DR §3.1), including below-threshold tails, to the charge and timing tolerances of §0.4. Log idle PFM intervals separately. **Joint duty/dead-time check:** at VIN 3.0 V, VOUT at the verified 2.575 V upper edge using the §0.5 reference stimulus, full rated load (250 mA), run each C-full process and temperature corner at that VIN (15 points), each C-rc section and temperature at that VIN with its frozen §0.5 trim code (36 points), each C-skew `sf_<rc>`/`fs_<rc>` section of §0.1 at that VIN and each temperature with its own frozen trim code (21 points), and each high-duty mismatch cell of §0.5, including the `sf_mm` and `fs_mm` cells. `FSW`, `LOOP` and `SS` are graded on C-rc because the on-chip resistor and capacitor corners move the oscillator, so the point with the least low-side on-time can sit there. Record on the same run the achieved VOUT, fsw, both dead times and the low-side on-time left in the cycle, including routing and diode drops. At 2.3 MHz and 91.125 % high-side duty the off-time is 38.59 ns, which two 20 ns dead times (40 ns) exceed, so the arithmetic alone cannot grade the cycle. A resolved cycle with zero low-side on-time fails `DT` under §0.5. At rated load, the 20 ns diode interval gives a nominal loss estimate of 0.75 V × 0.25 A × 2 × 20 ns × 2 MHz = 15 mW | C-full × load {0, 50 mA, 250 mA}; C-rc and C-skew at VIN 3.0 V for the joint check; MC §0.5 | P-T | Proposed ([8](decision-records/DR-0001-target-spec.md#residual-8), [15](decision-records/DR-0001-target-spec.md#residual-15), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `SS` | Soft start | 100 µs | 500 µs | 1 ms | Time to 90 % of the nominal setpoint, with a maximum 54 mV drop from the running peak of filtered VOUT during the ramp (§0.4). Peak overshoot on unfiltered VOUT ≤ 3 % (30 mV at 1.0 V, 54 mV at 1.8 V, 75 mV at 2.5 V), into 0 load **and** a resistive load whose rated current is 250 mA **at the nominal setpoint** (4.0 Ω at 1.0 V, 7.2 Ω at 1.8 V, 10 Ω at 2.5 V). For both start-up conditions in §0.4, record peak load current (257.5 mA at the allowed 1.854 V peak with 7.2 Ω) and peak inductor current. Require the inductor peak to stay below the `OCP` minimum trip. Grade the peak under the §0.4 soft-start peak convergence rule. Analog ramp on the reference (decision record §6) | C-full **and** C-rc | P-T | Proposed ([18](decision-records/DR-0001-target-spec.md#residual-18)) |
-| `OCP` | Cycle-by-cycle high-side trip threshold | 0.55 A | 0.9 A | 1.4 A | Use the §0.4 current-limit ramp and record the crossing current, actual turn-off peak and delay separately. No trip at rated load (worst predicted peak 0.478 A). The VIN-referenced HS sense comparator must turn off and latch off the PMOS in the active pulse. After a trip inhibit retries until a low-side valley check admits a start below the minimum trip. Use the §0.2 bias fixture for the 1 ms output short at VIN max, applied from rated load at the §0.4 named phases, and for startup into the short. Keep all-phase coverage open per DR residual 14. Require ≤ 50 ns from threshold crossing to end of current rise including blanking, comparator, latch and gate delay, and **first and every subsequent peak ≤ 2.0 A**. Report the worst phase, delay, peak and mean die dissipation during the short, and verify recovery after clearing it (DR §4.2) | C-full; MC §0.5 | P-T | Proposed ([14](decision-records/DR-0001-target-spec.md#residual-14), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
+| `OCP` | Cycle-by-cycle high-side trip threshold | 0.55 A | 0.9 A | 1.4 A | Use the §0.4 ramp. Grade signed series-inductor current at the unblanked sense crossing, and record the actual inductor peak separately. No trip at rated load (worst predicted peak 0.478 A). The VIN-referenced HS sense comparator must turn off and latch off the PMOS in the active pulse. After a trip inhibit retries until a low-side valley check admits a start below the minimum trip. Use the §0.2 bias fixture for the 1 ms output short at VIN max, applied from rated load at the §0.4 named phases, and for startup into the short. Keep all-phase coverage open per DR residual 14. Require ≤ 50 ns from the upstream HS-current crossing to the inductor peak (§0.4), including sense, blanking, comparator, latch and gate delay, and **first and every subsequent peak ≤ 2.0 A**. Report the worst phase, delay, peak and mean die dissipation during the short, and verify recovery after clearing it (DR §4.2) | C-full; MC §0.5 | P-T | Proposed ([14](decision-records/DR-0001-target-spec.md#residual-14), [20](decision-records/DR-0001-target-spec.md#residual-20)) |
 | `UVLO` | Undervoltage lockout | 2.4 V rising; hysteresis ≥ 100 mV | 2.6 V rising, 2.4 V falling | 2.8 V rising | Ramp VIN up and down at 1 V/ms at each setpoint, with zero external load and with the tier's rated-load resistor (§0.4). Max rising threshold leaves 200 mV below `VIN` min | C-full for rising/falling limits. C-rc rising ramps for reference (§0.4) | P-T | Proposed ([18](decision-records/DR-0001-target-spec.md#residual-18)) |
 | `TSD` | Thermal shutdown | not provided (n/b) | n/b | n/b | Target omits on-die thermal shutdown. The system must limit dissipation or fuse the input. Size that protection using the `OCP` fault record at VIN 5.5 V (≤ 2.0 A peak in the inductor, including delayed turn-off and retries) and a system thermal budget. A peak-current limit alone gives no junction-temperature bound (DR §9) | n/a | n/a | Proposed ([14](decision-records/DR-0001-target-spec.md#residual-14)) |
 | `AREA` | Area | n/b | n/b | **0.65 mm²** | As-drawn bounding-box area of the DRC-clean, LVS-matched top-level macro: power switches, gate drive, controller, reference and control-rail regulator included; bond pads and sealring excluded. Measured from the committed GDS (`klt economy`); post-layout. Expectation from decision record §4 | n/a | n/a | Proposed ([3](decision-records/DR-0001-target-spec.md#residual-3), [19](decision-records/DR-0001-target-spec.md#residual-19)) |
