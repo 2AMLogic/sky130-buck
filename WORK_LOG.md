@@ -10,6 +10,10 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-21
+
+- **PR #12**: docs: write the roadmap
+
 ### 2026-12-17
 
 - **PR #10**: Bump Repo Skills 0.29.15 -> 0.29.20
