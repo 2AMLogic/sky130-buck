@@ -1,0 +1,7 @@
+* smoke reference: one 5 V thick-oxide NFET and one 5 V thick-oxide PFET,
+* written in the PDK's simulation form (X cards naming the sky130_fd_pr device
+* subcircuits) so `klt lvs` converts them with reference.deck = sky130.
+.subckt smoke_devices NB ND NG NS PB PD PG PS
+X1 ND NG NS NB sky130_fd_pr__nfet_g5v0d10v5 w=1 l=0.5
+X2 PD ND PS PB sky130_fd_pr__pfet_g5v0d10v5 w=1 l=0.5
+.ends smoke_devices
