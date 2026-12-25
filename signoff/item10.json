@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "kind": "generic",
+  "status": "pass",
+  "t1_item": 10,
+  "summary": "T1 item 10 (Repo hygiene): 4/4 attestation checks passed (klt signoff --attest)",
+  "source": "signoff/item10-inventory.json",
+  "attestation": {
+    "producer": "klt signoff --attest",
+    "inventory_schema_version": 1,
+    "hash_algorithm": "sha256-raw-bytes",
+    "check_count": 4,
+    "passed_count": 4,
+    "checks": [
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": ".github/workflows/ci.yml",
+        "attest": "yaml",
+        "hash_algorithm": "sha256-canonical-yaml-v1",
+        "passed": true,
+        "content_hash": "sha256:6fafdf07ebe15072591898bc8cdaf082aa69ae418f0d780173215e53f990ccf8",
+        "raw_content_hash": "sha256:9319766ded308cbf5f78f6e5919a64fa7ffa3ec5715bed579f2d3048cd5d789c"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "LICENSE",
+        "passed": true,
+        "content_hash": "sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "README.md",
+        "passed": true,
+        "attest": "presence"
+      },
+      {
+        "check": "command",
+        "role": "audit",
+        "name": "check-ci",
+        "argv": [
+          "npm",
+          "run",
+          "check:ci"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      }
+    ],
+    "description": "Repo hygiene at the spec stage. README.md is bound by presence (it carries the status fence and spec table, which move); npm run check:ci checks its reproduction section."
+  },
+  "provenance": {
+    "klt_version": "0.10.10",
+    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
+    "klt_reinstall_spec": "klayout-tools==0.10.10",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "path": {
+        "path": "signoff/item10-inventory.json",
+        "scope": "repo"
+      },
+      "content_hash": "sha256:2bafac5a5ba9a8265222302680c4bb36a0a908ee628d0fb9de073cf774efbf62"
+    }
+  }
+}

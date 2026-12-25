@@ -1,9 +1,10 @@
 name: CI
 
-# Headless repo checks: the Python unit tests and the repo-hygiene checks
-# (signoff/repo_hygiene.py: Python and JSON syntax, unfilled scaffold
-# placeholders, the README status fence). No PDK, ngspice, xschem or klt is
-# installed here, so this runs in well under a minute on every PR.
+# Headless checks on every PR, with no PDK, ngspice or xschem.
+# `checks` runs `npm run check:ci` (package.json is the one definition of the
+# unit tests and repo-hygiene checks). `signoff` installs an exact
+# klayout-tools release and fails if the committed item 10 envelope or the
+# committed `klt signoff` report no longer reproduces (signoff/README.md).
 on:
   push:
     branches: [main]
@@ -36,13 +37,30 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Unit tests
-        run: |
-          for dir in sim/tests verification/tests views/tests; do
-            if [ -d "$dir" ]; then
-              python3 -m unittest discover -s "$dir" -p 'test_*.py' -v
-            fi
-          done
+      - name: Unit tests and repo hygiene
+        run: npm run check:ci
 
-      - name: Repo hygiene
-        run: python3 signoff/repo_hygiene.py
+  signoff:
+    name: Signoff report drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install klayout-tools
+        run: pip install klayout-tools==0.10.10
+
+      - name: Re-check the item 10 attestation
+        run: >-
+          klt signoff --attest 10
+          --inventory signoff/item10-inventory.json
+          --check signoff/item10.json
+
+      - name: Re-grade the manifest
+        run: >-
+          klt signoff --manifest signoff/block-manifest.json
+          --check signoff/signoff-report.json

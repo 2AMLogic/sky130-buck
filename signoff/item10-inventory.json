@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "kind": "t1-attestation-inventory",
+  "t1_item": 10,
+  "description": "Repo hygiene at the spec stage. README.md is bound by presence (it carries the status fence and spec table, which move); npm run check:ci checks its reproduction section.",
+  "hygiene": [
+    {
+      "path": "README.md",
+      "attest": "presence"
+    },
+    "LICENSE",
+    {
+      "path": ".github/workflows/ci.yml",
+      "attest": "yaml"
+    }
+  ],
+  "checks": [
+    {
+      "name": "check-ci",
+      "argv": [
+        "npm",
+        "run",
+        "check:ci"
+      ]
+    }
+  ]
+}

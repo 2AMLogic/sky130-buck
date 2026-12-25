@@ -14,7 +14,7 @@ klt signoff --manifest signoff/block-manifest.json
 
 Exit 0 is `tier: T1` (every T1 item met); exit 3 is a successful run with at
 least one item `unmet`, which is the honest result until the design and
-verification PRs land; anything else is a malformed manifest. An item with no
+verification PRs land (today only item 10 is `met`); anything else is a malformed manifest. An item with no
 pointer renders `unmet` / `no_evidence`, never `met`.
 
 ## Shape
@@ -23,7 +23,7 @@ pointer renders `unmet` / `no_evidence`, never `met`.
 |---|---|
 | `block`, `kind` | The block and its kind (`analog`), which selects the analog column of the per-kind items. Both are read by the grader. |
 | `pdk` | Declared for readers, since tiers are graded per block per PDK; the grader does not read it. |
-| `evidence` | The per-item pointers. Empty at the `spec` stage: nothing is asserted that the repository has not produced. |
+| `evidence` | The per-item pointers. Item 10 only at the `spec` stage: nothing is asserted that the repository has not produced. Item 9 stays unmet, since the only bench is an ideal-switch smoke that claims no spec row. |
 
 Add a pointer when an artifact lands: `"3": "layout/<record>/drc.json"`, or
 `{"file": ..., "content_hash": "sha256:..."}` to pin the check to an input
@@ -33,11 +33,34 @@ grader from the repository root.
 
 ## Repo hygiene
 
-`repo_hygiene.py` is what CI (`.github/workflows/ci.yml`) runs on every
-change: Python and JSON syntax, unfilled scaffold `FILL:` placeholders in
-tracked repo-owned files, and the `README.md` status fence.
+`repo_hygiene.py` checks Python and JSON syntax, unfilled scaffold `FILL:`
+placeholders in tracked repo-owned files, the `README.md` status fence and
+reproduction section, and that no `package.json` script is a stub. CI runs it
+and the unit tests through one command:
 
 ```
-python3 signoff/repo_hygiene.py
-python3 -m unittest discover -s sim/tests -p 'test_*.py'
+npm run check:ci
 ```
+
+## Item 10 and the committed report
+
+| File | What it is |
+|---|---|
+| `item10-inventory.json` | What item 10 attests: `README.md` (presence), `LICENSE` (bytes), `.github/workflows/ci.yml` (parsed YAML) and the `npm run check:ci` check. |
+| `item10.json` | The envelope `klt signoff --attest 10` minted from the inventory. |
+| `signoff-report.json` | The graded report for `block-manifest.json`. |
+
+CI re-checks both with klayout-tools 0.10.10 and fails on drift. A change to
+`LICENSE`, to the meaning of `ci.yml` (comments and layout do not count) or to
+the inventory needs a new envelope, pin and report, in a PR whose stated
+subject is that change. Do not re-mint only to clear a red check.
+
+```
+KLT="uvx --from klayout-tools==0.10.10 klt"
+$KLT signoff --attest 10 --inventory signoff/item10-inventory.json -o signoff/item10.json
+# set evidence."10".content_hash in block-manifest.json to the inventory's sha256sum
+$KLT signoff --manifest signoff/block-manifest.json --format json -o signoff/signoff-report.json
+```
+
+To change the klayout-tools release, update it here, in `README.md` and in
+`ci.yml`, then re-run the commands above.

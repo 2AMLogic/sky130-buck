@@ -13,6 +13,11 @@ failure and needs nothing beyond git and the standard library:
   order, with ``Design stage`` set to exactly one rung of the five-rung
   ladder and ``Area (measured, post-layout)`` a number with units or the
   literal ``not yet measured``.
+- ``readme-reproduce``: ``README.md`` has its reproduction section and names
+  each command in ``REPRODUCE_COMMANDS``. The item 10 attestation binds the
+  README by presence only, so this check is what holds that content.
+- ``package-scripts``: ``package.json`` defines every script in
+  ``REQUIRED_SCRIPTS`` and no script is a stub.
 
 Only tracked files are examined (``git ls-files``); the vendored tool
 directories in ``VENDORED_DIRS`` are rewritten by their own resyncs and are
@@ -32,6 +37,7 @@ import fnmatch
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from collections.abc import Callable, Iterable
@@ -41,6 +47,16 @@ VENDORED_DIRS = frozenset({".loom", ".claude", ".codex", ".agents"})
 REQUIRED_JSON_FILES = ("layout/toolchain.json", "signoff/block-manifest.json")
 JSON_GLOBS = ("signoff/*.json", "flow/*.json")
 README = "README.md"
+REPRODUCE_HEADING = "## Reproducing the results"
+REPRODUCE_COMMANDS = (
+    "npm run check:ci",
+    "klt signoff --manifest signoff/block-manifest.json",
+    "python3 -m harness.cli smoke",
+)
+PACKAGE_JSON = "package.json"
+REQUIRED_SCRIPTS = ("check:ci", "check:all", "test", "lint")
+_NOOP_COMMANDS = frozenset({"echo", "exit", "true", "false", ":"})
+_COMMAND_SEPARATORS = frozenset({";", "&", "&&", "|", "||"})
 
 AREA_KEY = "Area (measured, post-layout):"
 STAGE_KEY = "Design stage:"
@@ -212,6 +228,65 @@ def check_readme_fence(root: Path, files: Iterable[str]) -> list[str]:
     return readme_fence_errors(text)
 
 
+def check_readme_reproduce(root: Path, files: Iterable[str]) -> list[str]:
+    """``README.md`` says how to reproduce what the repository produces."""
+    if README not in files:
+        return [f"{README}: not tracked"]
+    try:
+        text = (root / README).read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as err:
+        return [f"{README}: {err}"]
+    _, found, section = text.partition(f"\n{REPRODUCE_HEADING}\n")
+    if not found:
+        return [f"{README}: no {REPRODUCE_HEADING!r} section"]
+    section = section.split("\n## ", 1)[0]
+    return [
+        f"{README}: {REPRODUCE_HEADING!r} does not give the command {command!r}"
+        for command in REPRODUCE_COMMANDS
+        if command not in section
+    ]
+
+
+def is_stub_script(command: str) -> bool:
+    """Whether a script does no work: a placeholder, or only echo/exit/true."""
+    if "not configured" in command:
+        return True
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    starts_segment = True
+    for token in lexer:
+        if token in _COMMAND_SEPARATORS:
+            starts_segment = True
+            continue
+        if starts_segment and token not in _NOOP_COMMANDS:
+            return False
+        starts_segment = False
+    return True
+
+
+def check_package_scripts(root: Path, files: Iterable[str]) -> list[str]:
+    """``package.json`` wires every required script to a real command."""
+    if PACKAGE_JSON not in files:
+        return [f"{PACKAGE_JSON}: not tracked"]
+    try:
+        with open(root / PACKAGE_JSON, encoding="utf-8") as stream:
+            data = json.load(stream)
+        scripts = data.get("scripts") if isinstance(data, dict) else None
+        if not isinstance(scripts, dict):
+            return [f'{PACKAGE_JSON}: no "scripts" object']
+        errors = [
+            f"{PACKAGE_JSON}: required script {name!r} is missing"
+            for name in REQUIRED_SCRIPTS
+            if name not in scripts
+        ]
+        for name, command in scripts.items():
+            if not isinstance(command, str) or is_stub_script(command):
+                errors.append(f"{PACKAGE_JSON}: script {name!r} is a stub")
+    except (OSError, ValueError, RecursionError) as err:
+        return [f"{PACKAGE_JSON}: {err}"]
+    return errors
+
+
 Check = Callable[[Path, list[str]], list[str]]
 
 CHECKS: tuple[tuple[str, Check], ...] = (
@@ -219,6 +294,8 @@ CHECKS: tuple[tuple[str, Check], ...] = (
     ("json-syntax", check_json_syntax),
     ("fill-markers", check_fill_markers),
     ("readme-fence", check_readme_fence),
+    ("readme-reproduce", check_readme_reproduce),
+    ("package-scripts", check_package_scripts),
 )
 
 

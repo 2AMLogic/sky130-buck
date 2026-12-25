@@ -104,12 +104,44 @@ have authored the PR or the design. The operator ratifies the reviewed head
 through `2am/ratification`. A new push restarts review. Changing a row later
 requires a new decision record under `spec/decision-records/`.
 
+## Reproducing the results
+
+Nothing is designed or measured yet, so no result here backs a spec row. These
+are the results the repository does produce. Run the commands from the
+repository root.
+
+**Unit tests and repo-hygiene checks** (Python 3, Git and npm; this is what CI
+runs):
+
+```
+npm run check:ci
+```
+
+**Signoff grade** against the design-evidence checklist
+([signoff/README.md](signoff/README.md)), with the klayout-tools release CI
+pins. The first command exits 3 while any T1 item is `unmet`, which is
+expected. The second exits 0 if the committed report still reproduces:
+
+```
+uvx --from klayout-tools==0.10.10 klt signoff --manifest signoff/block-manifest.json
+uvx --from klayout-tools==0.10.10 klt signoff --manifest signoff/block-manifest.json --check signoff/signoff-report.json
+```
+
+**Smoke bench**, an ideal-switch check of the toolchain and measurement
+pipeline that writes no evidence. It needs the pinned PDK and ngspice
+([sim/README.md](sim/README.md)) and prints `SKIP` without them:
+
+```
+cd sim && python3 -m harness.cli smoke
+```
+
 ## Repo layout
 
 ```
 design/        schematics (xschem)
 layout/        physical verification (DRC/LVS) + its tooling; artifact locations set by the adopted flow
 measurements/  silicon characterization (empty until tape-out)
+signoff/       signoff manifest, item attestations, graded report, hygiene checks
 sim/           analog testbenches + PVT corner results
 spec/          target specification + decision records
 ```

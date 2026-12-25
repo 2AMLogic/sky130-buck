@@ -2,5 +2,10 @@
   "block": "sky130-buck",
   "kind": "analog",
   "pdk": "sky130",
-  "evidence": {}
+  "evidence": {
+    "10": {
+      "file": "signoff/item10.json",
+      "content_hash": "sha256:2bafac5a5ba9a8265222302680c4bb36a0a908ee628d0fb9de073cf774efbf62"
+    }
+  }
 }

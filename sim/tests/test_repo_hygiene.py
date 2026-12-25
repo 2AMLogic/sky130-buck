@@ -7,6 +7,7 @@ the check names it; a final case runs every check against this repository.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -40,7 +41,19 @@ def readme(
 ) -> str:
     block = f"{repo_hygiene.AREA_KEY} {area}\n{repo_hygiene.STAGE_KEY} {stage}\n"
     body = f"```\n{block}```\n" if fence else block
-    return "# block\n\n## Status\n\n" + body + "\nJust opened.\n"
+    return (
+        "# block\n\n## Status\n\n" + body + "\nJust opened.\n\n" + reproduce_section()
+    )
+
+
+def reproduce_section(commands=repo_hygiene.REPRODUCE_COMMANDS) -> str:
+    return repo_hygiene.REPRODUCE_HEADING + "\n\n" + "\n".join(commands) + "\n"
+
+
+def package_json(**overrides: str) -> str:
+    scripts = {name: "python3 run.py" for name in repo_hygiene.REQUIRED_SCRIPTS}
+    scripts.update(overrides)
+    return json.dumps({"scripts": scripts})
 
 
 class TempRepoTest(unittest.TestCase):
@@ -50,6 +63,7 @@ class TempRepoTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.git("init", "-q")
         self.track("README.md", readme())
+        self.track("package.json", package_json())
         self.track("layout/toolchain.json", b'{"klt_required_commands": ["drc"]}')
         self.track(
             "signoff/block-manifest.json",
@@ -243,6 +257,63 @@ class ReadmeFenceTest(TempRepoTest):
         )
 
 
+class ReadmeReproduceTest(TempRepoTest):
+    def test_missing_section_is_caught(self):
+        self.track("README.md", "# block\n")
+        errors = self.errors(repo_hygiene.check_readme_reproduce)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("no '## Reproducing the results' section", errors[0])
+
+    def test_each_missing_command_is_named(self):
+        first, *rest = repo_hygiene.REPRODUCE_COMMANDS
+        # A command given only outside the section does not count.
+        text = "# block\n\n" + reproduce_section(rest) + "\n## Other\n\n" + first
+        self.track("README.md", text)
+        errors = self.errors(repo_hygiene.check_readme_reproduce)
+        self.assertEqual(len(errors), 1)
+        self.assertIn(repr(first), errors[0])
+
+
+class PackageScriptsTest(TempRepoTest):
+    def test_stub_script_is_caught_and_named(self):
+        stubs = (
+            'echo "test not configured: wire this script (a; b)" && exit 1',
+            'echo "todo; later" && exit 1',
+            "exit 0",
+            "true",
+            "",
+        )
+        for stub in stubs:
+            with self.subTest(stub):
+                self.track("package.json", package_json(test=stub))
+                self.assertEqual(
+                    self.errors(repo_hygiene.check_package_scripts),
+                    ["package.json: script 'test' is a stub"],
+                )
+
+    def test_real_command_that_also_echoes_passes(self):
+        self.track("package.json", package_json(test="echo go && python3 run.py"))
+        self.assertEqual(self.errors(repo_hygiene.check_package_scripts), [])
+
+    def test_missing_script_is_caught(self):
+        self.track("package.json", b'{"scripts": {}}')
+        errors = self.errors(repo_hygiene.check_package_scripts)
+        self.assertEqual(len(errors), len(repo_hygiene.REQUIRED_SCRIPTS))
+
+    def test_absent_or_unparseable_package_json_is_caught(self):
+        for data in (b"{", b"[]"):
+            with self.subTest(data):
+                self.track("package.json", data)
+                self.assertEqual(
+                    len(self.errors(repo_hygiene.check_package_scripts)), 1
+                )
+        self.untrack("package.json")
+        self.assertEqual(
+            self.errors(repo_hygiene.check_package_scripts),
+            ["package.json: not tracked"],
+        )
+
+
 class JsonSyntaxTest(TempRepoTest):
     def test_invalid_json_is_caught_and_named(self):
         self.track("signoff/bad.json", b'{"a": ')
@@ -319,16 +390,22 @@ class CliTest(TempRepoTest):
         self.track("docs/plan.md", html_comment("FILL: owner"))
         self.track("signoff/bad.json", b"{")
         self.track("sim/bad.py", b"def (:\n")
-        self.track("README.md", readme(stage="bronze"))
+        self.track("README.md", "# block\n\n" + reproduce_section(()))
+        self.track("package.json", package_json(test="exit 1"))
         rc, out = self.cli("--root", str(self.root))
         self.assertEqual(rc, 1)
-        self.assertEqual(out.count("FAIL "), 4)
+        failed = {
+            line.split()[1].rstrip(":")
+            for line in out.splitlines()
+            if line.startswith("FAIL ")
+        }
+        self.assertEqual(failed, set(CHECK_NAMES))
         for name in CHECK_NAMES:
             self.assertIn(f"FAIL {name}: ", out)
         self.assertIn("docs/plan.md:", out)
         self.assertIn("signoff/bad.json:", out)
         self.assertIn("sim/bad.py:", out)
-        self.assertIn("'bronze'", out)
+        self.assertIn("package.json: script 'test' is a stub", out)
 
     def test_directory_outside_any_repository_exits_two(self):
         with tempfile.TemporaryDirectory() as bare:
