@@ -554,8 +554,9 @@ def _deck_info(stage: _Stage) -> None:
 def _stamp_pdk(stage: _Stage) -> bool:
     """Tie the run to the PDK revision ``sim/toolchain.json`` pins.
 
-    ``klt pdk find`` reports the install's host paths, so only its identity is
-    kept and the raw report is not written.
+    ``klt pdk find`` reports the install's host paths and has no portable
+    mode (klayout-tools#11261), so only its identity is kept and the raw
+    report is not written.
     """
     code, pdk, err = _klt(stage.klt, ["pdk", "find", "--pdk", PDK_VARIANT], stage.work)
     pdk = _as_report(pdk)
