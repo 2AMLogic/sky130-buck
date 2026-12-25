@@ -3,18 +3,18 @@
 Backlog snapshot from GitHub issue and pull request labels, maintained by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-17T18:28:49Z (snapshot; compare against live labels)_
+_Generated: 2026-12-25T06:00:39Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#6**: docs: add target spec and ratifying decision record DR-0001 *(held: champion ratification hold)*
+_None._
 
 ## Very Important
 
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
-- **#1**: Draft and ratify the target spec
+_None._
 
 ## Important
 
@@ -26,7 +26,7 @@ _None._
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#14**: Choose a real klt layout pin, check it, and prove 5 V device recognition with a DRC/LVS smoke
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -38,7 +38,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#1**: Draft and ratify the target spec
+_None._
 
 ## PRs Awaiting Review
 
@@ -50,13 +50,14 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#6**: docs: add target spec and ratifying decision record DR-0001 — closes #1 *(held: champion ratification hold)*
+_None._
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
-- **#1**: Draft and ratify the target spec *(curated)*
+- **#14**: Choose a real klt layout pin, check it, and prove 5 V device recognition with a DRC/LVS smoke *(curated)*
+- **#15**: Close T1 item 10: wire the package.json scripts, attest repo hygiene and commit a graded signoff report *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -70,15 +71,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 1 |
-| Very important | 1 |
+| Operator merge-risk holds | 0 |
+| Very important | 0 |
 | Important | 0 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
-| Held, no other bucket | 3 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
+| In Progress (`loom:building`) | 0 |
+| Held, no other bucket | 2 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 1 |
-| Curated | 1 |
+| Approved PRs awaiting merge | 0 |
+| Curated | 2 |
 | Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

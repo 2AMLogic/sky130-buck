@@ -10,6 +10,11 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-25
+
+- **PR #6**: docs: add target spec and ratifying decision record DR-0001
+- **Issue #1** (closed): Draft and ratify the target spec
+
 ### 2026-12-21
 
 - **PR #12**: docs: write the roadmap
