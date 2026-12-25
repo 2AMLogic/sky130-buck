@@ -72,8 +72,10 @@ CORNERS: dict[str, Corner] = {
     "tt": Corner("tt", ("tt",), "typical NMOS / typical PMOS"),
     "ff": Corner("ff", ("ff",), "fast NMOS / fast PMOS"),
     "ss": Corner("ss", ("ss",), "slow NMOS / slow PMOS"),
-    "fs": Corner("fs", ("fs",), "fast NMOS / slow PMOS"),
-    "sf": Corner("sf", ("sf",), "slow NMOS / fast PMOS"),
+    # The sf/fs section names are the PDK's; for the 5 V power pair the response is
+    # sf = fast-N / slow-P and fs = slow-N / fast-P (DR-0001 appendix screening).
+    "fs": Corner("fs", ("fs",), "section fs (5 V power pair: slow NMOS / fast PMOS)"),
+    "sf": Corner("sf", ("sf",), "section sf (5 V power pair: fast NMOS / slow PMOS)"),
 }
 
 CORNER_SETS: dict[str, tuple[str, ...]] = {
