@@ -3,7 +3,9 @@ name: CI
 # Headless repo checks: the Python unit tests and the repo-hygiene checks
 # (signoff/repo_hygiene.py: Python and JSON syntax, unfilled scaffold
 # placeholders, the README status fence). No PDK, ngspice, xschem or klt is
-# installed here, so this runs in well under a minute on every PR.
+# installed here, so this runs in well under a minute on every PR. The
+# layout/ tests need neither: they check the klt pin against a stand-in klt
+# and re-derive the committed smoke record's verdicts from its raw reports.
 on:
   push:
     branches: [main]
@@ -38,7 +40,7 @@ jobs:
 
       - name: Unit tests
         run: |
-          for dir in sim/tests verification/tests views/tests; do
+          for dir in sim/tests layout/tests verification/tests views/tests; do
             if [ -d "$dir" ]; then
               python3 -m unittest discover -s "$dir" -p 'test_*.py' -v
             fi
