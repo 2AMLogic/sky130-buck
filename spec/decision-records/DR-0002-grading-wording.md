@@ -1,6 +1,7 @@
 # DR-0002 — Clarify the wording of two grading conventions
 
-**Status: proposed**
+**Status: RATIFIED** on merge of the pull request that carries this record
+(issue #8, PR #18), after the reviews below and operator ratification.
 
 - **Date**: 2026-12-25
 - **Issue**: #8
