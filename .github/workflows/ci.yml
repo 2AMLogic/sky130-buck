@@ -1,10 +1,9 @@
 name: CI
 
 # Headless checks on every PR, with no PDK, ngspice or xschem.
-# `checks` runs `npm run check:ci` (package.json is the one definition of the
-# unit tests and repo-hygiene checks). `signoff` installs an exact
-# klayout-tools release and fails if the committed item 10 envelope or the
-# committed `klt signoff` report no longer reproduces (signoff/README.md).
+# `checks` runs `npm run check:ci`, which includes the hermetic layout tests.
+# `signoff` uses a pinned klayout-tools release to verify the committed
+# item 10 envelope and signoff report (signoff/README.md).
 on:
   push:
     branches: [main]

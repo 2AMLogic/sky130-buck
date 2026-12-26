@@ -20,7 +20,7 @@
         "hash_algorithm": "sha256-canonical-yaml-v1",
         "passed": true,
         "content_hash": "sha256:6fafdf07ebe15072591898bc8cdaf082aa69ae418f0d780173215e53f990ccf8",
-        "raw_content_hash": "sha256:9319766ded308cbf5f78f6e5919a64fa7ffa3ec5715bed579f2d3048cd5d789c"
+        "raw_content_hash": "sha256:102e5f4eecfaf6a451bd86dd2bdee747824fe89615690c1a0dc4b05ea018c6ce"
       },
       {
         "check": "present",

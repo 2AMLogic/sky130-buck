@@ -5,7 +5,7 @@
   "scripts": {
     "check:ci": "npm run test && npm run lint",
     "check:all": "npm run check:ci",
-    "test": "for d in sim/tests verification/tests views/tests; do [ ! -d \"$d\" ] || python3 -m unittest discover -s \"$d\" -p 'test_*.py' -v || exit 1; done",
+    "test": "for d in sim/tests layout/tests verification/tests views/tests; do [ ! -d \"$d\" ] || python3 -m unittest discover -s \"$d\" -p 'test_*.py' -v || exit 1; done",
     "lint": "python3 signoff/repo_hygiene.py"
   }
 }

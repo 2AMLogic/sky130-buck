@@ -275,6 +275,26 @@ class ReadmeReproduceTest(TempRepoTest):
 
 
 class PackageScriptsTest(TempRepoTest):
+    def test_real_test_script_propagates_layout_failure(self):
+        self.track(
+            "layout/tests/test_layout.py",
+            "import unittest\n"
+            "\n"
+            "class LayoutTest(unittest.TestCase):\n"
+            "    def test_layout(self):\n"
+            "        self.fail('planted layout failure')\n",
+        )
+        package = json.loads((REPO_ROOT / "package.json").read_text(encoding="utf-8"))
+        result = subprocess.run(
+            package["scripts"]["test"],
+            shell=True,
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("AssertionError: planted layout failure", result.stderr)
+
     def test_stub_script_is_caught_and_named(self):
         stubs = (
             'echo "test not configured: wire this script (a; b)" && exit 1',
