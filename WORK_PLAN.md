@@ -3,12 +3,12 @@
 Backlog snapshot from GitHub issue and pull request labels, maintained by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-25T06:00:39Z (snapshot; compare against live labels)_
+_Generated: 2026-12-26T16:55:31Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-_None._
+- **#17**: Close T1 item 10: wire package.json scripts, attest repo hygiene, commit signoff report *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -26,7 +26,7 @@ _None._
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#14**: Choose a real klt layout pin, check it, and prove 5 V device recognition with a DRC/LVS smoke
+_None._
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -38,7 +38,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-_None._
+- **#15**: Close T1 item 10: wire the package.json scripts, attest repo hygiene and commit a graded signoff report
 
 ## PRs Awaiting Review
 
@@ -50,13 +50,12 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-_None._
+- **#17**: Close T1 item 10: wire package.json scripts, attest repo hygiene, commit signoff report — closes #15 *(held: champion merge-risk hold)*
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
-- **#14**: Choose a real klt layout pin, check it, and prove 5 V device recognition with a DRC/LVS smoke *(curated)*
 - **#15**: Close T1 item 10: wire the package.json scripts, attest repo hygiene and commit a graded signoff report *(curated)*
 
 ## Proposed (Architect / Hermit)
@@ -71,15 +70,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 0 |
+| Operator merge-risk holds | 1 |
 | Very important | 0 |
 | Important | 0 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
-| In Progress (`loom:building`) | 0 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 2 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 0 |
-| Curated | 2 |
+| Approved PRs awaiting merge | 1 |
+| Curated | 1 |
 | Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
