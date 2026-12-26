@@ -40,7 +40,7 @@ import re
 import shlex
 import subprocess
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
 VENDORED_DIRS = frozenset({".loom", ".claude", ".codex", ".agents"})
@@ -72,7 +72,12 @@ AREA_UNMEASURED = "not yet measured"
 
 _AREA_MEASURED = re.compile(r"\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\s*(?:mm|[µμu]m)[²2]")
 _SCAFFOLD_PLACEHOLDER = re.compile(rb"<!--[ \t]*FILL:")
-_MARKDOWN_FENCE = "```"
+_OPEN_FENCE = re.compile(r" {0,3}(?:(`{3,})[^`]*|(~{3,}).*)")
+_SECTION_HEADING = re.compile(r" {0,3}#{1,2}(?:[ \t]+|$)")
+_PROSE_MARKUP = re.compile(
+    r"\\.|(?<!`)(?P<ticks>`+)(?!`).*?(?<!`)(?P=ticks)(?!`)"  # escape or code span
+    r"|(?P<comment><!--.*?(?P<end>-->|$))"
+)
 
 
 def tracked_files(root: Path) -> list[str]:
@@ -149,34 +154,46 @@ def check_fill_markers(root: Path, files: Iterable[str]) -> list[str]:
     return errors
 
 
-def _fenced_blocks(text: str) -> list[list[str]]:
-    blocks: list[list[str]] = []
-    open_block: list[str] | None = None
+def _readme_blocks(text: str) -> Iterator[tuple[str, list[str]]]:
+    """Read the README's section headings, fenced code and prose, omitting HTML comments."""
+    lines = iter(text.splitlines())
     in_comment = False
-    for line in text.splitlines():
+
+    def omit_comment(token: re.Match[str]) -> str:
+        nonlocal in_comment
+        if token["comment"] is None:
+            return token[0]
+        in_comment = not token["end"]
+        return ""
+
+    for line in lines:
+        if not in_comment and (opening := _OPEN_FENCE.fullmatch(line)):
+            fence = opening[1] or opening[2]
+            closing = re.compile(rf" {{0,3}}{fence}{fence[0]}*[ \t]*")
+            block = []
+            for code_line in lines:
+                if closing.fullmatch(code_line):
+                    break
+                block.append(code_line)
+            yield "code", block
+            continue
+
+        is_heading = not in_comment and _SECTION_HEADING.match(line)
         if in_comment:
-            in_comment = "-->" not in line
-            continue
-        if open_block is None and line.lstrip().startswith("<!--"):
-            in_comment = "-->" not in line
-            continue
-        if line.lstrip().startswith(_MARKDOWN_FENCE):
-            if open_block is None:
-                open_block = []
-                blocks.append(open_block)
-            else:
-                open_block = None
-        elif open_block is not None:
-            open_block.append(line)
-    return blocks
+            _, closed, line = line.partition("-->")
+            if not closed:
+                continue
+            in_comment = False
+        visible = _PROSE_MARKUP.sub(omit_comment, line)
+        yield ("heading" if is_heading else "text"), [visible]
 
 
 def readme_fence_errors(text: str) -> list[str]:
     """Problems in ``README.md``'s status fence, in the order they are found."""
     blocks = [
         block
-        for block in _fenced_blocks(text)
-        if any(line.startswith(STAGE_KEY) for line in block)
+        for kind, block in _readme_blocks(text)
+        if kind == "code" and any(line.startswith(STAGE_KEY) for line in block)
     ]
     if len(blocks) != 1:
         return [
@@ -237,14 +254,22 @@ def check_readme_reproduce(root: Path, files: Iterable[str]) -> list[str]:
         text = (root / README).read_text(encoding="utf-8")
     except (OSError, UnicodeError) as err:
         return [f"{README}: {err}"]
-    _, found, section = text.partition(f"\n{REPRODUCE_HEADING}\n")
+    found = False
+    section = []
+    for kind, lines in _readme_blocks(text):
+        if kind == "heading":
+            if found:
+                break
+            found = lines[0].strip() == REPRODUCE_HEADING
+        elif found:
+            section.extend(lines)
     if not found:
         return [f"{README}: no {REPRODUCE_HEADING!r} section"]
-    section = section.split("\n## ", 1)[0]
+    commands = "\n".join(section)
     return [
         f"{README}: {REPRODUCE_HEADING!r} does not give the command {command!r}"
         for command in REPRODUCE_COMMANDS
-        if command not in section
+        if command not in commands
     ]
 
 

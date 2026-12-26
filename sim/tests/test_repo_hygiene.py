@@ -258,6 +258,36 @@ class ReadmeFenceTest(TempRepoTest):
 
 
 class ReadmeReproduceTest(TempRepoTest):
+    def test_commented_out_reproduction_section_is_missing(self):
+        section = reproduce_section()
+        self.track("README.md", readme().replace(section, "<!--\n" + section + "-->\n"))
+        errors = self.errors(repo_hygiene.check_readme_reproduce)
+        self.assertEqual(errors, ["README.md: no '## Reproducing the results' section"])
+
+    def test_command_in_html_comment_is_missing(self):
+        command = "npm run check:ci"
+        for hidden in (html_comment(command), "Old command: <!--\n" + command + "\n-->"):
+            with self.subTest(hidden=hidden):
+                self.track("README.md", readme().replace(command, hidden))
+                errors = self.errors(repo_hygiene.check_readme_reproduce)
+                self.assertEqual(len(errors), 1)
+                self.assertIn(repr(command), errors[0])
+
+    def test_heading_inside_a_code_example_does_not_start_a_section(self):
+        example = "````markdown\n" + reproduce_section() + "````\n"
+        self.track("README.md", "# block\n\n" + example)
+        errors = self.errors(repo_hygiene.check_readme_reproduce)
+        self.assertEqual(errors, ["README.md: no '## Reproducing the results' section"])
+
+    def test_literal_comment_markers_do_not_hide_visible_commands(self):
+        first, *rest = repo_hygiene.REPRODUCE_COMMANDS
+        example = f"```sh\n## Shell comment\nprintf '<!--'\n{first}\n```"
+        text = "An HTML comment starts with `<!--`.\n\n" + reproduce_section(
+            [example, *rest]
+        )
+        self.track("README.md", text)
+        self.assertEqual(self.errors(repo_hygiene.check_readme_reproduce), [])
+
     def test_missing_section_is_caught(self):
         self.track("README.md", "# block\n")
         errors = self.errors(repo_hygiene.check_readme_reproduce)
