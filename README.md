@@ -135,6 +135,15 @@ pipeline that writes no evidence. It needs the pinned PDK and ngspice
 cd sim && python3 -m harness.cli smoke
 ```
 
+**Layout device-recognition smoke.** To regenerate the DRC, extraction and
+LVS reports for the 5 V transistor pair, run the following with the pinned
+sky130A PDK installed. The runner writes a new record under
+`layout/smoke/reports/`. See the [layout setup instructions](layout/README.md#running-it).
+
+```
+python3 layout/smoke/run_smoke.py --klt "uvx --from klayout-tools==0.10.10 klt"
+```
+
 ## Repo layout
 
 ```

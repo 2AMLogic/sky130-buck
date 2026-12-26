@@ -9,6 +9,7 @@
       "attest": "presence"
     },
     "LICENSE",
+    "package.json",
     {
       "path": ".github/workflows/ci.yml",
       "attest": "yaml"

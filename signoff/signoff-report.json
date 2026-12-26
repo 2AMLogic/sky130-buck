@@ -152,7 +152,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:2bafac5a5ba9a8265222302680c4bb36a0a908ee628d0fb9de073cf774efbf62",
+        "content_hash": "sha256:5debac959e8af29c7284a398255dde699987131abd4020761386beec6866b64e",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -161,15 +161,15 @@
             "path": "signoff/item10-inventory.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:2bafac5a5ba9a8265222302680c4bb36a0a908ee628d0fb9de073cf774efbf62",
+          "content_hash": "sha256:5debac959e8af29c7284a398255dde699987131abd4020761386beec6866b64e",
           "input_verified": true,
-          "summary": "T1 item 10 (Repo hygiene): 4/4 attestation checks passed (klt signoff --attest)",
+          "summary": "T1 item 10 (Repo hygiene): 5/5 attestation checks passed (klt signoff --attest)",
           "source": "signoff/item10-inventory.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
-            "check_count": 4,
-            "passed_count": 4,
+            "check_count": 5,
+            "passed_count": 5,
             "description": "Repo hygiene at the spec stage. README.md is bound by presence (it carries the status fence and spec table, which move); npm run check:ci checks its reproduction section."
           }
         }

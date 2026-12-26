@@ -46,12 +46,12 @@ npm run check:ci
 
 | File | What it is |
 |---|---|
-| `item10-inventory.json` | What item 10 attests: `README.md` (presence), `LICENSE` (bytes), `.github/workflows/ci.yml` (parsed YAML) and the `npm run check:ci` check. |
+| `item10-inventory.json` | What item 10 attests: `README.md` (presence), `LICENSE` and `package.json` (bytes), `.github/workflows/ci.yml` (parsed YAML) and the `npm run check:ci` check. |
 | `item10.json` | The envelope `klt signoff --attest 10` minted from the inventory. |
 | `signoff-report.json` | The graded report for `block-manifest.json`. |
 
 CI re-checks both with klayout-tools 0.10.10 and fails on drift. A change to
-`LICENSE`, to the meaning of `ci.yml` (comments and layout do not count) or to
+`LICENSE` or `package.json`, to the meaning of `ci.yml` (comments and layout do not count) or to
 the inventory needs a new envelope, pin and report, in a PR whose stated
 subject is that change. Do not re-mint only to clear a red check.
 

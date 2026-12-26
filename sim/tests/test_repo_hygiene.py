@@ -273,6 +273,13 @@ class ReadmeReproduceTest(TempRepoTest):
         self.assertEqual(len(errors), 1)
         self.assertIn(repr(first), errors[0])
 
+    def test_layout_result_needs_its_runner_in_the_section(self):
+        command = "python3 layout/smoke/run_smoke.py"
+        self.track("README.md", readme().replace(command, ""))
+        errors = self.errors(repo_hygiene.check_readme_reproduce)
+        self.assertEqual(len(errors), 1)
+        self.assertIn(repr(command), errors[0])
+
 
 class PackageScriptsTest(TempRepoTest):
     def test_real_test_script_propagates_layout_failure(self):

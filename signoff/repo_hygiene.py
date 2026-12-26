@@ -52,6 +52,7 @@ REPRODUCE_COMMANDS = (
     "npm run check:ci",
     "klt signoff --manifest signoff/block-manifest.json",
     "python3 -m harness.cli smoke",
+    "python3 layout/smoke/run_smoke.py",
 )
 PACKAGE_JSON = "package.json"
 REQUIRED_SCRIPTS = ("check:ci", "check:all", "test", "lint")

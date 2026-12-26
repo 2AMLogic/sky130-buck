@@ -63,3 +63,17 @@ jobs:
         run: >-
           klt signoff --manifest signoff/block-manifest.json
           --check signoff/signoff-report.json
+
+      - name: Verify a successful stub invalidates item 10
+        run: |
+          trap 'git restore -- package.json' EXIT
+          npm pkg set 'scripts.check:ci=true'
+          npm run check:ci
+
+          attest_rc=0
+          klt signoff --attest 10 --inventory signoff/item10-inventory.json --check signoff/item10.json || attest_rc=$?
+          test "$attest_rc" -eq 3
+
+          report_rc=0
+          klt signoff --manifest signoff/block-manifest.json --check signoff/signoff-report.json || report_rc=$?
+          test "$report_rc" -eq 3
