@@ -9,6 +9,9 @@
   will be evaluated. The converter design targets remain proposed in both
   tiers pending the evidence linked in each row.
 - **Date**: 2026-12-15
+- **Wording**: [DR-0002](decision-records/DR-0002-grading-wording.md)
+  restates the §0.4 load-step confirmation and the §0.5 `VACC`
+  continuous-range rule. It changes no number, limit or grading outcome.
 - **PDK pin used for every PDK fact here**: `sky130A`, open_pdks
   `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`; PDK facts were read with
   `klt 0.10.6.dev29+gbc7d44747585` (`klt pdk corners|em-limits|stackup`) and
@@ -457,7 +460,7 @@ number. They are fixed here once; a result record must restate them.
 | Steady-state test (PWM) | Screen two consecutive 20-cycle windows. Their mean VOUT must differ by < 0.1 % and their peak inductor currents by < 1 %. In **each** window, every cycle peak must be within 1 % of the mean cycle peak, and every high-side on-time within 1 % of the mean on-time. Apply the settling-error and PWM trace rules below. Record the window start and measure over the last 20 settled cycles |
 | Ripple and efficiency (PWM) | averaged over ≥ 20 settled cycles (efficiency: whole cycles only, ending on a cycle boundary) |
 | PFM rows | Use complete burst-start to burst-start intervals, including idle time. For two successive groups of 20 intervals, require < 0.1 % difference in time-mean VOUT and < 1 % difference in peak inductor current. Apply the settling-error and burst alternation rules below. Measure efficiency over ≥ 100 complete intervals, IQ over ≥ 100 spanning ≥ 1 ms, and ripple over ≥ 20. Record interval boundaries and counts |
-| Load step | Apply the step at each trigger defined below after settling. Run ≥ 100 switching periods after the step. For `TRAN` and `TRAN-LINE`, center the recovery band on the settled post-step mean VOUT, determined with the PWM or PFM settling windows above. Measure peak deviation from that mean on the **unfiltered** capacitor-terminal VOUT trace. Time recovery from the start of the step to final entry into the inclusive band, judged on the capacitor-terminal trace after the 20 MHz first-order low-pass (filter definition in §0.4). Count every crossing of the band on that filtered trace, whatever its cause, including filtered switching-edge spikes, confirmed for ≥ 20 consecutive switching cycles in PWM or ≥ 20 complete burst intervals in PFM. Grade a missed deadline independently of peak deviation under the step-response rule below |
+| Load step | Apply the step at each trigger defined below after settling. Run ≥ 100 switching periods after the step. For `TRAN` and `TRAN-LINE`, center the recovery band on the settled post-step mean VOUT, determined with the PWM or PFM settling windows above. Measure peak deviation from that mean on the **unfiltered** capacitor-terminal VOUT trace. Time recovery from the start of the step to final entry into the inclusive band, that entry being confirmed for ≥ 20 consecutive switching cycles in PWM or ≥ 20 complete burst intervals in PFM. Judge entry on the capacitor-terminal trace after the 20 MHz first-order low-pass (filter definition in §0.4). Count every crossing of the band on that filtered trace, whatever its cause, including filtered switching-edge spikes. Grade a missed deadline independently of peak deviation under the step-response rule below |
 | Line step | as the load step, at the loads named in the row |
 | Loop gain | **both** of: (a) an AC loop-gain from an **averaged** (state-space / behavioural switch) model, and (b) a switched `.tran` load step. They are cross-checked (row `LOOP`). Neither alone closes the stability row |
 | Mode of a test point | Use the settled descending-load search below at each corner, VOUT setpoint and passive fixture. Record both endpoints for the mode-dependent test currents |
@@ -1922,23 +1925,23 @@ A deterministic pass is a pass **on the tested VIN, temperature and load
 grid** (C-full points and the tabulated loads). A sampled (local, global or
 joint) pass is a pass only on its own sampled cells: VIN 3.3 V, the tier's
 all-typical fixture, the cell's temperature and the tabulated loads. It
-says nothing about the other VIN values or fixtures. The same
-interval argument applies to line and temperature: a curve that reaches
-1.872 V at VIN = 4.0 V and returns to 1.800 V at the adjacent tested
-voltages passes the grid and exceeds ±3 % and ±2 % between them. A
-continuous-range claim over VIN, temperature and load requires bounds
-across the intervening conditions, and until then it stays open.
+says nothing about the other VIN values or fixtures.
 
 Report the tested loads and their individual and applicable statistical
-`VACC` grades in each tier. A full-load-range pass requires evidence that
-bounds the settled output error within the tier's limit over every
-interval between tested loads, under the prescribed conditions including
-both modes and their transitions. Preserve a resolved failure anywhere
-in the specified range. The separate ±5 % `MODE` sweep cannot establish
-those bounds. For example, at a 1.8 V setpoint, a settled curve with
-linear segments from 1.800 V at 50 mA to 1.872 V at 75 mA and back to
-1.800 V at 100 mA, flat elsewhere, passes the accuracy limit at both
-tiers' tabulated loads. Its 4 % excursion fails both full-range limits.
+`VACC` grades in each tier. A continuous-range `VACC` pass over VIN,
+temperature and load requires evidence that bounds the settled output
+error within the tier's limit over every interval between tested VIN,
+temperature and load points, under the prescribed conditions including
+both modes and their transitions. Until then continuous-range coverage
+stays open. Preserve a resolved failure anywhere in the specified range.
+The separate ±5 % `MODE` sweep cannot establish those bounds. For
+example, at a 1.8 V setpoint, a settled curve with linear segments from
+1.800 V at 50 mA to 1.872 V at 75 mA and back to 1.800 V at 100 mA, flat
+elsewhere, passes the accuracy limit at both tiers' tabulated loads. Its
+4 % excursion fails the continuous-range grade in both tiers. The same
+interval argument applies to line and temperature: a curve that reaches
+1.872 V at VIN = 4.0 V and returns to 1.800 V at the adjacent tested
+voltages passes the grid and exceeds ±3 % and ±2 % between them.
 
 At **each** divider endpoint, on deterministic points, enabled dies and
 controls, integrate VOUT, Vtap and Vraw by trapezoids on accepted solver points
