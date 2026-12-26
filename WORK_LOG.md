@@ -10,8 +10,15 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-26
+
+- **PR #18**: spec: state the VACC continuous-range rule once and fix the load-step clause (DR-0002)
+- **Issue #8** (closed): spec: align gain-margin proof threshold and VACC coverage wording in the ratified grading conventions
+
 ### 2026-12-25
 
+- **PR #19**: layout: pin klt 0.10.10, check the pin, and prove 5 V device recognition with a DRC/LVS smoke
+- **Issue #14** (closed): Choose a real klt layout pin, check it, and prove 5 V device recognition with a DRC/LVS smoke
 - **PR #6**: docs: add target spec and ratifying decision record DR-0001
 - **Issue #1** (closed): Draft and ratify the target spec
 
