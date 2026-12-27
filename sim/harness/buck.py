@@ -13,7 +13,9 @@ what the core cannot know:
     lib_sections / missing_corner_sections
                                      does the resolved sky130.lib.spice
                                      declare the .lib sections a run asks for
-    build_pvt_grid                   process x temperature x VIN factorial
+    build_pvt_grid / smoke_selection process x temperature x VIN factorial;
+                                      the smoke's corners, resolved once for
+                                      its grid and its library check
     lc_fixture                       extra_subckts hook injecting
                                      sim/common/lc_parasitics.spice
     load_limits / grade              thresholds read from sim/limits.json;
@@ -45,6 +47,7 @@ from . import buckmeas, stressmeas
 from . import toolchain as toolchain_mod
 from .corners import (
     DEFAULT_TEMPERATURES_C,
+    Corner,
     PvtPoint,
     build_grid,
     check_unique_artifact_ids,
@@ -187,15 +190,13 @@ def missing_corner_sections(text: str, names: tuple[str, ...] | list[str]) -> li
     return [name for name in names if name not in have]
 
 
-def build_pvt_grid(
-    corners: tuple[str, ...] | list[str] = PROCESS_CORNERS,
-    subset: tuple[tuple[str, float, float], ...] | None = None,
+def _grid(
+    resolved: list[Corner], subset: tuple[tuple[str, float, float], ...] | None
 ) -> list[PvtPoint]:
-    """Process x temperature x VIN grid in the core's stable order, or the
-    ``(corner, temp_c, vin)`` points of ``subset`` (which must lie in it).
-    Selection is validated before anything is simulated: an unknown corner
-    or a subset point outside the grid raises, it never silently drops."""
-    resolved = resolve_corners(list(corners))
+    """Process x temperature x VIN grid of ``resolved`` corners in the core's
+    stable order, or the ``(corner, temp_c, vin)`` points of ``subset`` (which
+    must lie in it). A subset point outside the grid raises, it never
+    silently drops."""
     points = build_grid(resolved, TEMPERATURES_C, list(VIN_POINTS_V))
     check_unique_artifact_ids(points)
     if subset is None:
@@ -211,14 +212,43 @@ def build_pvt_grid(
     return [p for p in points if (p.corner.name, p.temp_c, p.vdd) in wanted]
 
 
+def _quick_subset(resolved: list[Corner]) -> tuple[tuple[str, float, float], ...] | None:
+    """The quick points that belong to ``resolved``, or None (the caller's
+    full grid) when none of them do."""
+    names = {corner.name for corner in resolved}
+    subset = tuple(point for point in QUICK_SUBSET if point[0] in names)
+    return subset or None
+
+
+def build_pvt_grid(
+    corners: tuple[str, ...] | list[str] = PROCESS_CORNERS,
+    subset: tuple[tuple[str, float, float], ...] | None = None,
+) -> list[PvtPoint]:
+    """Process x temperature x VIN grid of ``corners`` in the core's stable
+    order, or the ``(corner, temp_c, vin)`` points of ``subset`` (which must
+    lie in it). Selection is validated before anything is simulated: an
+    unknown corner or a subset point outside the grid raises, it never
+    silently drops."""
+    return _grid(resolve_corners(list(corners)), subset)
+
+
 def quick_subset(
     corners: tuple[str, ...] | list[str],
 ) -> tuple[tuple[str, float, float], ...] | None:
     """The quick points that belong to ``corners``, or None (the caller's
     full grid) when ``corners`` names none of them."""
-    names = {corner.name for corner in resolve_corners(list(corners))}
-    subset = tuple(point for point in QUICK_SUBSET if point[0] in names)
-    return subset or None
+    return _quick_subset(resolve_corners(list(corners)))
+
+
+def smoke_selection(
+    corners: tuple[str, ...] | list[str], quick: bool
+) -> tuple[list[Corner], list[PvtPoint], tuple[tuple[str, float, float], ...] | None]:
+    """The smoke's corner selection, resolved once: the corners every section
+    is asked for (sampled or not), the points to simulate and the quick
+    subset they came from (None: the full grid)."""
+    resolved = resolve_corners(list(corners))
+    subset = _quick_subset(resolved) if quick else None
+    return resolved, _grid(resolved, subset), subset
 
 
 def lc_fixture(pdk: Pdk) -> list[str]:
@@ -754,8 +784,7 @@ def run_smoke(
     """
     out = out if out is not None else sys.stdout
     try:
-        subset = quick_subset(corners) if quick else None
-        points = build_pvt_grid(corners, subset)
+        resolved, points, subset = smoke_selection(corners, quick)
     except (KeyError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -772,7 +801,7 @@ def run_smoke(
         print(str(exc), file=sys.stderr)
         return exc.exit_code
 
-    sections = [corner.name for corner in resolve_corners(list(corners))]
+    sections = [corner.name for corner in resolved]
     missing = missing_corner_sections(pdk.model_lib.read_text(), sections)
     if missing:
         print(f"error: {pdk.model_lib} declares no .lib section(s) {', '.join(missing)}; "

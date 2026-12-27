@@ -177,6 +177,25 @@ class CornerWiringTest(unittest.TestCase):
         with self.assertRaises(CornerSelectionError):
             buck.build_pvt_grid(("mos", "nope"))
 
+    def test_smoke_selection_resolves_the_names_once_for_grid_and_sections(self):
+        resolved, points, subset = buck.smoke_selection(buck.PROCESS_CORNERS, quick=True)
+        self.assertEqual([c.name for c in resolved], list(FIVE))
+        self.assertEqual(subset, buck.QUICK_SUBSET)
+        self.assertEqual([p.corner_id for p in points],
+                         ["tt_27c_3.30v", "ff_125c_5.50v", "ss_-40c_3.00v", "ss_27c_3.30v"])
+        self.assertEqual(buck.smoke_selection(("mos", "tt", "ss"), True),
+                         (resolved, points, subset))
+        resolved, points, subset = buck.smoke_selection(("fs",), quick=True)
+        self.assertEqual([c.name for c in resolved], ["fs"])
+        self.assertIsNone(subset)
+        self.assertEqual(points, buck.build_pvt_grid(("fs",)))
+        self.assertEqual(len(points), 3 * 4)
+        _, points, subset = buck.smoke_selection(buck.PROCESS_CORNERS, quick=False)
+        self.assertIsNone(subset)
+        self.assertEqual(len(points), 60)
+        with self.assertRaises(CornerSelectionError):
+            buck.smoke_selection(("tt", "nope"), quick=True)
+
     def test_voltage_domains_follow_the_readme(self):
         self.assertEqual(buck.VOLTAGE_DOMAINS["vin"]["range_v"], (3.0, 5.5))
         self.assertEqual(buck.VOLTAGE_DOMAINS["vin"]["swept_as"], "vdd_val")
@@ -514,7 +533,9 @@ class FakeEnvironment:
     library and the given ``lib_text``), the simulator (``run_point`` returns
     a :class:`PointResult` of ``status``) and the waveform reader
     (``make_columns(vin, corner)`` for each point). ``out`` and ``err``
-    collect what the run prints. Used as a context manager."""
+    collect what the run prints; ``resolve_corners`` is wrapped, not
+    replaced, so a test can count the run's corner resolutions. Used as a
+    context manager."""
 
     def __init__(self, tmp, *, make_columns=None, status="ok", message="", lib_text=None):
         self.tmp = Path(tmp)
@@ -522,6 +543,7 @@ class FakeEnvironment:
         self.lib_text = FAKE_LIB if lib_text is None else lib_text
         self.out, self.err = io.StringIO(), io.StringIO()
         self.run_point = None
+        self.resolve_corners = None
 
     def __enter__(self):
         self.stack = ExitStack()
@@ -530,6 +552,8 @@ class FakeEnvironment:
         (self.tmp / "sky130.lib.spice").write_text(self.lib_text)
         env = (pdk, "ngspice-47", {"conforms": True})
         self.stack.enter_context(mock.patch.object(buck, "resolve_environment", return_value=env))
+        self.resolve_corners = self.stack.enter_context(mock.patch.object(
+            buck, "resolve_corners", wraps=buck.resolve_corners))
         self.run_point = self.stack.enter_context(mock.patch.object(
             buck, "run_point",
             side_effect=lambda tb, pdk, point, workdir, **kw: PointResult(
@@ -565,6 +589,8 @@ class RunSmokeTest(unittest.TestCase):
         text = env.out.getvalue()
         self.assertEqual(rc, 0, text)
         self.assertIn("4/4 points passed", text)
+        self.assertIn("grid: 4 point(s) of tt, ff, ss, fs, sf x -40, 27, 125C x "
+                      "3, 3.3, 5, 5.5V (quick subset)", text)
         self.assertIn("PASS: smoke bench graded end to end", text)
         self.assertIn("corner switching (ron_hs_probe_ohm", text)
         self.assertIn("over ss, tt (8.000 %)", text)
@@ -657,6 +683,36 @@ class RunSmokeTest(unittest.TestCase):
         env.run_point.assert_not_called()
         self.assertIn("declares no .lib section(s) ss", env.err.getvalue())
         self.assertNotIn("scratch workspace", env.out.getvalue())
+
+    def test_library_without_an_unsampled_corner_section_is_refused_before_simulating(self):
+        rc, env = self.run_smoke(lib_text=FAKE_LIB.replace(".lib fs\n", ""))
+        self.assertEqual(rc, 1)
+        env.run_point.assert_not_called()
+        self.assertIn("declares no .lib section(s) fs", env.err.getvalue())
+        self.assertNotIn("scratch workspace", env.out.getvalue())
+
+    def test_a_corner_outside_the_quick_subset_runs_its_full_grid(self):
+        with tempfile.TemporaryDirectory() as tmp, FakeEnvironment(
+            tmp, make_columns=lambda vin, corner: smoke_columns(vin)
+        ) as env:
+            rc = buck.run_smoke(corners=("fs",), workdir=Path(tmp) / "ws", out=env.out)
+        text = env.out.getvalue()
+        self.assertEqual(rc, 0, text)
+        self.assertIn("grid: 12 point(s) of fs x -40, 27, 125C x 3, 3.3, 5, 5.5V\n", text)
+        self.assertNotIn("(quick subset)", text)
+        self.assertEqual(env.run_point.call_count, 12)
+        self.assertIn("12/12 points passed", text)
+
+    def test_the_corner_selection_is_resolved_once(self):
+        cases = ((True, buck.PROCESS_CORNERS, 4), (False, buck.PROCESS_CORNERS, 60),
+                 (True, ("fs",), 12))
+        for quick, corners, expected in cases:
+            with self.subTest(quick=quick, corners=corners):
+                with tempfile.TemporaryDirectory() as tmp, FakeEnvironment(tmp) as env:
+                    buck.run_smoke(quick=quick, corners=corners,
+                                   workdir=Path(tmp) / "ws", out=env.out)
+                self.assertEqual(env.resolve_corners.call_count, 1)
+                self.assertEqual(env.run_point.call_count, expected)
 
 
 class RunnerGateTest(unittest.TestCase):
