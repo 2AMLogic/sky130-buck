@@ -10,6 +10,11 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-27
+
+- **PR #22**: refactor(sim): resolve the smoke's corner selection once
+- **Issue #21** (closed): Resolve smoke corners once for grid selection and library checks
+
 ### 2026-12-26
 
 - **PR #18**: spec: state the VACC continuous-range rule once and fix the load-step clause (DR-0002)
