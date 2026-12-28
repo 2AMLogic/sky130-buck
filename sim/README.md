@@ -46,6 +46,11 @@ Without either it prints `SKIP: simulation stage -- ...` and exits 0, so the
 same command belongs in PDK-free CI; `--require-pdk` turns that skip into
 exit 1 where the tools are expected.
 
+## Loop study
+
+`loop-study/` holds the averaged type-III compensation study (issue #26). See
+[`loop-study/README.md`](loop-study/README.md) for how to rerun it.
+
 ## Corner wiring
 
 The process corners are the five `.lib` sections `tt`, `ff`, `ss`, `fs`, `sf`
