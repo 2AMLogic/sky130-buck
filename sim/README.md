@@ -2,9 +2,10 @@
 
 Analog testbenches and their PVT results (ngspice). `harness/` is the
 simulation harness; `common/` holds the shared passive-fixture and smoke
-decks; `powerstage/` characterizes the committed half bridge,
-`error_amp/` the committed error amplifier and `error_amp_offset/` its
-offset mismatch cell; `tests/` the hermetic unit tests. Spec-claiming testbenches and results
+decks. The block benches characterize the half bridge (`powerstage/`),
+gate-drive rail clamp (`vdrv-clamp/`), error amplifier (`error_amp/`)
+and its offset mismatch cell (`error_amp_offset/`). Unit tests live in
+`tests/`. Spec-claiming testbenches and results
 land here once the target spec is ratified (issue #1).
 
 ## Layout

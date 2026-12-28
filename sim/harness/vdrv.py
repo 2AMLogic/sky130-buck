@@ -53,6 +53,7 @@ from . import toolchain as toolchain_mod
 from .corners import PvtPoint, resolve_corners
 from .pdk import Pdk
 from .report import (
+    INCOMPLETE_MARKER,
     finalize_bundle,
     git_provenance,
     build_record,
@@ -65,7 +66,7 @@ from .report import (
     write_netlist_snapshot,
     write_record,
 )
-from .runner import PointResult, compose_deck, judge_output, run_grid, absolute_path
+from .runner import PointResult, absolute_path, compose_deck, judge_output, parse_measurements, run_grid
 from .testbench import Testbench, freeze, validate_netlist
 
 REPO_DIR = Path(__file__).resolve().parent.parent.parent
@@ -708,12 +709,19 @@ def grid_for(experiment: str, corners=None) -> list[PvtPoint]:
     return [p for p in full if any(abs(p.vdd - v) < 1e-9 for v in axis)]
 
 
-def crossing_state(coarse: float, fine: float, limit: float) -> str:
-    """``above`` / ``below`` ``limit``, or ``open`` when the numerical interval
-    spans it. The interval is the two timestep results widened on each side by
-    their difference; equal to the limit counts as below."""
-    spread = abs(fine - coarse)
-    lo, hi = min(coarse, fine) - spread, max(coarse, fine) + spread
+def crossing_state(coarse: float, fine: float, limit: float, *, previous: float | None = None) -> str:
+    """Screen a maximum against an inclusive limit, at the finest resolution.
+
+    Three matched steps give the minimum refinement uncertainty of spec §0.4.
+    This empirical screen alone does not bound the remaining solver error.
+    Two steps retain the preliminary, widened two-sample interval.
+    """
+    change = abs(fine - coarse)
+    if previous is None:
+        lo, hi = min(coarse, fine) - change, max(coarse, fine) + change
+    else:
+        radius = max(change, abs(coarse - previous))
+        lo, hi = fine - radius, fine + radius
     if lo > limit:
         return "above"
     if hi <= limit:
@@ -721,30 +729,65 @@ def crossing_state(coarse: float, fine: float, limit: float) -> str:
     return "open"
 
 
-def _logged(log: Path) -> dict[str, float]:
-    """The ``m_<name> = <value>`` lines of one point log."""
-    found = re.findall(r"^m_(\w+) = (\S+)", log.read_text(errors="replace"), re.M)
-    return {name: float(value) for name, value in found}
+def ramp_timing(deck: str) -> tuple[float, float]:
+    """Return the maximum step and stop time of a retained VDRV ramp deck."""
+    tran = re.search(r"^\s*tran (\S+) (\S+) 0 (\S+)$", deck, re.MULTILINE)
+    if tran is None:
+        raise ValueError("missing VDRV ramp analysis")
+    step, end, max_step = map(float, tran.groups())
+    if not (0 < step == max_step < end):
+        raise ValueError("expected matching output and maximum steps on the VDRV ramp")
+    return step, end
 
 
-def crossings(coarse_dir: Path, fine_dir: Path) -> dict[str, dict[str, list[str]]]:
-    """Every limit comparison of the fine run's frozen manifest against its
-    coarse companion: ``{measurement: {state: [corner, ...]}}``."""
-    checks = rail_checks() | terminal_checks(mos_devices())
-    names = json.loads((fine_dir / "frozen" / "tb.json").read_text())["checks"]
+def crossings(coarse_dir: Path, fine_dir: Path, finest_dir: Path | None = None) -> dict[str, dict[str, list[str]]]:
+    """Classify each rail and signed-terminal check at every matched ramp point.
+
+    Pass the bundles in decreasing timestep order. Read the device terminals
+    from the archived fragment so later design edits cannot change the set.
+    """
+    bundles = [coarse_dir, fine_dir]
+    if finest_dir is not None:
+        bundles.append(finest_dir)
+
+    manifests = [json.loads((b / "frozen" / "tb.json").read_text()) for b in bundles]
+    manifest = manifests[0]
+    fragment = (coarse_dir / "frozen" / manifest["netlist"]).read_bytes()
+    points = {p.name for p in coarse_dir.glob("*.log")}
+    if not points:
+        raise ValueError(f"{coarse_dir}: no point logs")
+    for bundle, other in zip(bundles, manifests):
+        if (bundle / INCOMPLETE_MARKER).exists() or {p.name for p in bundle.glob("*.log")} != points:
+            raise ValueError(f"{bundle}: incomplete or mismatched ramp grid")
+        if (any(other[k] != manifest[k] for k in ("name", "params", "netlist", "checks"))
+                or (bundle / "frozen" / other["netlist"]).read_bytes() != fragment):
+            raise ValueError(f"{bundle}: ramp inputs differ")
+
+    checks = rail_checks() | terminal_checks(mos_devices(fragment.decode()))
     out: dict[str, dict[str, list[str]]] = {}
-    logs = sorted(fine_dir.glob("*.log"))
-    if not logs:
-        raise ValueError(f"{fine_dir}: no point logs")
-    for log in logs:
-        fine, coarse = _logged(log), _logged(coarse_dir / log.name)
-        for name in names:
+    for filename in sorted(points):
+        measurements = []
+        previous_step = None
+        previous_end = None
+        for bundle in bundles:
+            log = bundle / filename
+            step, end = ramp_timing(log.with_suffix(".spice").read_text())
+            if previous_step is not None and (2 * step != previous_step or end != previous_end):
+                raise ValueError(f"{log}: expected matched ramps at successive half steps")
+            previous_step, previous_end = step, end
+            measurements.append(parse_measurements(log.read_text()))
+
+        for name in manifest["checks"]:
             row = checks[name]
-            # a minimum is the mirrored maximum, so equality stays inside
-            sign, limit = (1.0, row["max"]) if "max" in row else (-1.0, -row["min"])
-            state = crossing_state(sign * coarse[name], sign * fine[name], limit)
+            # Mirror a minimum into a maximum, preserving inclusivity.
+            sign, limit = (1, row["max"]) if "max" in row else (-1, -row["min"])
+            values = [sign * m[name] for m in measurements]
+            if not all(map(math.isfinite, values)):
+                raise ValueError(f"{filename}: nonfinite {name}")
+            previous = values[0] if len(values) == 3 else None
+            state = crossing_state(values[-2], values[-1], limit, previous=previous)
             state = {"above": "outside", "below": "inside"}.get(state, state)
-            out.setdefault(name, {}).setdefault(state, []).append(log.stem)
+            out.setdefault(name, {}).setdefault(state, []).append(Path(filename).stem)
     return out
 
 

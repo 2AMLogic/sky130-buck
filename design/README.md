@@ -11,8 +11,8 @@ is measurement, and `RON`, `VABS` and `DEV` stay proposed.
 |---|---|
 | `half_bridge/half_bridge.sch` | The half bridge: `XHS` (`sky130_fd_pr__pfet_g5v0d10v5`) and `XLS` (`sky130_fd_pr__nfet_g5v0d10v5`), ports `VIN SW HG LG VGND`. |
 | `half_bridge/half_bridge.spice` | The netlist derived from it, as an includable `.subckt` (the artifact every simulation runs). Generated; never edited by hand. |
-| `vdrv_clamp.sch` | The VDRV clamp (issue #25): the VIN-derived gate-drive rail, `VDRV <= 5.0 V` for `VIN` 3.0 to 5.5 V. |
-| `vdrv_clamp.sym` | Its hierarchical symbol (`VIN`, `VREF` in; `VDRV` out), for the testbenches and later the top level. |
+| `vdrv_clamp.sch` | The VDRV clamp (issue #25): the VIN-derived gate-drive rail targeting `VDRV ≤ 5.0 V` over `VIN` 3.0 to 5.5 V. |
+| `vdrv_clamp.sym` | Its hierarchical symbol with supply `VIN`, reference `VREF`, output `VDRV` and die return `VGND`, for the testbenches and later the top level. |
 | `vdrv_clamp.spice` | The netlist `klt netlist` derives from the schematic, committed so a record can pin it. |
 | `xschemrc` | Project rc file: puts the PDK's `libs.tech/xschem` on the symbol search path through `$PDK_ROOT`/`$PDK`, which `klt netlist --pdk` exports. |
 
@@ -233,16 +233,17 @@ table's process coverage.
    5.5 V sit above it, from 5.0025 V (cold points of all five corners
    are within 5 mV) to 5.0275 V (`fs`/125 °C). Every point at `VIN` 5.0 V and
    below is at or under 5.0 V. The 5.5 V window is not exceeded in DC.
-3. **(Numerically open: 2 ns records of the DUT before `VGND`; see the
-   [record index](../sim/vdrv-clamp/records/README.md#ramp-crossings-are-not-yet-resolved).)
-   Both ramps exceed the 5.5 V ceiling at all 15 points ending at 5.5 V.**
-   The peak excess reaches 51.120 µV at startup and 51.123 µV on the line
-   step, both at `ss`/−40 °C. The rail remains above 5.5 V for 0.929 to
-   1.426 µs at startup and 1.630 to 2.039 µs on the step. The pass device
-   can only source current, so at no load the divider discharges the rail.
-   At the end of the measurement window, `VDRV` is still 5.488 to 5.494 V
-   at startup and 5.493 to 5.500 V on the step. The return to the 5.0 V
-   target falls outside both windows.
+3. **Both simulated ramps cross 5.5 V at all 15 points ending at 5.5 V.**
+   The peak excess at startup is about 0.45 to 51 µV, and on the line step
+   about 0.66 to 51 µV. At 1, 0.5 and 0.25 ns the same crossings appear.
+   The rail spends about 3.00 µs above 5.0 V. Above 5.5 V it spends about
+   0.92 to 1.42 µs at startup and 1.63 to 2.04 µs on the step. The
+   remaining 45 startup points stay below both thresholds. At no load the
+   divider discharges the rail. At the end of the measurement window the
+   5.5 V cases still read 5.488 to 5.494 V at startup and 5.493 to
+   5.500 V on the step. The record index gives the crossing-time brackets,
+   the open terminal comparisons and the scope of the numerical evidence.
+   [Ramp crossings](../sim/vdrv-clamp/records/README.md#ramp-crossings)
 4. **The 100 pF rail misses the loaded 5.0 V target at every 5.5 V point.**
    With both gate charges the rail spans 2.702 to 3.000 V at `VIN` 3.0 V.
    At 5.5 V it spans 2.767 to 5.499991 V, with 2.536 to 2.732 V peak to

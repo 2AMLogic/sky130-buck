@@ -5,8 +5,10 @@ edit that breaks a bench fails here before any record is attempted."""
 
 from __future__ import annotations
 
+import csv
 import io
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -18,7 +20,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness import buck, cli, runner, vdrv
+from harness import buck, cli, runner, vdrv, vdrv_events
 from harness.corners import PvtPoint
 from harness.pdk import Pdk
 from harness.report import analyze_results, matrix_conformance
@@ -468,6 +470,96 @@ class CrossingTests(unittest.TestCase):
         self.assertEqual(vdrv.crossing_state(7.7038e-7, -5.34588e-6, 0.0), "open")
         self.assertEqual(vdrv.crossing_state(6.5846e-7, 6.5843e-7, 0.0), "above")
         self.assertEqual(vdrv.crossing_state(0.0, 0.0, 0.0), "below")
+
+    def test_first_refinement_can_keep_a_limit_open(self):
+        # The finest two agree, but the preceding change exceeds the margin.
+        self.assertEqual(vdrv.crossing_state(0.5, 0.5, 0.0, previous=-0.2), "open")
+
+    def test_time_brackets_follow_every_transition(self):
+        trace = [(0, 5), (1, 6), (2, 6), (3, 4), (4, 5), (5, 7), (6, 8)]
+        low, high, brackets = vdrv_events.event_brackets(trace, 5)
+        self.assertEqual(brackets, [(0, 1), (2, 3), (4, 5)])
+        self.assertEqual((low, high), (2, 5))
+        self.assertEqual(vdrv_events.event_brackets(trace, 8), (0, 0, []))
+        self.assertEqual(vdrv_events.event_brackets(trace, 3), (6, 6, []))
+
+
+class RampRecordTests(unittest.TestCase):
+    runs = {
+        "vin-startup": ("20261228-205512-33cc3e3", "20261228-214546-b38b069", "20261228-214903-397ab37"),
+        "vin-step": ("20261228-205746-f70a373", "20261228-214721-211fd0c", "20261228-215042-feee098"),
+    }
+    bundles = vdrv.EXPERIMENT_DIR / "corners"
+    records = vdrv.EXPERIMENT_DIR / "records"
+
+    def test_screens_reproduce_from_all_three_bundles(self):
+        with (self.records / "ramp-screen-20261228.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len(rows), 75)
+        for slug, ids in self.runs.items():
+            with self.subTest(slug=slug):
+                states = vdrv.crossings(*(self.bundles / i for i in ids))
+                by_point = {r["point"]: r for r in rows if r["experiment"] == slug}
+                self.assertEqual(set(by_point), {p.corner_id for p in vdrv.grid_for(slug)})
+                for point, row in by_point.items():
+                    for state in ("outside", "open"):
+                        expected = {name for name, group in states.items() if point in group.get(state, [])}
+                        self.assertEqual(set(row[f"{state}_checks"].split()), expected, point)
+                    self.assertEqual(int(row["inside_count"]),
+                                     sum(point in g.get("inside", []) for g in states.values()))
+                self.assertEqual(set(states["vdrv_excess_v"]["outside"]),
+                                 {point for point in by_point if point.endswith("5.50v")})
+                if slug == "vin-startup":
+                    self.assertIn("tt_-40c_5.00v", states["vdrv_over_target_v"]["inside"])
+                    self.assertIn("ff_-40c_3.00v", states["xm_biasn1_vds_min"]["open"])
+
+    def test_unmatched_ramps_cannot_supply_a_refinement(self):
+        startup = self.bundles / self.runs["vin-startup"][0]
+        step = self.bundles / self.runs["vin-step"][0]
+        with self.assertRaisesRegex(ValueError, "mismatched ramp grid"):
+            vdrv.crossings(startup, step)
+        with self.assertRaisesRegex(ValueError, "successive half steps"):
+            vdrv.crossings(startup, startup)
+
+    def test_recorded_events_cover_both_thresholds_and_the_disputed_corner(self):
+        with (self.records / "ramp-events-20261228.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        expected = {(record, point.corner_id, threshold)
+                    for slug, ids in self.runs.items() for record in ids
+                    for point in vdrv.grid_for(slug) for threshold in (5.0, 5.5)}
+        self.assertEqual(len(rows), len(expected))
+        self.assertEqual({(r["record"], r["point"], float(r["limit_v"])) for r in rows}, expected)
+        settings = {record: (step, 8.5e-6 if slug == "vin-startup" else 6.5e-6)
+                    for slug, ids in self.runs.items()
+                    for record, step in zip(ids, (1e-9, 0.5e-9, 0.25e-9))}
+        for row in rows:
+            threshold = float(row["limit_v"])
+            crossed = row["point"].endswith("5.50v")
+            count = int(row["transitions"])
+            self.assertEqual(count, (1 if threshold == 5.0 else 2) if crossed else 0)
+            brackets = [tuple(map(float, pair.split(":"))) for pair in row["brackets_s"].split()]
+            self.assertEqual(len(brackets), count)
+            step, end = settings[row["record"]]
+            for left, right in brackets:
+                self.assertGreater(right, left)
+                self.assertLessEqual(right - left, step * (1 + 1e-8))
+            if count % 2:
+                brackets.append((end, end))  # still above at the window end
+            above = list(zip(brackets[::2], brackets[1::2]))
+            low, high = float(row["above_lower_s"]), float(row["above_upper_s"])
+            self.assertLessEqual(low, high)
+            self.assertAlmostEqual(low, sum(fall[0] - rise[1] for rise, fall in above), delta=1e-16)
+            self.assertAlmostEqual(high, sum(fall[1] - rise[0] for rise, fall in above), delta=1e-16)
+            self.assertEqual(low > 0, crossed)
+            self.assertEqual(high > 0, crossed)
+            excess = float(row["sampled_peak_excess_v"])
+            self.assertEqual(excess > 0, crossed)
+            log = self.bundles / row["record"] / (row["point"] + ".log")
+            key = "vdrv_excess_v" if threshold == 5.5 else "vdrv_over_target_v"
+            self.assertTrue(math.isclose(runner.parse_measurements(log.read_text())[key], excess,
+                                         rel_tol=1e-6, abs_tol=1e-15), row)
+            if row["point"] == "tt_-40c_5.00v" and threshold == 5.0:
+                self.assertAlmostEqual(float(row["sampled_peak_excess_v"]), -5.346e-6, delta=1e-9)
 
 if __name__ == "__main__":
     unittest.main()

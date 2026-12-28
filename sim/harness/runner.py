@@ -333,6 +333,11 @@ def run_point(
     return judge_output(tb, point, output, returncode, elapsed, kept_deck, log_path)
 
 
+def first_simulator_error(output: str) -> str:
+    """First fatal diagnostic, including those ngspice emits with exit code zero."""
+    return next((line.strip() for line in output.splitlines() if _ERROR_RE.match(line)), "")
+
+
 def judge_output(
     tb: Testbench, point: PvtPoint, output: str, returncode: int | None,
     seconds: float, deck_path: Path, log_path: Path,
@@ -344,9 +349,7 @@ def judge_output(
     }
     measurements = parse_measurements(output)
     missing = [name for name in tb.measure if name not in measurements]
-    first_error = next(
-        (line.strip() for line in output.splitlines() if _ERROR_RE.match(line)), ""
-    )
+    first_error = first_simulator_error(output)
     bad_exit = returncode not in ACCEPTED_EXIT_CODES
     # float() accepts overflow such as "1e999" -> inf; a nonfinite measurement
     # is never a result. Kept in `measurements` (and the raw log) for debugging.
