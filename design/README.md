@@ -113,8 +113,8 @@ transistors, resistors and a reference.
 ```
 
 - **Which rail drives each switch.** The **low-side** gate driver is an
-  inverter between ground and `VDRV`: its gate swings 0 to `VDRV` and each
-  cycle it draws `Q_LS = C_g,LS · VDRV` from the clamp. The **high-side**
+  inverter between ground and `VDRV`. Its gate swings 0 to `VDRV` and
+  draws the LS turn-on charge from the clamp each cycle. The **high-side**
   PMOS gate swings from `VIN` (off) to `VIN − VDRV` (on): its driver's low
   rail is `VIN − VDRV`, a level-shifted copy of `VDRV` that the driver, not
   the clamp, produces (the clamp output is ground-referenced; the records
@@ -149,7 +149,7 @@ transistors, resistors and a reference.
 | Bias current | `I_BIAS = (VIN − V_NB)/R_BIAS`, 1.2 µA at 3.0 V to 2.5 µA at 5.5 V; OTA tail 4 × `I_BIAS` | `R_BIAS` = `res_xhigh_po` W 0.35 L 740, about 1.9 MΩ |
 | On-die rail capacitor | 100 pF MIM (`cap_mim_m3_1` 50 × 50 µm, MF 20 = 50 000 µm²), about 0.05 mm² at 2 fF/µm² (DR-0001 §4.1) | spec §0.2 lists no external `VDRV` capacitor; this is 8 % of the `AREA` budget |
 | Pass device | `XM_PASS` W 100 × mult 10 = 1.0 mm, L 0.5 µm; `R_on·W` 2.3 kΩ·µm (`tt`/27 °C) to 9.9 kΩ·µm (`ss`/125 °C) at 3.0 V, so 2.3 to 9.9 Ω fully on; about 2 pF of gate | DR-0001 §4.1 sizing and appendix screening |
-| Gate-charge load of the records | HS 60 pF, LS 20 pF (`C · VDRV` per cycle, rectangular over 5 ns, 2 MHz) | DR-0001 §4.1; issue #24's measured charge is not on `main` |
+| Gate-charge load | One fixed turn-on charge per switch per 500 ns, with a 5 ns current plateau and 1 ps edges | [Power-stage record #24](../sim/powerstage/records/20261228-162445-d77d2e9.md#grid), matched by process, temperature and `VIN` |
 
 ### Records (`sim/vdrv-clamp/records/`)
 
@@ -165,25 +165,31 @@ over the block's C-full grid (`tt,ff,ss,fs,sf` × −40/27/125 °C × `VIN`
 | `vdrv-clamp-vin-startup` | 60 | 0 V to `VIN` at 1 V/µs: peak rail, time above 5.0 V and 5.5 V. |
 | `vdrv-clamp-vin-step` | 15 (`VIN` 5.5 V) | The 3.0 to 5.5 V step at 1 V/µs: the same, plus every device terminal. |
 
-The numbers and their reading are in `sim/vdrv-clamp/records/README.md`.
+The [record index](../sim/vdrv-clamp/records/README.md) gives the per-point
+charges, the timing and the integral checks. The power-stage bench used
+ideal drives of 3.0, 3.3, 5.0 and 5.0 V at `VIN` 3.0, 3.3, 5.0 and 5.5 V.
+The clamp bench holds each corresponding charge fixed throughout the run,
+including during rail droop. The two 5.0 V drive cases use separate
+measurements because the switch-node excursion depends on `VIN`.
 
 ### Added on-resistance at VIN 3.0 V
 
-The `rail-pulse` record's `vdrv_min_v` at `VIN` 3.0 V is the lowest rail
-the switches see. Translated with the DR-0001 appendix tables (`R_on·W` at
-2.5 and 3.0 V of gate drive, linear between them), relative to a 3.0 V drive
-at the same corner and temperature:
+At `VIN` 3.0 V the [both-charge sweep](../sim/vdrv-clamp/records/20261228-175253-30f8a38.md#points)
+reaches its minimum of **2.702275 V** at `ss`/125 °C. Both switches see
+the same drive magnitude. The 0.297725 V drop spans 0.59545 of the interval
+from 3.0 to 2.5 V in the DR-0001 appendix. For each switch, interpolate
+the width-normalized resistance `R_on·W` at that corner and divide by
+width in µm. The increment is `(R_on·W at 2.5 V − R_on·W at 3.0 V) × 0.59545 / W`.
 
-| Switch | 2.5 V | 3.0 V | slope | added `R_on` per 0.1 V of droop |
-|---|---|---|---|---|
-| HS PMOS 30 mm, `ss`/125 °C | 11 934 | 9 899 Ω·µm | −407 Ω·µm/V | +4.1 % |
-| LS NMOS 10 mm, `ss`/125 °C | 3 839 | 3 256 Ω·µm | −117 Ω·µm/V | +3.6 % |
+| Switch | `R_on·W` at 2.5 V (Ω·µm) | At 3.0 V (Ω·µm) | Slope (Ω·µm/V) | `R_on` at 3.0 V | Added at 2.702275 V | Total at minimum |
+|---|---:|---:|---:|---:|---:|---:|
+| HS PMOS, 30 000 µm | 11 934 | 9 899 | −4 070 | 330.0 mΩ | **40.4 mΩ** | 370.4 mΩ |
+| LS NMOS, 10 000 µm | 3 839 | 3 256 | −1 166 | 325.6 mΩ | **34.7 mΩ** | 360.3 mΩ |
 
-At 30 mm / 10 mm the 3.0 V, `ss`/125 °C on-resistance is 0.33 Ω / 0.33 Ω
-(DR-0001 §4.1); every 0.1 V of rail droop adds about 14 mΩ to the HS and
-12 mΩ to the LS. The record's per-point minimum gives the number for each
-corner; the appendix tables cover `tt`, `ss` and `ff` only, so the `sf`
-and `fs` points are reported as rail voltages without an `R_on` translation.
+These are device estimates before extracted routing resistance. The appendix
+covers `tt`, `ss` and `ff`. The `sf` and `fs` points have rail measurements
+only. With LS alone the minimum is 2.904857 V at `sf`/125 °C, outside that
+table's process coverage.
 
 ### Findings for a later decision record
 
@@ -203,14 +209,19 @@ and `fs` points are reported as rail voltages without an `R_on` translation.
    missed for that whole time; the §0.6 window is met to within 51 µV. A sink
    path, a slower slew at the pin or a spec ruling on the transient are the
    ways out; none is taken here.
-4. **The rail is not stiff at 2 MHz from 100 pF.** With both gate charges the
-   rail is 2.65 to 3.00 V at `VIN` 3.0 V and swings 2.3 to 2.5 V peak to peak
-   at 5.5 V, reaching 3.01 V at the low end and 5.50 V at the high end. The LS
-   charge alone swings it 1.0 to 1.06 V at 5.5 V. A 50 mV ripple on the LS
-   charge alone needs about 1.3 nF (0.65 mm², the whole `AREA` budget) by
-   `Q / C`. Spec §0.2 lists no external `VDRV` capacitor. Either an external
-   capacitor or a gate-drive scheme that does not draw the charge from the
-   rail is needed.
+4. **The 100 pF rail misses the loaded 5.0 V target at every 5.5 V point.**
+   With both gate charges the rail spans 2.702 to 3.000 V at `VIN` 3.0 V.
+   At 5.5 V it spans 2.767 to 5.499991 V, with 2.536 to 2.732 V peak to
+   peak across corners. LS alone gives 0.893 to 1.358 V peak to peak at
+   5.5 V. Both sweeps stay within the 5.5 V window.
+
+   For a 50 mV droop budget, the largest LS charge (81.21 pC at `ff`/125 °C)
+   gives `C = Q / ΔV` ≈ 1.62 nF, or 0.81 mm² at 2 fF/µm². This exceeds
+   the entire 0.65 mm² `AREA` budget. With both charges and zero recharge
+   between edges, the largest sum (340.40 pC at `ff`/125 °C, `VIN` 5.5 V)
+   gives 6.81 nF or 3.40 mm². These estimates assume the capacitor supplies
+   the entire pulse. Spec §0.2 provides no external `VDRV` capacitor.
 5. **The amplifier output is pulled below ground under the pulsed load**, to
-   -0.15 V with both charges and -0.05 V with the LS charge, outside the §0.6
-   NFET VDS window of `M_MIR2` and `M_EAPD`.
+   −0.132446 V with both charges at `ss`/125 °C, `VIN` 3.3 V, and −0.042560 V
+   with LS alone at `sf`/125 °C, `VIN` 3.0 V. Both violate the §0.6 NFET VDS
+   window of `M_MIR2` and `M_EAPD`.

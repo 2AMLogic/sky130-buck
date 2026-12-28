@@ -30,7 +30,8 @@ python3 -m harness.cli run <experiment-slug> --corners mos
 python3 -m harness.cli selftest <experiment-slug>
 python3 -m harness.cli smoke            # quick PVT subset (4 points, ~15 s)
 python3 -m harness.cli smoke --full     # 5 corners x 3 temperatures x 4 VIN points
-python3 -m harness.cli vdrv <experiment> # VDRV clamp benches over the same 60-point grid, recorded
+python3 -m harness.cli vdrv <experiment> # VDRV clamp, experiment-specific VIN grid, batch by default
+python3 -m harness.cli vdrv rail-pulse --backend local --no-write --jobs 4
 python3 -m harness.cli powerstage       # half-bridge characterization, 60 points on the fleet; writes a record
 python3 -m harness.cli powerstage --quick   # its three DR-0001 comparison points; writes nothing
 ```
@@ -47,6 +48,13 @@ the sibling sky130 canaries pin; see `pdk.json`) and `ngspice` on `PATH`.
 Without either it prints `SKIP: simulation stage -- ...` and exits 0, so the
 same command belongs in PDK-free CI; `--require-pdk` turns that skip into
 exit 1 where the tools are expected.
+
+For `vdrv`, `--no-write` runs the selected backend and keeps the decks and
+logs in scratch. It skips the evidence bundle and record. Both modes use
+`sim/spiceinit` and return a nonzero status on missing tools, incomplete
+runs or failed limits. The [VDRV record index](vdrv-clamp/records/README.md)
+lists each experiment's VIN points. Full coverage requires all five process
+corners and all three temperatures at each of those voltages.
 
 ## Corner wiring
 
