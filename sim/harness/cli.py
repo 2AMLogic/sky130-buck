@@ -61,6 +61,7 @@ from pathlib import Path
 
 from . import HARNESS_VERSION
 from . import buck as buck_mod
+from . import vdrv as vdrv_mod
 from . import toolchain as toolchain_mod
 from .corners import (
     Corner,
@@ -592,6 +593,20 @@ def cmd_smoke(args: argparse.Namespace) -> int:
     )
 
 
+def cmd_vdrv(args: argparse.Namespace) -> int:
+    """Run one VDRV-clamp experiment (sim/vdrv-clamp/, design/vdrv_clamp.sch)
+    over its declared grid and write its append-only record."""
+    corners = parse_corner_list(args.corners) if args.corners is not None else None
+    return vdrv_mod.run_experiment(
+        args.experiment,
+        jobs=args.jobs,
+        corners=corners,
+        no_write=args.no_write,
+        workdir=args.workdir or None,
+        allow_toolchain_drift=args.allow_toolchain_drift,
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sim-harness", description=__doc__)
     parser.add_argument("--version", action="version", version=f"sim-harness-core {HARNESS_VERSION}")
@@ -655,6 +670,20 @@ def build_parser() -> argparse.ArgumentParser:
                          help="exit 1 instead of skipping when the pinned PDK or ngspice "
                               "is not installed")
     p_smoke.set_defaults(func=cmd_smoke)
+
+    p_vdrv = sub.add_parser("vdrv", help="run a VDRV-clamp experiment (sim/vdrv-clamp/) "
+                                          "over the C-full VIN grid and record it; one of "
+                                          + ", ".join(vdrv_mod.EXPERIMENTS))
+    p_vdrv.add_argument("experiment", choices=tuple(vdrv_mod.EXPERIMENTS))
+    p_vdrv.add_argument("--corners", default=None,
+                        help="comma-separated process corners (default: tt,ff,ss,fs,sf)")
+    p_vdrv.add_argument("--jobs", type=_int_at_least(1), default=1)
+    p_vdrv.add_argument("--workdir", default="",
+                        help="parent directory for this run's scratch workspace "
+                             "(default: sim/vdrv-clamp/_build/)")
+    p_vdrv.add_argument("--no-write", action="store_true", help="simulate but write no record")
+    p_vdrv.add_argument("--allow-toolchain-drift", action="store_true")
+    p_vdrv.set_defaults(func=cmd_vdrv)
 
     return parser
 

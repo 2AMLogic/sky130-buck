@@ -1,3 +1,157 @@
 # design
 
-Schematics (xschem). Empty until there is something to draw.
+Schematic sources for the sky130 buck, drawn in xschem and netlisted with
+`klt netlist`. Nothing here is evidence: the records under `sim/` are.
+
+| File | What it is |
+|---|---|
+| `vdrv_clamp.sch` | The VDRV clamp (issue #25): the VIN-derived gate-drive rail, `VDRV <= 5.0 V` for `VIN` 3.0 to 5.5 V. |
+| `vdrv_clamp.sym` | Its hierarchical symbol (`VIN`, `VREF` in; `VDRV` out), for the testbenches and later the top level. |
+| `vdrv_clamp.spice` | The netlist `klt netlist` derives from the schematic, committed so a record can pin it. |
+
+Regenerate the netlist and check the committed one against the schematic:
+
+```
+klt netlist --block --relative-paths --symbol-path <PDK>/libs.tech/xschem \
+    -o design/vdrv_clamp.spice design/vdrv_clamp.sch
+klt netlist --block --relative-paths --symbol-path <PDK>/libs.tech/xschem \
+    --check -o design/vdrv_clamp.spice design/vdrv_clamp.sch   # exit 0 = match
+```
+
+`<PDK>` is the pinned install (`~/.ciel/sky130A`, `sim/pdk.json`). The
+`--block` form emits an includable `.subckt` (no trailing `.end`), which
+`sim/harness/vdrv.py` copies verbatim into every VDRV testbench fragment, so
+the fragment a record freezes and snapshots *is* the DUT plus its stimulus.
+
+## VDRV clamp (issue #25): design note
+
+### What it must do
+
+Spec rows `DEV` / `VABS` (both still *Proposed*) and DR-0001 §3.1: the
+power-gate swing must never exceed 5.5 V and the design target is
+`VDRV <= 5.0 V` at **every** `VIN`, while `VIN` runs 3.0 to 5.5 V; the
+low-side gate swings ground to `VDRV` and the high-side PMOS gate swings
+`VIN` to `VIN − VDRV` (DR-0001 §3.2, no bootstrap). Any drop at `VIN` 3.0 V
+raises the switches' on-resistance, the binding point for `EFF-LOAD`.
+`sky130_fd_pr` ships no Zener device, so the clamp has to be built from
+transistors, resistors and a reference.
+
+### Options considered
+
+| Option | Why not |
+|---|---|
+| **Buffered resistive divider** `VDRV = k·VIN` | `k <= 0.909` to stay under 5.0 V at 5.5 V costs 0.27 V at `VIN` 3.0 V (2.73 V drive, about +11 % PMOS `R_on·W` from the DR-0001 appendix table), exactly where the drive binds. Rejected. |
+| **Shunt "Zener" with a series resistor** | The series element carries the 2 MHz gate-charge pulses: low enough not to droop at 3.0 V (ohms), it burns `(5.5 − 5.0)/R` at 5.5 V (hundreds of mA); high enough not to, it drops volts on every 13 to 40 mA gate edge. A diode-connected MOS string has no accuracy (+/-1 V over PVT). Rejected. |
+| **Series-pass regulator** (chosen) | A `pfet_g5v0d10v5` pass from `VIN`, an error amplifier comparing a feedback divider against the 1.20 V reference, and an on-die capacitor. Below about 5 V of `VIN` the amplifier rails low and the pass is an ohm-class switch (`VDRV` follows `VIN`, the 3.0 V drive is kept); above it the loop holds `VDRV = VREF·(1 + R_FA/R_FB) = 5.0 V`. Its price is speed: the amplifier must slew the pass gate out of saturation when `VIN` ramps through 5 V, and the loop needs a rail capacitor to be stiff and stable. Both are measured, not assumed: see the records and "Findings". |
+
+### Circuit
+
+```
+ VIN --> XM_PASS --> VDRV ----> XR_FA --> FB --> XR_FB --> 0
+         ^                |                   |
+         |             XC_VDRV             (to OTA '+')
+      EA_OUT                |
+         ^                 vhs_lo = VIN - VDRV   (the HS driver's low rail, made by the driver)
+    OTA: M_IN1 (FB) / M_IN2 (VREF) PFET pair, M_TAIL, M_MIR1..4, M_MIRP1..2
+    Bias: R_BIAS, M_BIASN1 (diode), M_BIASN2 (x2), M_BIASP1 (diode)
+```
+
+- **Which rail drives each switch.** The **low-side** gate driver is an
+  inverter between ground and `VDRV`: its gate swings 0 to `VDRV` and each
+  cycle it draws `Q_LS = C_g,LS · VDRV` from the clamp. The **high-side**
+  PMOS gate swings from `VIN` (off) to `VIN − VDRV` (on): its driver's low
+  rail is `VIN − VDRV`, a level-shifted copy of `VDRV` that the driver, not
+  the clamp, produces (the clamp output is ground-referenced; the records
+  report the HS drive as `VIN − vhs_lo` for the ideal copy). The HS gate
+  charge comes from `VIN` through the pull-up and leaves to ground through
+  the pull-down, so it does not flow through `VDRV`; the conservative
+  `rail-pulse` record draws both charges from the rail anyway and
+  `rail-pulse-ls` draws the LS charge alone.
+- **Devices.** Every device is `sky130_fd_pr__*_g5v0d10v5`: the pass, the
+  OTA's PMOS devices (sources at `VIN`), the OTA's NMOS mirrors (the pass
+  gate node reaches `VIN`), and the pull-down. No `*_01v8` device is in the
+  block. The records check every device's signed VGS, VGD, VDS and VBS
+  against the spec §0.6 windows over every run.
+- **Reused from `2AMLogic/sky130-ldo` at `e63c86f`** (`design/ldo_3v3in_1v8out.sch`):
+  the bias cell `R_BIAS` / `M_BIASN1` / `M_BIASN2` / `M_BIASP1` and the OTA
+  `M_TAIL` / `M_IN1` / `M_IN2` / `M_MIR1..4` / `M_MIRP1..2`, topology and
+  device sizes unchanged (`R_BIAS` lengthened 370 to 740 for a lower
+  quiescent current). **Not carried over**: the LDO's enable, soft-start,
+  current-limit and thermal cells (the clamp has no enable), and its Miller
+  compensation (`C_COMP` + `R_CZ` across the pass): the Miller capacitance
+  at the pass gate is the amplifier's slew load, and a slow turn-off is
+  exactly what lets `VDRV` follow a 1 V/µs ramp through 5 V. The xschem
+  netlist carries `ad/as/pd/ps/nrd/nrs`; the `nrd`/`nrs` squares these wide
+  devices get (0.003 to 0.7) were checked to move the operating point by
+  less than 0.01 % against the library defaults (DR-0001 appendix warns
+  about `nrd=nrs=1`, which these are not).
+- **What the circuit assumes** (all stated, none designed here):
+
+| Assumption | Value | Where it comes from |
+|---|---|---|
+| Reference `VREF` | 1.20 V, ideal | the sibling bandgap's nominal output; DR-0001 residual 1 says the block's 1.8 V reference has no ratified home, so the clamp takes the 1.20 V rail at its pin. Divider ratio `R_FA/R_FB = 519/164` gives `VDRV = 1.20 × 4.165 = 5.00 V`. |
+| Bias current | `I_BIAS = (VIN − V_NB)/R_BIAS`, 1.2 µA at 3.0 V to 2.5 µA at 5.5 V; OTA tail 4 × `I_BIAS` | `R_BIAS` = `res_xhigh_po` W 0.35 L 740, about 1.9 MΩ |
+| On-die rail capacitor | 100 pF MIM (`cap_mim_m3_1` 50 × 50 µm, MF 20 = 50 000 µm²), about 0.05 mm² at 2 fF/µm² (DR-0001 §4.1) | spec §0.2 lists no external `VDRV` capacitor; this is 8 % of the `AREA` budget |
+| Pass device | `XM_PASS` W 100 × mult 10 = 1.0 mm, L 0.5 µm; `R_on·W` 2.3 kΩ·µm (`tt`/27 °C) to 9.9 kΩ·µm (`ss`/125 °C) at 3.0 V, so 2.3 to 9.9 Ω fully on; about 2 pF of gate | DR-0001 §4.1 sizing and appendix screening |
+| Gate-charge load of the records | HS 60 pF, LS 20 pF (`C · VDRV` per cycle, rectangular over 5 ns, 2 MHz) | DR-0001 §4.1; issue #24's measured charge is not on `main` |
+
+### Records (`sim/vdrv-clamp/records/`)
+
+All five are append-only, run with `python3 -m harness.cli vdrv <experiment>`
+over the block's C-full grid (`tt,ff,ss,fs,sf` × −40/27/125 °C × `VIN`
+3.0/3.3/5.0/5.5 V) unless the record says fewer:
+
+| Record | Grid | What it gives |
+|---|---|---|
+| `vdrv-clamp-rail-dc` | 60 | No-load rail, quiescent current (bias + OTA + divider), every device terminal at the operating point. |
+| `vdrv-clamp-rail-pulse` | 60 | Rail min/max under both gate charges at 2 MHz (the conservative bound), the HS drive `VIN − vhs_lo`, the no-load window before it, every device terminal over the run. |
+| `vdrv-clamp-rail-pulse-ls` | 30 (`VIN` 3.0, 5.5 V) | The same with the LS charge alone, the charge the rail physically supplies. |
+| `vdrv-clamp-vin-startup` | 60 | 0 V to `VIN` at 1 V/µs: peak rail, time above 5.0 V and 5.5 V. |
+| `vdrv-clamp-vin-step` | 15 (`VIN` 5.5 V) | The 3.0 to 5.5 V step at 1 V/µs: the same, plus every device terminal. |
+
+The numbers and their reading are in `sim/vdrv-clamp/records/README.md`.
+
+### Added on-resistance at VIN 3.0 V
+
+The `rail-pulse` record's `vdrv_min_v` at `VIN` 3.0 V is the lowest rail
+the switches see. Translated with the DR-0001 appendix tables (`R_on·W` at
+2.5 and 3.0 V of gate drive, linear between them), relative to a 3.0 V drive
+at the same corner and temperature:
+
+| Switch | 2.5 V | 3.0 V | slope | added `R_on` per 0.1 V of droop |
+|---|---|---|---|---|
+| HS PMOS 30 mm, `ss`/125 °C | 11 934 | 9 899 Ω·µm | −407 Ω·µm/V | +4.1 % |
+| LS NMOS 10 mm, `ss`/125 °C | 3 839 | 3 256 Ω·µm | −117 Ω·µm/V | +3.6 % |
+
+At 30 mm / 10 mm the 3.0 V, `ss`/125 °C on-resistance is 0.33 Ω / 0.33 Ω
+(DR-0001 §4.1); every 0.1 V of rail droop adds about 14 mΩ to the HS and
+12 mΩ to the LS. The record's per-point minimum gives the number for each
+corner; the appendix tables cover `tt`, `ss` and `ff` only, so the `sf`
+and `fs` points are reported as rail voltages without an `R_on` translation.
+
+### Findings for a later decision record
+
+1. **Quiescent current is unallocated.** The clamp draws 3 to 10 µA from
+   `VIN` at no load (record `rail-dc`), against a DR-0001 §5.2 table that has
+   no line for it and already allocates 58 µA of the 60 µA `IQ` bound. With
+   the clamp the total is 61 to 68 µA, over the bound by 1 to 8 µA.
+2. **A 1 V/µs ramp through 5 V overshoots the 5.0 V target.** The pass is
+   fully on below 5 V and the amplifier slews its gate at `I_tail / C_gate`,
+   about 2 V/µs, so `VDRV` follows `VIN` to its peak and then recovers; the
+   records give the peak and the time above 5.0 V and 5.5 V at each point.
+   The §0.6 window (5.5 V) is respected; the 5.0 V design target is not,
+   transiently. A slower slew at the pin, a spec ruling on the transient, or
+   a two-stage pass are the ways out; none is taken here.
+3. **The rail is not stiff enough at 2 MHz from an on-die capacitor that
+   fits `AREA`.** In regulation the pass is a current source: the gate
+   charge of each edge comes from `XC_VDRV`, so the ripple is
+   `Q_pulse / C`. 100 pF gives the ripple the `rail-pulse` records show; a
+   50 mV ripple on the LS charge alone needs about 1.3 nF (0.65 mm², the
+   whole `AREA` budget), and on both charges about 6 nF. Spec §0.2 lists no
+   external `VDRV` capacitor. Either an external capacitor (a new pin and
+   fixture part) or a gate-drive scheme that does not draw the charge from
+   the rail is needed.
+4. **Light-load loop damping.** With no switching load the pass's
+   transconductance is that of the 1 µA divider current, and the records
+   show the loop ringing after the ramp and under the pulsed load. The
+   compensation that would fix it needs the rail capacitor of finding 3.

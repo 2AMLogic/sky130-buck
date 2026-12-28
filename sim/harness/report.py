@@ -529,25 +529,34 @@ def reconcile_results(points, results) -> dict:
     }
 
 
-def matrix_conformance(tb: Testbench, points) -> dict:
+def matrix_conformance(tb: Testbench, points, required_supplies=None) -> dict:
     """Is this run the full PVT matrix, or a subset?
 
     A block's evidence convention should require the "corner matrix run"
     field to state the full matrix unless the record states why a subset was
     used; this returns what is missing so the caller can insist on a written
     justification instead of quietly recording a thinner run.
+
+    ``required_supplies`` (EXTENSION POINT) is a block's own absolute supply
+    axis -- the supply points a full matrix of this experiment must contain
+    -- in place of the generic ``nominal +/- 10 %`` triple, for a block whose
+    input range is absolute (a regulator with a 3.0-5.5 V input, say) rather
+    than a nominal supply with a tolerance. Omitted, the generic rule applies.
     """
     temps = {round(p.temp_c, 6) for p in points}
     supplies = {round(p.vdd, 6) for p in points}
     process = {p.corner.name for p in points}
 
     required_temps = {round(t, 6) for t in DEFAULT_TEMPERATURES_C}
-    nominal = tb.nominal_supply_v
-    required_supplies = {
-        round(nominal * (1.0 - DEFAULT_SUPPLY_TOLERANCE), 6),
-        round(nominal, 6),
-        round(nominal * (1.0 + DEFAULT_SUPPLY_TOLERANCE), 6),
-    }
+    if required_supplies is not None:
+        required_supplies = {round(v, 6) for v in required_supplies}
+    else:
+        nominal = tb.nominal_supply_v
+        required_supplies = {
+            round(nominal * (1.0 - DEFAULT_SUPPLY_TOLERANCE), 6),
+            round(nominal, 6),
+            round(nominal * (1.0 + DEFAULT_SUPPLY_TOLERANCE), 6),
+        }
 
     missing: list[str] = []
     if not required_temps <= temps:
@@ -638,12 +647,15 @@ def build_record(
     allow_unswept_axes: bool = False,
     toolchain: dict | None = None,
     evidence_dir: Path | None = None,
+    required_supplies=None,
 ) -> dict:
     """Assemble the record dict.
 
     ``evidence_dir`` is the record's reserved bundle (see
     :func:`reserve_record_id`); when given, the record names it and every
     point's ``deck`` / ``log`` is an experiment-relative path into it.
+    ``required_supplies`` is passed through to :func:`matrix_conformance`
+    (a block's absolute supply axis; see there).
     """
     analysis = analyze_results(tb, points, results, allow_unswept_axes=allow_unswept_axes)
     failures = analysis["failures"]
@@ -680,7 +692,7 @@ def build_record(
         "supersedes": supersedes,
         "statistical_convention": statistical_convention,
         "subset_reason": subset_reason,
-        "matrix": matrix_conformance(tb, points),
+        "matrix": matrix_conformance(tb, points, required_supplies),
         "testbench": tb.provenance(),
         "environment": environment(pdk, ngspice, repo_root, git, toolchain),
         "evidence": extensions.as_dict(),
