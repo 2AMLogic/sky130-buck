@@ -235,7 +235,10 @@ class PulseTests(unittest.TestCase):
         self.assertEqual(self.ls.point_params[point.corner_id], {"q_ls_pc": targets["q_ls_pc"]})
         self.assertNotEqual(self.both.point_params["tt_27c_5.00v"]["q_hs_pc"], targets["q_hs_pc"])
         self.assertNotEqual(self.both.point_params["ss_125c_5.50v"]["q_hs_pc"], targets["q_hs_pc"])
-        self.assertEqual(json.loads(self.both.captured_manifest())["point_params"], self.both.point_params)
+        manifest = json.loads(self.both.captured_manifest())
+        self.assertEqual(manifest["point_params"], self.both.point_params)
+        self.assertEqual(manifest["evidence"], self.both.evidence.as_dict())
+        self.assertIn(vdrv.POWERSTAGE_RECORD, self.both.evidence.extra["gate_charge_source"])
         deck = compose_deck(self.both, pdk, point)
         for key, value in targets.items():
             self.assertIn(f".param {key}={value}\n", deck)

@@ -47,7 +47,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import buck, buckmeas
+from . import buck, buckmeas, evidence
 from . import powerstage
 from . import toolchain as toolchain_mod
 from .corners import PvtPoint, resolve_corners
@@ -642,6 +642,7 @@ def _tb(**fields) -> Testbench:
     if "point_params" in fields:
         manifest["point_params"] = fields["point_params"]
         manifest["evidence"]["extra"]["gate_charge_source"] = f"sim/powerstage/records/{POWERSTAGE_RECORD}.md"
+    fields["evidence"] = evidence.from_manifest(manifest["evidence"])
     fields["manifest_bytes"] = (json.dumps(manifest, indent=1, sort_keys=True) + "\n").encode("utf-8")
     return Testbench(**fields)
 
