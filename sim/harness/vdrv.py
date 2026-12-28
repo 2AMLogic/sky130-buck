@@ -567,7 +567,7 @@ def _ramp_experiment(mode: str, step: float = RAMP_STEP_S) -> Testbench:
             "VDRV rail of design/vdrv_clamp.sch through VIN start-up: 0 V to the "
             f"point's VIN at {VSLEW_V_PER_S / 1e6:g} V/us (spec sec. 0.4 power-on "
             f"slew), held for {RAMP_TAIL_S * 1e6:g} us after the ramp. Peak rail "
-            "and time above 5.0 V and above 5.5 V over the whole run (0 s = never); "
+            "and sampled time above 5.0 V and above 5.5 V over the whole run; "
             "every clamp device's signed terminals against spec sec. 0.6. "
             f"VREF is an ideal {VREF_V:g} V."
         )
@@ -587,7 +587,7 @@ def _ramp_experiment(mode: str, step: float = RAMP_STEP_S) -> Testbench:
             f"{STEP_TO_V:g} V at {VSLEW_V_PER_S / 1e6:g} V/us (the spec sec. 0.2 line "
             f"slew; a larger step than TRAN-LINE's endpoints), settled {STEP_START_S * 1e6:g} us "
             f"before the ramp and held {RAMP_TAIL_S * 1e6:g} us after it. Peak rail "
-            "and time above 5.0 V and above 5.5 V over the whole run (0 s = never); "
+            "and sampled time above 5.0 V and above 5.5 V over the whole run; "
             "every clamp device's signed terminals against spec sec. 0.6. "
             f"VREF is an ideal {VREF_V:g} V."
         )
@@ -616,7 +616,9 @@ def _ramp_experiment(mode: str, step: float = RAMP_STEP_S) -> Testbench:
         name=name,
         netlist=TESTBENCH_DIR / netlist,
         description=desc,
-        claim=claim + f" Maximum transient timestep {step * 1e9:g} ns.",
+        claim=(claim + f" Maximum transient timestep {step * 1e9:g} ns. "
+               "Single-step values are observations. Compare the matched resolutions "
+               "in records/README.md when interpreting threshold crossings."),
         netlist_provenance="schematic (design/vdrv_clamp.spice, klt netlist of design/vdrv_clamp.sch, copied verbatim into the fragment)",
         nominal_supply_v=buck.NOMINAL_VIN_V,
         supply_tolerance=0.0,
@@ -679,6 +681,8 @@ EXPERIMENTS = {
     "vin-step": lambda: _ramp_experiment("step"),
     "vin-startup-1ns": lambda: _ramp_experiment("startup", RAMP_COARSE_STEP_S),
     "vin-step-1ns": lambda: _ramp_experiment("step", RAMP_COARSE_STEP_S),
+    "vin-startup-0p25ns": lambda: _ramp_experiment("startup", RAMP_STEP_S / 2),
+    "vin-step-0p25ns": lambda: _ramp_experiment("step", RAMP_STEP_S / 2),
 }
 
 #: The grid each experiment is judged against: the VIN axis it must cover.
@@ -690,6 +694,8 @@ AXIS_VIN = {
     "vin-step": (STEP_VIN_V,),
     "vin-startup-1ns": buck.VIN_POINTS_V,
     "vin-step-1ns": (STEP_VIN_V,),
+    "vin-startup-0p25ns": buck.VIN_POINTS_V,
+    "vin-step-0p25ns": (STEP_VIN_V,),
 }
 
 
