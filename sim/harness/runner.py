@@ -120,7 +120,17 @@ def compose_deck(
     raises here as well as at manifest load, so a hand-built Testbench
     cannot bypass the validation.
     """
-    for key in reserved_param_collisions(tb.params):
+    params = dict(tb.params)
+    if tb.point_params:
+        if point.corner_id not in tb.point_params:
+            raise ValueError(f"{tb.name}: no parameters for {point.corner_id}")
+        names = {name.casefold() for name in params}
+        for key, value in tb.point_params[point.corner_id].items():
+            if key.casefold() in names:
+                raise ValueError(f"{tb.name}: duplicate parameter {key} for {point.corner_id}")
+            names.add(key.casefold())
+            params[key] = value
+    for key in reserved_param_collisions(params):
         raise ValueError(f"{tb.name}: {_reserved_param_message(key)}")
     # The fragment include follows the harness's own .param lines, so a
     # fragment-level assignment to a reserved name would compete with them;
@@ -137,7 +147,7 @@ def compose_deck(
         f".param vdd_val={point.vdd!r}",
         f".param temp_c={point.temp_c!r}",
     ]
-    for key, value in tb.params.items():
+    for key, value in params.items():
         lines.append(f".param {key}={value}")
 
     lines += ["", f"* ---- {pdk.name} models -----------------------------------------------"]
@@ -283,11 +293,6 @@ def run_point(
     if log_dir != workdir:
         kept_deck = log_dir / deck_path.name
         kept_deck.write_text(deck_text)
-    refs = {
-        "deck": kept_deck.name, "log": log_path.name,
-        "deck_path": kept_deck, "log_path": log_path,
-    }
-
     started = time.monotonic()
     try:
         proc = subprocess.run(
@@ -318,17 +323,33 @@ def run_point(
             point=point,
             status="error",
             seconds=elapsed,
-            **refs,
+            deck=kept_deck.name, log=log_path.name,
+            deck_path=kept_deck, log_path=log_path,
             message=f"ngspice timed out after {timeout_s}s",
         )
     elapsed = time.monotonic() - started
     log_path.write_text(output)
 
+    return judge_output(tb, point, output, returncode, elapsed, kept_deck, log_path)
+
+
+def first_simulator_error(output: str) -> str:
+    """First fatal diagnostic, including those ngspice emits with exit code zero."""
+    return next((line.strip() for line in output.splitlines() if _ERROR_RE.match(line)), "")
+
+
+def judge_output(
+    tb: Testbench, point: PvtPoint, output: str, returncode: int | None,
+    seconds: float, deck_path: Path, log_path: Path,
+) -> PointResult:
+    """Apply the same ngspice exit, log and measurement checks on every backend."""
+    refs = {
+        "deck": deck_path.name, "log": log_path.name,
+        "deck_path": deck_path, "log_path": log_path,
+    }
     measurements = parse_measurements(output)
     missing = [name for name in tb.measure if name not in measurements]
-    first_error = next(
-        (line.strip() for line in output.splitlines() if _ERROR_RE.match(line)), ""
-    )
+    first_error = first_simulator_error(output)
     bad_exit = returncode not in ACCEPTED_EXIT_CODES
     # float() accepts overflow such as "1e999" -> inf; a nonfinite measurement
     # is never a result. Kept in `measurements` (and the raw log) for debugging.
@@ -359,7 +380,7 @@ def run_point(
             status="failed",
             measurements=measurements,
             missing=missing,
-            seconds=elapsed,
+            seconds=seconds,
             **refs,
             message=message,
         )
@@ -368,7 +389,7 @@ def run_point(
         point=point,
         status="ok",
         measurements=measurements,
-        seconds=elapsed,
+        seconds=seconds,
         **refs,
     )
 

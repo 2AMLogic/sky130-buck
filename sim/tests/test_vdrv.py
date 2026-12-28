@@ -1,0 +1,565 @@
+"""Tests for the VDRV-clamp benches (sim/harness/vdrv.py), hermetic except
+DieGroundTests' operating point, which is skipped without them. No PDK
+and no ngspice needed. They read the committed design netlist, so a schematic
+edit that breaks a bench fails here before any record is attempted."""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import math
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from harness import buck, cli, runner, vdrv, vdrv_events
+from harness.corners import PvtPoint
+from harness.pdk import Pdk
+from harness.report import analyze_results, matrix_conformance
+from harness.runner import PointResult, compose_deck
+from harness.testbench import FORBIDDEN_DIRECTIVES, directive_kind, validate_netlist
+
+
+def _lines(block: str) -> list[str]:
+    return [ln for ln in block.splitlines() if ln.strip() and not ln.lstrip().startswith("*")]
+
+
+class DutTests(unittest.TestCase):
+    def test_design_netlist_is_an_includable_block(self) -> None:
+        block = vdrv.dut_block()
+        self.assertTrue(block.startswith("** klt-netlist-inputs:"))
+        self.assertIn(f".subckt {vdrv.DUT_SUBCKT} ", block)
+        self.assertTrue(block.rstrip().endswith(".ends"))
+        self.assertNotIn("\n.end\n", block)
+        self.assertEqual(block, vdrv.DUT_PATH.read_text(encoding="utf-8"))
+
+    def test_every_mosfet_is_5v_and_parsed(self) -> None:
+        devices = vdrv.mos_devices()
+        names = [d["name"] for d in devices]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertIn("xm_pass", names)
+        for dev in devices:
+            self.assertIn(dev["kind"], ("nfet", "pfet"))
+        self.assertIn(
+            f"XM_PASS {' '.join(devices[[d['name'] for d in devices].index('xm_pass')][k] for k in 'dgsb')}"
+            " sky130_fd_pr__pfet_g5v0d10v5",
+            vdrv.dut_block(),
+        )
+        # no core device anywhere in the DUT
+        self.assertNotIn("_01v8", vdrv.dut_block())
+
+    def test_sha256_tracks_the_file(self) -> None:
+        import hashlib
+        self.assertEqual(vdrv.dut_sha256(), hashlib.sha256(vdrv.dut_block().encode()).hexdigest())
+
+
+class PortOrderTests(unittest.TestCase):
+    """The bench must bind each DUT pin to the node of the same name: a
+    positional swap forces the supply onto the clamp's output."""
+
+    def test_instance_order_is_the_subckt_order(self) -> None:
+        header = next(ln for ln in vdrv.dut_block().splitlines()
+                      if ln.startswith(f".subckt {vdrv.DUT_SUBCKT} "))
+        ports = [p.lower() for p in header.split()[2:]]
+        for slug, build in vdrv.EXPERIMENTS.items():
+            with self.subTest(slug=slug):
+                body = build().captured_netlist().decode().split(".ends\n", 1)[1]
+                xdut = next(ln for ln in body.splitlines() if ln.startswith("Xdut "))
+                self.assertEqual(xdut.split()[1:-1], ["0" if p == "vgnd" else p for p in ports])
+                self.assertIn("\nVvin vin 0 ", "\n" + body)
+
+    def test_ports_follow_a_reorder_and_refuse_a_rename(self) -> None:
+        self.assertEqual(vdrv.dut_ports(".subckt vdrv_clamp VIN VGND VDRV VREF\n.ends\n"),
+                         ("vin", "vgnd", "vdrv", "vref"))
+        with self.assertRaises(ValueError):
+            vdrv.dut_ports(".subckt vdrv_clamp VOUT VREF VIN VGND\n.ends\n")
+
+    def test_mosfet_parse_fails_closed(self) -> None:
+        good = "XA d g s b sky130_fd_pr__nfet_g5v0d10v5 L=1\n+ W=2\n"
+        self.assertEqual([d["name"] for d in vdrv.mos_devices(good)], ["xa"])
+        for bad in ("XB d g s b sky130_fd_pr__nfet_01v8 L=1\n", "M1 d g s b model L=1\n"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                vdrv.mos_devices(good + bad)
+
+
+class FragmentTests(unittest.TestCase):
+    def test_fragment_is_the_dut_verbatim_then_stimulus(self) -> None:
+        dut = vdrv.dut_block().rstrip("\n")
+        for slug, build in vdrv.EXPERIMENTS.items():
+            with self.subTest(slug=slug):
+                tb = build()
+                text = tb.captured_netlist().decode()
+                self.assertTrue(text.startswith(dut + "\n"))
+                self.assertEqual(text.count(".subckt "), 1)
+
+    def test_fragment_discipline(self) -> None:
+        for slug, build in vdrv.EXPERIMENTS.items():
+            with self.subTest(slug=slug):
+                tb = build()
+                validate_netlist(tb)  # raises on a forbidden directive or reserved param
+                body = tb.captured_netlist().decode().split(".ends\n", 1)[1]
+                for line in _lines(body):
+                    self.assertNotIn(directive_kind(line.split()[0]), FORBIDDEN_DIRECTIVES)
+
+    def test_measurements_and_checks_agree(self) -> None:
+        for slug, build in vdrv.EXPERIMENTS.items():
+            with self.subTest(slug=slug):
+                tb = build()
+                self.assertTrue(tb.measure)
+                for name, expr in tb.measure.items():
+                    self.assertTrue(name.replace("_", "").isalnum(), name)
+                    self.assertEqual(name, name.lower())
+                    self.assertTrue(expr.strip())
+                self.assertEqual(len(tb.measure), len(set(tb.measure)))
+                # every check names a measurement the bench takes (a row
+                # nothing measures would be skipped silently by the grader)
+                self.assertTrue(set(tb.checks) <= set(tb.measure), set(tb.checks) - set(tb.measure))
+                self.assertGreaterEqual(len(tb.checks), 4 * 2 * len(vdrv.mos_devices()))
+
+    def test_control_block_reads_measurements_in_order(self) -> None:
+        # the runner's own `let m_<name> = <expression>` lines come after the
+        # analyses, so each expression must name a meas id or a vector the
+        # analyses created before any `meas`
+        for slug, build in vdrv.EXPERIMENTS.items():
+            with self.subTest(slug=slug):
+                tb = build()
+                lets = [ln.split()[1] for ln in tb.analyses if ln.startswith("let ")]
+                meas = [ln.split()[2] for ln in tb.analyses if ln.startswith("meas ")]
+                constants = [ln.split()[1] for ln in tb.captured_netlist().decode().splitlines()
+                             if ln.startswith(".csparam ")]
+                first_meas = next((i for i, ln in enumerate(tb.analyses) if ln.startswith("meas ")), len(tb.analyses))
+                for ln in tb.analyses[:first_meas]:
+                    if ln.startswith("meas "):
+                        self.fail("a meas precedes a let")
+                for name, expr in tb.measure.items():
+                    token = expr.lstrip("-")
+                    if token.startswith("abs("):
+                        measured, target = token[4:-1].split(" - ")
+                        self.assertIn(measured, meas)
+                        self.assertIn(target, constants)
+                        continue
+                    # an `op` bench reads node voltages directly
+                    self.assertTrue(token in lets or token in meas or token in constants
+                                    or token.startswith(("v(", "i(")), (name, expr))
+                    if token in lets:
+                        idx = next(i for i, ln in enumerate(tb.analyses) if ln.startswith(f"let {token} "))
+                        self.assertLess(idx, first_meas, f"{name}: {token} defined after a meas")
+
+
+class TerminalTests(unittest.TestCase):
+    def test_terminal_vectors_and_checks(self) -> None:
+        devices = vdrv.mos_devices()
+        lines, exprs = vdrv.terminal_lines(devices[0], "tran", 1e-6, 2e-6)
+        meas_ids = [ln.split()[2] for ln in lines if ln.startswith("meas ")]
+        self.assertEqual(sorted(exprs.values()), sorted(meas_ids))
+        self.assertEqual(len(meas_ids), 8)
+        self.assertIn(" FROM=1e-06 TO=2e-06", lines[1])
+        op_lines, op_exprs = vdrv.terminal_lines(devices[0], "op", None, None)
+        self.assertEqual(len(op_lines), 4)
+        checks = vdrv.terminal_checks(devices)
+        self.assertEqual(len(checks), 8 * len(devices))
+        self.assertEqual(checks["xm_pass_vgs_min"], {"min": -5.5})
+        self.assertEqual(checks["xm_pass_vgs_max"], {"max": 0.0})
+        self.assertEqual(checks["xm_biasn1_vds_max"], {"max": 11.0})
+        self.assertEqual(checks["xm_biasn1_vbs_min"], {"min": -5.5})
+        self.assertEqual(checks["xm_tail_vgd_max"], {"max": 5.5})
+
+    def test_port_and_ground_nodes(self) -> None:
+        dev = vdrv.mos_devices()
+        pass_dev = next(d for d in dev if d["name"] == "xm_pass")
+        self.assertEqual(vdrv._node(pass_dev, "d"), "v(vdrv)")
+        self.assertEqual(vdrv._node(pass_dev, "s"), "v(vin)")
+        self.assertEqual(vdrv._node(pass_dev, "g"), "v(xdut.ea_out)")
+        gnd = {"name": "x", "d": "0", "g": "0", "s": "0", "b": "0", "kind": "nfet"}
+        self.assertEqual(vdrv._node(gnd, "d"), "0")
+
+
+class GridTests(unittest.TestCase):
+    def test_grids_and_axes(self) -> None:
+        expected = {
+            "rail-dc": (60, buck.VIN_POINTS_V),
+            "rail-pulse": (60, buck.VIN_POINTS_V),
+            "rail-pulse-ls": (30, (3.0, 5.5)),
+            "vin-startup": (60, buck.VIN_POINTS_V),
+            "vin-step": (15, (5.5,)),
+        }
+        for slug, (n, axis) in expected.items():
+            with self.subTest(slug=slug):
+                points = vdrv.grid_for(slug)
+                self.assertEqual(len(points), n)
+                self.assertEqual(sorted({p.vdd for p in points}), sorted(axis))
+                for p in points:
+                    self.assertIsInstance(p, PvtPoint)
+                tb = vdrv.EXPERIMENTS[slug]()
+                matrix = matrix_conformance(tb, points, vdrv.AXIS_VIN[slug])
+                self.assertTrue(matrix["full"], matrix["missing"])
+                # the generic nominal +/- 10 % rule would call these subsets
+                self.assertFalse(matrix_conformance(tb, points)["full"])
+        self.assertEqual(len(vdrv.grid_for("rail-dc", ["tt", "ss"])), 24)
+
+    def test_generic_recording_gate_requires_three_processes(self):
+        tb = vdrv.EXPERIMENTS["rail-dc"]()
+        tb.supply_tolerance = 0.1
+        with mock.patch.object(cli, "load", return_value=tb), \
+                mock.patch.object(cli, "_resolve_pdk"), \
+                mock.patch.object(cli, "_toolchain_preflight", return_value=("ngspice-47", {})), \
+                mock.patch.object(cli, "_allocate_workspace", return_value=None) as allocate, \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+            for corners in ("tt", "tt,ss"):
+                err.truncate(0)
+                err.seek(0)
+                self.assertEqual(cli.main(["run", "bench", "--corners", corners]), 2)
+                self.assertIn("at least 3 expected", err.getvalue())
+                allocate.assert_not_called()
+            cli.main(["run", "bench", "--corners", "tt,ss,ff"])
+            allocate.assert_called_once()
+
+    def test_unknown_experiment(self) -> None:
+        with self.assertRaises(KeyError):
+            vdrv.grid_for("nope")
+
+    def test_three_corners_miss_both_skew_processes(self) -> None:
+        tb = vdrv.EXPERIMENTS["rail-dc"]()
+        points = vdrv.grid_for("rail-dc", ["tt", "ss", "ff"])
+        matrix = matrix_conformance(tb, points, vdrv.AXIS_VIN["rail-dc"])
+        self.assertFalse(matrix["full"])
+        self.assertIn("process: missing fs, sf", matrix["missing"])
+        self.assertEqual(matrix["coverage"]["expected"], 60)
+        self.assertEqual(matrix["coverage"]["absent"], 24)
+
+    def test_missing_one_point_is_not_a_full_matrix(self) -> None:
+        tb = vdrv.EXPERIMENTS["vin-step"]()
+        points = vdrv.grid_for("vin-step")
+        matrix = matrix_conformance(tb, points[:-1], vdrv.AXIS_VIN["vin-step"])
+        self.assertFalse(matrix["full"])
+        self.assertEqual(matrix["coverage"]["absent"], 1)
+
+
+class PulseTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.both = vdrv.EXPERIMENTS["rail-pulse"]()
+        cls.ls = vdrv.EXPERIMENTS["rail-pulse-ls"]()
+
+    def test_measured_charges_follow_the_pvt_point_into_the_deck(self):
+        pdk = Pdk("sky130", Path("/pdk"), "sky130A", "test", "models.spice")
+        point = next(p for p in vdrv.grid_for("rail-pulse") if p.corner_id == "tt_27c_5.50v")
+        targets = self.both.point_params[point.corner_id]
+        self.assertAlmostEqual(targets["q_hs_pc"], 251.9, places=1)
+        self.assertAlmostEqual(targets["q_ls_pc"], 78.33, places=2)
+        self.assertEqual(self.ls.point_params[point.corner_id], {"q_ls_pc": targets["q_ls_pc"]})
+        self.assertNotEqual(self.both.point_params["tt_27c_5.00v"]["q_hs_pc"], targets["q_hs_pc"])
+        self.assertNotEqual(self.both.point_params["ss_125c_5.50v"]["q_hs_pc"], targets["q_hs_pc"])
+        manifest = json.loads(self.both.captured_manifest())
+        self.assertEqual(manifest["point_params"], self.both.point_params)
+        self.assertEqual(manifest["evidence"], self.both.evidence.as_dict())
+        self.assertIn(vdrv.POWERSTAGE_RECORD, self.both.evidence.extra["gate_charge_source"])
+        deck = compose_deck(self.both, pdk, point)
+        for key, value in targets.items():
+            self.assertIn(f".param {key}={value}\n", deck)
+        with self.assertRaisesRegex(ValueError, "no parameters"):
+            compose_deck(self.ls, pdk, next(p for p in vdrv.grid_for("rail-pulse") if p.vdd == 3.3))
+
+    def test_each_pulse_is_measured_and_graded(self):
+        for tb, tags in ((self.both, ("hs", "ls")), (self.ls, ("ls",))):
+            body = tb.captured_netlist().decode().split(".ends\n", 1)[1]
+            self.assertNotIn("B_hs ", body)
+            self.assertNotIn("B_ls ", body)
+            self.assertEqual("Ihs " in body, "hs" in tags)
+            for tag in tags:
+                self.assertIn(f"I{tag} vdrv sense_{tag} PULSE(", body)
+                for cycle in range(1, vdrv.NCYCLES + 1):
+                    charge = f"q_{tag}_{cycle}_pc"
+                    err = f"q_{tag}_{cycle}_error_pc"
+                    self.assertIn(f"meas tran {charge} INTEG current_{tag}_pc_s",
+                                  "\n".join(tb.analyses))
+                    self.assertEqual(tb.measure[err], f"abs({charge} - q_{tag}_target_pc)")
+                    self.assertEqual(tb.checks[err]["max"], vdrv.CHARGE_TOLERANCE_PC)
+
+    def test_loaded_peak_and_single_bad_pulse_fail_independently_of_dc(self):
+        point = vdrv.grid_for("rail-pulse")[0]
+        result = PointResult(point, "ok", {
+            "vdrv_dc_v": 4.99, "vdrv_peak_v": 5.49, "vdrv_loaded_peak_v": 5.49,
+            "q_hs_5_error_pc": 1.0,
+        })
+        analysis = analyze_results(self.both, [point], [result])
+        self.assertEqual({f["measurement"] for f in analysis["failures"]},
+                         {"vdrv_loaded_peak_v", "q_hs_5_error_pc"})
+        self.assertEqual(self.both.checks["vdrv_excess_v"]["max"], 0.0)
+        self.assertEqual(self.both.checks["vdrv_loaded_peak_v"]["max"], 5.0)
+
+
+class RunTests(unittest.TestCase):
+    def test_fleet_and_local_reject_simulator_errors_with_complete_measurements(self):
+        tb = vdrv.EXPERIMENTS["rail-dc"]()
+        point = vdrv.grid_for("rail-dc")[0]
+        log = "".join(f"m_{name} = 0\n" for name in tb.measure)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pdk = Pdk("sky130", root, "sky130A", "test", "models.spice")
+            for code, diagnostic in ((0, "Error: no such plot named bad"), (1, "")):
+                with self.subTest(code=code):
+                    output = log + diagnostic
+                    proc = mock.Mock(stdout=output, stderr="", returncode=code)
+                    with mock.patch.object(runner.subprocess, "run", return_value=proc):
+                        local = runner.run_point(tb, pdk, point, root)
+                    fleet = vdrv._judge(tb, point, {"status": "pass", "exit_code": code},
+                                        output, root / "deck", root / "log")
+                    self.assertEqual(local.status, "failed")
+                    self.assertEqual(fleet.status, local.status)
+                    self.assertEqual(fleet.message, local.message)
+                    self.assertEqual(fleet.measurements, local.measurements)
+                    self.assertFalse(fleet.missing)
+
+    def test_recording_gate_and_worker_provenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "records").mkdir()
+            (root / "records" / "README.md").touch()
+            pdk = Pdk("sky130", root, "sky130A", "test", "models.spice")
+            pdk.model_lib.write_text("".join(f".lib {c}\n.endl {c}\n" for c in buck.PROCESS_CORNERS))
+            points = vdrv.grid_for("rail-dc")
+            results = [PointResult(p, "ok", {"vdrv_dc_v": 3.0}) for p in points]
+            worker = {"pdk": {"variant": "sky130A", "stamp_text": "worker revision"}}
+            report = {
+                "environment": {"remote": {"worker_environment": worker}},
+                "units": [{"engine_version": "46"} for p in points],
+            }
+            with mock.patch.object(vdrv, "EXPERIMENT_DIR", root), \
+                    mock.patch.object(vdrv, "TESTBENCH_DIR", root / "testbench"), \
+                    mock.patch.object(buck, "resolve_environment", return_value=(pdk, "ngspice-47", {})), \
+                    mock.patch.object(vdrv, "submit_batch", return_value=(results, report)) as batch, \
+                    mock.patch("sys.stderr", new_callable=io.StringIO):
+                options = dict(out=io.StringIO(), workdir=root)
+                self.assertEqual(vdrv.run_experiment("rail-dc", supersedes="README", **options), 2)
+                self.assertEqual(vdrv.run_experiment("rail-dc", corners=["tt", "ss", "ff"], **options), 2)
+                self.assertFalse((root / "corners").exists())
+                batch.assert_not_called()
+                self.assertEqual(vdrv.run_experiment("rail-dc", **options), 3)
+                self.assertFalse(list((root / "records").glob("2*.md")))
+                self.assertEqual(vdrv.run_experiment("rail-dc", allow_toolchain_drift=True, **options), 0)
+                record, = (root / "records").glob("2*.md")
+                text = record.read_text()
+                self.assertIn("Full PVT matrix.", text)
+                self.assertIn("ngspice: ngspice-46", text)
+                self.assertIn("worker revision, via klt sim worker", text)
+                self.assertIn("Toolchain pins: **DRIFTED**", text)
+                self.assertNotIn("ngspice-47", text)
+
+                subset = [r for r in results if r.point.corner.name == "tt"]
+                worker["pdk"]["stamp_text"] = vdrv.toolchain_mod.load_pins()["pdk_version"]
+                report["units"] = [{"engine_version": "47"} for _ in subset]
+                batch.return_value = (subset, report)
+                self.assertEqual(vdrv.run_experiment(
+                    "rail-dc", corners=["tt"], subset_reason="typical corner replay",
+                    supersedes=record.stem, **options), 0)
+                replacement, = set((root / "records").glob("2*.md")) - {record}
+                text = replacement.read_text()
+                self.assertIn(f"**Supersedes**: {record.stem}", text)
+                self.assertIn("Justification: typical corner replay", text)
+                self.assertIn("Toolchain pins: **satisfied**", text)
+
+    def test_missing_simulator_is_an_error_even_without_a_record(self):
+        with mock.patch.object(buck, "resolve_environment", side_effect=buck.SmokeSkip("ngspice missing")):
+            out = io.StringIO()
+            self.assertEqual(vdrv.run_experiment("rail-dc", no_write=True, backend="local", out=out), 1)
+            self.assertIn("ngspice missing", out.getvalue())
+
+    def test_disposable_runs_use_the_selected_backend(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pdk = Pdk("sky130", root, "sky130A", "test", "models.spice")
+            pdk.model_lib.write_text(".lib tt\n.endl tt\n")
+            points = vdrv.grid_for("rail-dc", ["tt"])
+            results = [PointResult(p, "ok", {"vdrv_dc_v": 3.0}) for p in points]
+            with mock.patch.object(buck, "resolve_environment", return_value=(pdk, "ngspice-47", {})), \
+                    mock.patch.object(vdrv, "run_grid", return_value=results) as local, \
+                    mock.patch.object(vdrv, "submit_batch", return_value=(results, {})) as batch, \
+                    mock.patch.object(vdrv.powerstage, "batch_environment", return_value=({}, "ngspice-47", [])), \
+                    mock.patch.object(vdrv, "reserve_record_id") as reserve:
+                options = dict(corners=["tt"], no_write=True, workdir=root, out=io.StringIO())
+                self.assertEqual(vdrv.run_experiment("rail-dc", backend="batch", **options), 0)
+                batch.assert_called_once()
+                local.assert_not_called()
+                self.assertEqual(vdrv.run_experiment("rail-dc", backend="local", **options), 0)
+                local.assert_called_once()
+                workspace = local.call_args.args[3]
+                self.assertEqual((workspace / ".spiceinit").read_bytes(), buck.SPICEINIT_FILE.read_bytes())
+                reserve.assert_not_called()
+                local.return_value = []
+                self.assertEqual(vdrv.run_experiment("rail-dc", backend="local", **options), 1)
+
+
+class RailChecksTests(unittest.TestCase):
+    def test_signed_peak_grades_the_rounded_startup_boundary(self):
+        tb = vdrv.EXPERIMENTS["vin-startup"]()
+        point = vdrv.grid_for("vin-startup", ["fs"])[-1]
+        self.assertEqual(point.corner_id, "fs_125c_5.50v")
+        self.assertIn("let rail_excess = v(vdrv) - 5.5", tb.analyses)
+        self.assertIn("meas tran vdrv_excess_v MAX rail_excess FROM=0 TO=8.5e-06", tb.analyses)
+        for excess in (4.528053e-7, 0.0, -4.528053e-7):
+            with self.subTest(excess=excess):
+                result = PointResult(point, "ok", {"vdrv_peak_v": 5.5, "vdrv_excess_v": excess})
+                analysis = analyze_results(tb, [point], [result], allow_unswept_axes=True)
+                self.assertEqual(bool(analysis["failures"]), excess > 0)
+
+    def test_no_rail_floor_on_a_ramp_from_zero(self) -> None:
+        self.assertNotIn("vdrv_min_v", vdrv.EXPERIMENTS["vin-startup"]().checks)
+        self.assertIn("vdrv_min_v", vdrv.EXPERIMENTS["vin-step"]().checks)
+
+    def test_bounds_are_the_spec_and_dr_numbers(self) -> None:
+        rows = vdrv.rail_checks()
+        self.assertEqual(rows["vdrv_dc_v"], {"max": 5.0, "description": rows["vdrv_dc_v"]["description"]})
+        self.assertEqual(rows["vdrv_max_v"]["max"], 5.5)
+        self.assertEqual(rows["vdrv_excess_v"]["max"], 0.0)
+        self.assertEqual(rows["iq_a"]["max"], vdrv.IQ_BOUND_A - vdrv.IQ_ALLOCATED_A)
+        self.assertAlmostEqual(rows["iq_a"]["max"], 2e-6)
+
+class DieGroundTests(unittest.TestCase):
+    """The clamp returns go to its own die-ground pin, never to node 0, so a
+    caller's ground bounce does not move the rail against that ground."""
+
+    def test_no_dut_device_touches_global_ground(self) -> None:
+        self.assertIn("vgnd", vdrv.dut_ports())
+        for card in vdrv._cards(vdrv.dut_block()):
+            if card[0][0].lower() == "x":
+                nodes = [t.lower() for t in card[1:] if "=" not in t][:-1]
+                self.assertFalse({"0", "gnd"} & set(nodes), card[0])
+
+    def test_rail_is_unmoved_by_a_die_return_offset(self) -> None:
+        """One tt/27 C operating point with the return at 0 and +50 mV."""
+        try:
+            pdk, _, _ = buck.resolve_environment(False)
+        except (buck.SmokeSkip, buck.SmokeRefused) as exc:
+            self.skipTest(f"no pinned ngspice/PDK: {exc}")
+        ports = " ".join({"vin": "vin", "vref": "vref", "vdrv": "vdrv", "vgnd": "ret"}[p]
+                         for p in vdrv.dut_ports())
+        rails = []
+        for offset in (0.0, 0.05):
+            deck = "\n".join([
+                "die return common mode", f'.lib "{pdk.model_lib}" tt', ".temp 27",
+                vdrv.dut_block().rstrip("\n"),
+                f"Vret ret 0 {offset:g}", "Vvin vin ret 5.5", f"Vref vref ret {vdrv.VREF_V:g}",
+                f"Xdut {ports} {vdrv.DUT_SUBCKT}",
+                ".nodeset v(vdrv)=5 v(xdut.fb)=1.2",
+                ".control", "op", "let rail = v(vdrv) - v(ret)", "print rail", ".endc", ".end", "",
+            ])
+            with tempfile.TemporaryDirectory() as tmp:
+                shutil.copyfile(buck.SPICEINIT_FILE, Path(tmp) / ".spiceinit")
+                (Path(tmp) / "cm.spice").write_text(deck)
+                proc = subprocess.run(["ngspice", "-b", "cm.spice"], cwd=tmp,
+                                      capture_output=True, text=True, timeout=300, check=False)
+            found = re.search(r"^rail = (\S+)", proc.stdout, re.M)
+            self.assertIsNotNone(found, proc.stdout[-2000:] + proc.stderr[-2000:])
+            rails.append(float(found.group(1)))
+        self.assertAlmostEqual(rails[0], rails[1], delta=1e-4)
+
+
+class CrossingTests(unittest.TestCase):
+    def test_states(self) -> None:
+        # the converged tt/-40 C start-up case, and the unconverged one
+        self.assertEqual(vdrv.crossing_state(-5.34588e-6, -5.34591e-6, 0.0), "below")
+        self.assertEqual(vdrv.crossing_state(7.7038e-7, -5.34588e-6, 0.0), "open")
+        self.assertEqual(vdrv.crossing_state(6.5846e-7, 6.5843e-7, 0.0), "above")
+        self.assertEqual(vdrv.crossing_state(0.0, 0.0, 0.0), "below")
+
+    def test_first_refinement_can_keep_a_limit_open(self):
+        # The finest two agree, but the preceding change exceeds the margin.
+        self.assertEqual(vdrv.crossing_state(0.5, 0.5, 0.0, previous=-0.2), "open")
+
+    def test_time_brackets_follow_every_transition(self):
+        trace = [(0, 5), (1, 6), (2, 6), (3, 4), (4, 5), (5, 7), (6, 8)]
+        low, high, brackets = vdrv_events.event_brackets(trace, 5)
+        self.assertEqual(brackets, [(0, 1), (2, 3), (4, 5)])
+        self.assertEqual((low, high), (2, 5))
+        self.assertEqual(vdrv_events.event_brackets(trace, 8), (0, 0, []))
+        self.assertEqual(vdrv_events.event_brackets(trace, 3), (6, 6, []))
+
+
+class RampRecordTests(unittest.TestCase):
+    runs = {
+        "vin-startup": ("20261228-205512-33cc3e3", "20261228-214546-b38b069", "20261228-214903-397ab37"),
+        "vin-step": ("20261228-205746-f70a373", "20261228-214721-211fd0c", "20261228-215042-feee098"),
+    }
+    bundles = vdrv.EXPERIMENT_DIR / "corners"
+    records = vdrv.EXPERIMENT_DIR / "records"
+
+    def test_screens_reproduce_from_all_three_bundles(self):
+        with (self.records / "ramp-screen-20261228.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len(rows), 75)
+        for slug, ids in self.runs.items():
+            with self.subTest(slug=slug):
+                states = vdrv.crossings(*(self.bundles / i for i in ids))
+                by_point = {r["point"]: r for r in rows if r["experiment"] == slug}
+                self.assertEqual(set(by_point), {p.corner_id for p in vdrv.grid_for(slug)})
+                for point, row in by_point.items():
+                    for state in ("outside", "open"):
+                        expected = {name for name, group in states.items() if point in group.get(state, [])}
+                        self.assertEqual(set(row[f"{state}_checks"].split()), expected, point)
+                    self.assertEqual(int(row["inside_count"]),
+                                     sum(point in g.get("inside", []) for g in states.values()))
+                self.assertEqual(set(states["vdrv_excess_v"]["outside"]),
+                                 {point for point in by_point if point.endswith("5.50v")})
+                if slug == "vin-startup":
+                    self.assertIn("tt_-40c_5.00v", states["vdrv_over_target_v"]["inside"])
+                    self.assertIn("ff_-40c_3.00v", states["xm_biasn1_vds_min"]["open"])
+
+    def test_unmatched_ramps_cannot_supply_a_refinement(self):
+        startup = self.bundles / self.runs["vin-startup"][0]
+        step = self.bundles / self.runs["vin-step"][0]
+        with self.assertRaisesRegex(ValueError, "mismatched ramp grid"):
+            vdrv.crossings(startup, step)
+        with self.assertRaisesRegex(ValueError, "successive half steps"):
+            vdrv.crossings(startup, startup)
+
+    def test_recorded_events_cover_both_thresholds_and_the_disputed_corner(self):
+        with (self.records / "ramp-events-20261228.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        expected = {(record, point.corner_id, threshold)
+                    for slug, ids in self.runs.items() for record in ids
+                    for point in vdrv.grid_for(slug) for threshold in (5.0, 5.5)}
+        self.assertEqual(len(rows), len(expected))
+        self.assertEqual({(r["record"], r["point"], float(r["limit_v"])) for r in rows}, expected)
+        settings = {record: (step, 8.5e-6 if slug == "vin-startup" else 6.5e-6)
+                    for slug, ids in self.runs.items()
+                    for record, step in zip(ids, (1e-9, 0.5e-9, 0.25e-9))}
+        for row in rows:
+            threshold = float(row["limit_v"])
+            crossed = row["point"].endswith("5.50v")
+            count = int(row["transitions"])
+            self.assertEqual(count, (1 if threshold == 5.0 else 2) if crossed else 0)
+            brackets = [tuple(map(float, pair.split(":"))) for pair in row["brackets_s"].split()]
+            self.assertEqual(len(brackets), count)
+            step, end = settings[row["record"]]
+            for left, right in brackets:
+                self.assertGreater(right, left)
+                self.assertLessEqual(right - left, step * (1 + 1e-8))
+            if count % 2:
+                brackets.append((end, end))  # still above at the window end
+            above = list(zip(brackets[::2], brackets[1::2]))
+            low, high = float(row["above_lower_s"]), float(row["above_upper_s"])
+            self.assertLessEqual(low, high)
+            self.assertAlmostEqual(low, sum(fall[0] - rise[1] for rise, fall in above), delta=1e-16)
+            self.assertAlmostEqual(high, sum(fall[1] - rise[0] for rise, fall in above), delta=1e-16)
+            self.assertEqual(low > 0, crossed)
+            self.assertEqual(high > 0, crossed)
+            excess = float(row["sampled_peak_excess_v"])
+            self.assertEqual(excess > 0, crossed)
+            log = self.bundles / row["record"] / (row["point"] + ".log")
+            key = "vdrv_excess_v" if threshold == 5.5 else "vdrv_over_target_v"
+            self.assertTrue(math.isclose(runner.parse_measurements(log.read_text())[key], excess,
+                                         rel_tol=1e-6, abs_tol=1e-15), row)
+            if row["point"] == "tt_-40c_5.00v" and threshold == 5.0:
+                self.assertAlmostEqual(float(row["sampled_peak_excess_v"]), -5.346e-6, delta=1e-9)
+
+if __name__ == "__main__":
+    unittest.main()

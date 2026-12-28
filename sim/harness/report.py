@@ -529,50 +529,64 @@ def reconcile_results(points, results) -> dict:
     }
 
 
-def matrix_conformance(tb: Testbench, points) -> dict:
+def matrix_conformance(tb: Testbench, points, required_supplies=None) -> dict:
     """Is this run the full PVT matrix, or a subset?
 
     A block's evidence convention should require the "corner matrix run"
     field to state the full matrix unless the record states why a subset was
     used; this returns what is missing so the caller can insist on a written
     justification instead of quietly recording a thinner run.
+
+    ``required_supplies`` (EXTENSION POINT) is a block's own absolute supply
+    axis -- the supply points a full matrix of this experiment must contain
+    -- in place of the generic ``nominal +/- 10 %`` triple. Such a bench
+    declares its required process names and temperatures in the testbench.
+    Omitted, the generic rule applies.
     """
     temps = {round(p.temp_c, 6) for p in points}
     supplies = {round(p.vdd, 6) for p in points}
     process = {p.corner.name for p in points}
 
-    required_temps = {round(t, 6) for t in DEFAULT_TEMPERATURES_C}
-    nominal = tb.nominal_supply_v
-    required_supplies = {
-        round(nominal * (1.0 - DEFAULT_SUPPLY_TOLERANCE), 6),
-        round(nominal, 6),
-        round(nominal * (1.0 + DEFAULT_SUPPLY_TOLERANCE), 6),
-    }
+    if required_supplies is not None:
+        required_process = set(tb.corners)
+        required_temps = {round(t, 6) for t in tb.temperatures_c}
+        required_voltages = {round(v, 6) for v in required_supplies}
+    else:
+        required_process = process
+        required_temps = {round(t, 6) for t in DEFAULT_TEMPERATURES_C}
+        nominal = tb.nominal_supply_v
+        required_voltages = {
+            round(nominal * (1.0 - DEFAULT_SUPPLY_TOLERANCE), 6),
+            round(nominal, 6),
+            round(nominal * (1.0 + DEFAULT_SUPPLY_TOLERANCE), 6),
+        }
 
     missing: list[str] = []
     if not required_temps <= temps:
         missing.append(
             "temperature: missing " + ", ".join(f"{t:g} C" for t in sorted(required_temps - temps))
         )
-    if not required_supplies <= supplies:
+    if not required_voltages <= supplies:
         missing.append(
-            "supply: missing " + ", ".join(f"{v:.2f} V" for v in sorted(required_supplies - supplies))
+            "supply: missing " + ", ".join(f"{v:.2f} V" for v in sorted(required_voltages - supplies))
         )
-    if len(process) < MIN_PROCESS_CORNERS:
+    if not required_process <= process:
+        missing.append("process: missing " + ", ".join(sorted(required_process - process)))
+    elif required_supplies is None and len(process) < MIN_PROCESS_CORNERS:
         missing.append(
             f"process: only {len(process)} corner(s) ({', '.join(sorted(process))}); "
             f"at least {MIN_PROCESS_CORNERS} expected"
         )
 
-    # Tuple coverage: every observed process must appear at every required
+    # Tuple coverage: every required process must appear at every required
     # temperature/supply, and the observed axes must form a full Cartesian
     # product (holes involving extra temperatures/supplies count too).
     tuples = {(p.corner.name, round(p.temp_c, 6), round(p.vdd, 6)) for p in points}
     expected = {
         (c, t, v)
-        for c in process
+        for c in (required_process | process)
         for t in (required_temps | temps)
-        for v in (required_supplies | supplies)
+        for v in (required_voltages | supplies)
     }
     coverage = _tuple_coverage(tuples, expected)
     if coverage["absent"]:
@@ -584,6 +598,27 @@ def matrix_conformance(tb: Testbench, points) -> dict:
             + (f", and {more} more" if more > 0 else "") + ")"
         )
     return {"full": not missing, "missing": missing, "coverage": coverage}
+
+
+def subset_reason_ok(tb, points, reason: str, required_supplies=None) -> bool:
+    """May this *recorded* run proceed, given its matrix coverage?
+
+    A run covering the full mandated PVT matrix (report.matrix_conformance)
+    needs no justification. A subset is only recorded with a nonblank
+    ``--subset-reason``; otherwise print the gaps and return False. Called
+    after point selection and before any workspace is allocated, bundle
+    reserved, or simulator worker launched. The reason documents an
+    intentional limitation -- the record still says "Subset of the mandated
+    PVT matrix" with its gaps; it is not upgraded to full-matrix evidence.
+    Disposable runs (--no-write / --sabotage) never reach this check.
+    """
+    matrix = matrix_conformance(tb, points, required_supplies)
+    if matrix["full"] or reason.strip():
+        return True
+    print("error: this run is a subset of the mandated PVT matrix ("
+          + "; ".join(matrix["missing"]) + "); a recorded subset needs "
+          "--subset-reason \"<why>\" (or explore it with --no-write)", file=sys.stderr)
+    return False
 
 
 def analyze_results(
@@ -638,12 +673,15 @@ def build_record(
     allow_unswept_axes: bool = False,
     toolchain: dict | None = None,
     evidence_dir: Path | None = None,
+    required_supplies=None,
 ) -> dict:
     """Assemble the record dict.
 
     ``evidence_dir`` is the record's reserved bundle (see
     :func:`reserve_record_id`); when given, the record names it and every
     point's ``deck`` / ``log`` is an experiment-relative path into it.
+    ``required_supplies`` is passed through to :func:`matrix_conformance`
+    (a block's absolute supply axis; see there).
     """
     analysis = analyze_results(tb, points, results, allow_unswept_axes=allow_unswept_axes)
     failures = analysis["failures"]
@@ -670,6 +708,9 @@ def build_record(
                  "description": point.corner.description}
             )
 
+    matrix_points = points
+    if required_supplies is not None:
+        matrix_points = [r.point for r in results if r.status == "ok"]
     return {
         "record_id": record_id,
         "experiment": tb.experiment,
@@ -680,7 +721,7 @@ def build_record(
         "supersedes": supersedes,
         "statistical_convention": statistical_convention,
         "subset_reason": subset_reason,
-        "matrix": matrix_conformance(tb, points),
+        "matrix": matrix_conformance(tb, matrix_points, required_supplies),
         "testbench": tb.provenance(),
         "environment": environment(pdk, ngspice, repo_root, git, toolchain),
         "evidence": extensions.as_dict(),
@@ -905,6 +946,15 @@ def render_markdown(record: dict) -> str:
                 line += f" — {point['message']}"
             lines.append(line)
 
+    columns = record.get("point_columns")
+    if columns:
+        lines += ["", "## Points", "", "| Point | " + " | ".join(columns) + " |",
+                  "|---|" + "---:|" * len(columns)]
+        for point in record["points"]:
+            if point["status"] == "ok":
+                values = [_fmt(point["measurements"].get(name)) for name in columns.values()]
+                lines.append(f"| {point['corner_id']} | " + " | ".join(values) + " |")
+
     lines += ["", "## Summary"]
     for name, stats in record["summary"].items():
         if stats.get("n", 0) == 0:
@@ -932,6 +982,8 @@ def render_markdown(record: dict) -> str:
     if toolchain.get("pinned"):
         state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
         lines.append(f"- Toolchain pins: **{state}**")
+        for drift in toolchain.get("drift", []):
+            lines.append(f"  - {drift['tool']}: expected {drift['pinned']}, found {drift['found']}")
     lines.append("")
     return "\n".join(lines)
 

@@ -11,6 +11,9 @@ is measurement, and `RON`, `VABS` and `DEV` stay proposed.
 |---|---|
 | `half_bridge/half_bridge.sch` | The half bridge: `XHS` (`sky130_fd_pr__pfet_g5v0d10v5`) and `XLS` (`sky130_fd_pr__nfet_g5v0d10v5`), ports `VIN SW HG LG VGND`. |
 | `half_bridge/half_bridge.spice` | The netlist derived from it, as an includable `.subckt` (the artifact every simulation runs). Generated; never edited by hand. |
+| `vdrv_clamp.sch` | The VDRV clamp (issue #25): the VIN-derived gate-drive rail targeting `VDRV ≤ 5.0 V` over `VIN` 3.0 to 5.5 V. |
+| `vdrv_clamp.sym` | Its hierarchical symbol with supply `VIN`, reference `VREF`, output `VDRV` and die return `VGND`, for the testbenches and later the top level. |
+| `vdrv_clamp.spice` | The netlist `klt netlist` derives from the schematic, committed so a record can pin it. |
 | `xschemrc` | Project rc file: puts the PDK's `libs.tech/xschem` on the symbol search path through `$PDK_ROOT`/`$PDK`, which `klt netlist --pdk` exports. |
 
 ## Regenerate the netlists
@@ -83,3 +86,177 @@ The pair's area is the DR-0001 §5.1 offset allocation bought with silicon:
 the library's Vth mismatch is `A/√(WL)` per device. Its characterization,
 the ranges it reaches, the costs of this size and the alternatives not committed are in
 [`sim/error_amp/README.md`](../sim/error_amp/README.md).
+
+## VDRV clamp (issue #25): design note
+
+Regenerate the netlist and check the committed one against the schematic:
+
+```
+klt netlist --block --relative-paths --pdk sky130A --rcfile design/xschemrc \
+    -o design/vdrv_clamp.spice design/vdrv_clamp.sch
+klt netlist --block --relative-paths --pdk sky130A --rcfile design/xschemrc \
+    --check -o design/vdrv_clamp.spice design/vdrv_clamp.sch   # exit 0 = match
+```
+
+Set `PDK_ROOT` to the parent of the pinned install (`~/.ciel` for
+`~/.ciel/sky130A`, see `sim/pdk.json`). The
+`--block` form emits an includable `.subckt` (no trailing `.end`), which
+`sim/harness/vdrv.py` copies verbatim into every VDRV testbench fragment, so
+the fragment a record freezes and snapshots *is* the DUT plus its stimulus.
+
+### What it must do
+
+Spec rows `DEV` / `VABS` (both still *Proposed*) and DR-0001 §3.1: the
+power-gate swing must never exceed 5.5 V and the design target is
+`VDRV <= 5.0 V` at **every** `VIN`, while `VIN` runs 3.0 to 5.5 V; the
+low-side gate swings ground to `VDRV` and the high-side PMOS gate swings
+`VIN` to `VIN − VDRV` (DR-0001 §3.2, no bootstrap). Any drop at `VIN` 3.0 V
+raises the switches' on-resistance, the binding point for `EFF-LOAD`.
+`sky130_fd_pr` ships no Zener device, so the clamp has to be built from
+transistors, resistors and a reference.
+
+### Options considered
+
+| Option | Why not |
+|---|---|
+| **Buffered resistive divider** `VDRV = k·VIN` | `k <= 0.909` to stay under 5.0 V at 5.5 V costs 0.27 V at `VIN` 3.0 V (2.73 V drive, about +11 % PMOS `R_on·W` from the DR-0001 appendix table), exactly where the drive binds. Rejected. |
+| **Shunt "Zener" with a series resistor** | The series element carries the 2 MHz gate-charge pulses: low enough not to droop at 3.0 V (ohms), it burns `(5.5 − 5.0)/R` at 5.5 V (hundreds of mA); high enough not to, it drops volts on every 13 to 40 mA gate edge. A diode-connected MOS string has no accuracy (+/-1 V over PVT). Rejected. |
+| **Series-pass regulator** (chosen) | A `pfet_g5v0d10v5` pass from `VIN`, an error amplifier comparing a feedback divider against the 1.20 V reference, and an on-die capacitor. Below about 5 V of `VIN` the amplifier rails low and the pass is an ohm-class switch (`VDRV` follows `VIN`, the 3.0 V drive is kept); above it the loop holds `VDRV = VREF·(1 + R_FA/R_FB) = 5.0 V`. Its price is speed: the amplifier must slew the pass gate out of saturation when `VIN` ramps through 5 V, and the loop needs a rail capacitor to be stiff and stable. Both are measured, not assumed: see the records and "Findings". |
+
+### Circuit
+
+```
+ VIN --> XM_PASS --> VDRV ----> XR_FA --> FB --> XR_FB --> VGND
+         ^                |                   |
+         |             XC_VDRV             (to OTA '+')
+      EA_OUT                |
+         ^                 vhs_lo = VIN - VDRV   (the HS driver's low rail, made by the driver)
+    OTA: M_IN1 (FB) / M_IN2 (VREF) PFET pair, M_TAIL, M_MIR1..4, M_MIRP1..2
+    Bias: R_BIAS, M_BIASN1 (diode), M_BIASN2 (x2), M_BIASP1 (diode)
+```
+
+- **Die ground.** The clamp has four pins: `VDRV VREF VIN VGND`. The
+  divider foot, the capacitor, the NFET sources and bodies and the resistor
+  substrate terminals all go to `VGND`, never to SPICE node 0, so a caller
+  connects them to the die ground behind its bond wires and `VREF` is
+  referred to the same node. The isolated benches tie `VGND` to 0. With
+  the earlier three-pin netlist, a +50 mV die return moved `VDRV` minus that
+  return from 5.009997 to 5.167984 V (`tt`/27 °C, `VIN` 5.5 V, review of
+  PR #33). `sim/tests/test_vdrv.py` repeats the two operating points on this
+  netlist and requires agreement within 0.1 mV.
+- **Which rail drives each switch.** The **low-side** gate driver is an
+  inverter between ground and `VDRV`. Its gate swings 0 to `VDRV` and
+  draws the LS turn-on charge from the clamp each cycle. The **high-side**
+  PMOS gate swings from `VIN` (off) to `VIN − VDRV` (on): its driver's low
+  rail is `VIN − VDRV`, a level-shifted copy of `VDRV` that the driver, not
+  the clamp, produces (the clamp output is ground-referenced; the records
+  report the HS drive as `VIN − vhs_lo` for the ideal copy). The HS gate
+  charge comes from `VIN` through the pull-up and leaves to ground through
+  the pull-down, so it does not flow through `VDRV`; the conservative
+  `rail-pulse` record draws both charges from the rail anyway and
+  `rail-pulse-ls` draws the LS charge alone.
+- **Devices.** Every device is `sky130_fd_pr__*_g5v0d10v5`: the pass, the
+  OTA's PMOS devices (sources at `VIN`), the OTA's NMOS mirrors (the pass
+  gate node reaches `VIN`), and the pull-down. No `*_01v8` device is in the
+  block. The records check every device's signed VGS, VGD, VDS and VBS
+  against the spec §0.6 windows over every run.
+- **Reused from `2AMLogic/sky130-ldo` at `e63c86f`** (`design/ldo_3v3in_1v8out.sch`):
+  the bias cell `R_BIAS` / `M_BIASN1` / `M_BIASN2` / `M_BIASP1` and the OTA
+  `M_TAIL` / `M_IN1` / `M_IN2` / `M_MIR1..4` / `M_MIRP1..2`, topology and
+  device sizes unchanged (`R_BIAS` lengthened 370 to 740 for a lower
+  quiescent current). **Not carried over**: the LDO's enable, soft-start,
+  current-limit and thermal cells (the clamp has no enable), and its Miller
+  compensation (`C_COMP` + `R_CZ` across the pass): the Miller capacitance
+  at the pass gate is the amplifier's slew load, and a slow turn-off is
+  exactly what lets `VDRV` follow a 1 V/µs ramp through 5 V. The xschem
+  netlist carries `ad/as/pd/ps/nrd/nrs`; the `nrd`/`nrs` squares these wide
+  devices get (0.003 to 0.7) were checked to move the operating point by
+  less than 0.01 % against the library defaults (DR-0001 appendix warns
+  about `nrd=nrs=1`, which these are not).
+- **What the circuit assumes** (all stated, none designed here):
+
+| Assumption | Value | Where it comes from |
+|---|---|---|
+| Reference `VREF` | 1.20 V, ideal | the sibling bandgap's nominal output; DR-0001 residual 1 says the block's 1.8 V reference has no ratified home, so the clamp takes the 1.20 V rail at its pin. Divider ratio `R_FA/R_FB = 519/164` gives `VDRV = 1.20 × 4.165 = 5.00 V`. |
+| Bias current | `I_BIAS = (VIN − V_NB)/R_BIAS`, 1.2 µA at 3.0 V to 2.5 µA at 5.5 V; OTA tail 4 × `I_BIAS` | `R_BIAS` = `res_xhigh_po` W 0.35 L 740, about 1.9 MΩ |
+| On-die rail capacitor | 100 pF MIM (`cap_mim_m3_1` 50 × 50 µm, MF 20 = 50 000 µm²), about 0.05 mm² at 2 fF/µm² (DR-0001 §4.1) | spec §0.2 lists no external `VDRV` capacitor; this is 8 % of the `AREA` budget |
+| Pass device | `XM_PASS` W 100 × mult 10 = 1.0 mm, L 0.5 µm; `R_on·W` 2.3 kΩ·µm (`tt`/27 °C) to 9.9 kΩ·µm (`ss`/125 °C) at 3.0 V, so 2.3 to 9.9 Ω fully on; about 2 pF of gate | DR-0001 §4.1 sizing and appendix screening |
+| Gate-charge load | One fixed turn-on charge per switch per 500 ns, with a 5 ns current plateau and 1 ps edges | [Power-stage record #24](../sim/powerstage/records/20261228-162445-d77d2e9.md#grid), matched by process, temperature and `VIN` |
+
+### Records (`sim/vdrv-clamp/records/`)
+
+All are append-only, run with `python3 -m harness.cli vdrv <experiment>`
+over the block's C-full grid (`tt,ff,ss,fs,sf` × −40/27/125 °C × `VIN`
+3.0/3.3/5.0/5.5 V) unless the record says fewer:
+
+| Record | Grid | What it gives |
+|---|---|---|
+| `vdrv-clamp-rail-dc` | 60 | No-load rail, quiescent current (bias + OTA + divider), every device terminal at the operating point. |
+| `vdrv-clamp-rail-pulse` | 60 | Rail min/max under both gate charges at 2 MHz (the conservative bound), the HS drive `VIN − vhs_lo`, the no-load window before it, every device terminal over the run. |
+| `vdrv-clamp-rail-pulse-ls` | 30 (`VIN` 3.0, 5.5 V) | The same with the LS charge alone, the charge the rail physically supplies. |
+| `vdrv-clamp-vin-startup` | 60 | 0 V to `VIN` at 1 V/µs: peak rail, time above 5.0 V and 5.5 V. |
+| `vdrv-clamp-vin-step` | 15 (`VIN` 5.5 V) | The 3.0 to 5.5 V step at 1 V/µs: the same, plus every device terminal. |
+
+The [record index](../sim/vdrv-clamp/records/README.md) gives the per-point
+charges, the timing and the integral checks. The power-stage bench used
+ideal drives of 3.0, 3.3, 5.0 and 5.0 V at `VIN` 3.0, 3.3, 5.0 and 5.5 V.
+The clamp bench holds each corresponding charge fixed throughout the run,
+including during rail droop. The two 5.0 V drive cases use separate
+measurements because the switch-node excursion depends on `VIN`.
+
+### Added on-resistance at VIN 3.0 V
+
+At `VIN` 3.0 V the [both-charge sweep](../sim/vdrv-clamp/records/20261228-205044-576b50f.md#points)
+reaches its minimum of **2.702275 V** at `ss`/125 °C. Both switches see
+the same drive magnitude. The 0.297725 V drop spans 0.59545 of the interval
+from 3.0 to 2.5 V in the DR-0001 appendix. For each switch, interpolate
+the width-normalized resistance `R_on·W` at that corner and divide by
+width in µm. The increment is `(R_on·W at 2.5 V − R_on·W at 3.0 V) × 0.59545 / W`.
+
+| Switch | `R_on·W` at 2.5 V (Ω·µm) | At 3.0 V (Ω·µm) | Slope (Ω·µm/V) | `R_on` at 3.0 V | Added at 2.702275 V | Total at minimum |
+|---|---:|---:|---:|---:|---:|---:|
+| HS PMOS, 30 000 µm | 11 934 | 9 899 | −4 070 | 330.0 mΩ | **40.4 mΩ** | 370.4 mΩ |
+| LS NMOS, 10 000 µm | 3 839 | 3 256 | −1 166 | 325.6 mΩ | **34.7 mΩ** | 360.3 mΩ |
+
+These are device estimates before extracted routing resistance. The appendix
+covers `tt`, `ss` and `ff`. The `sf` and `fs` points have rail measurements
+only. With LS alone the minimum is 2.904857 V at `sf`/125 °C, outside that
+table's process coverage.
+
+### Findings for a later decision record
+
+1. **Quiescent current is unallocated.** The clamp draws 3.0 to 12.7 µA from
+   `VIN` at no load (record `rail-dc`), against a DR-0001 §5.2 table that has
+   no line for it and already allocates 58 µA of the 60 µA `IQ` bound. With
+   the clamp the total is 61.0 to 70.7 µA, over the bound by 1.0 to 10.7 µA.
+2. **The 5.0 V target is missed in DC at `VIN` 5.5 V.** All 15 points at
+   5.5 V sit above it, from 5.0025 V (cold points of all five corners
+   are within 5 mV) to 5.0275 V (`fs`/125 °C). Every point at `VIN` 5.0 V and
+   below is at or under 5.0 V. The 5.5 V window is not exceeded in DC.
+3. **Both simulated ramps cross 5.5 V at all 15 points ending at 5.5 V.**
+   The peak excess at startup is about 0.45 to 51 µV, and on the line step
+   about 0.66 to 51 µV. At 1, 0.5 and 0.25 ns the same crossings appear.
+   The rail spends about 3.00 µs above 5.0 V. Above 5.5 V it spends about
+   0.92 to 1.42 µs at startup and 1.63 to 2.04 µs on the step. The
+   remaining 45 startup points stay below both thresholds. At no load the
+   divider discharges the rail. At the end of the measurement window the
+   5.5 V cases still read 5.488 to 5.494 V at startup and 5.493 to
+   5.500 V on the step. The record index gives the crossing-time brackets,
+   the open terminal comparisons and the scope of the numerical evidence.
+   [Ramp crossings](../sim/vdrv-clamp/records/README.md#ramp-crossings)
+4. **The 100 pF rail misses the loaded 5.0 V target at every 5.5 V point.**
+   With both gate charges the rail spans 2.702 to 3.000 V at `VIN` 3.0 V.
+   At 5.5 V it spans 2.767 to 5.499991 V, with 2.536 to 2.732 V peak to
+   peak across corners. LS alone gives 0.893 to 1.358 V peak to peak at
+   5.5 V. Both sweeps stay within the 5.5 V window.
+
+   For a 50 mV droop budget, the largest LS charge (81.21 pC at `ff`/125 °C)
+   gives `C = Q / ΔV` ≈ 1.62 nF, or 0.81 mm² at 2 fF/µm². This exceeds
+   the entire 0.65 mm² `AREA` budget. With both charges and zero recharge
+   between edges, the largest sum (340.40 pC at `ff`/125 °C, `VIN` 5.5 V)
+   gives 6.81 nF or 3.40 mm². These estimates assume the capacitor supplies
+   the entire pulse. Spec §0.2 provides no external `VDRV` capacitor.
+5. **The amplifier output is pulled below ground under the pulsed load**, to
+   −0.132446 V with both charges at `ss`/125 °C, `VIN` 3.3 V, and −0.042560 V
+   with LS alone at `sf`/125 °C, `VIN` 3.0 V. Both violate the §0.6 NFET VDS
+   window of `M_MIR2` and `M_EAPD`.

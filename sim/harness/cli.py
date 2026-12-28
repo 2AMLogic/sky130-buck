@@ -64,6 +64,7 @@ from . import buck as buck_mod
 from . import erroramp as erroramp_mod
 from . import powerstage as powerstage_mod
 from . import toolchain as toolchain_mod
+from . import vdrv as vdrv_mod
 from .corners import (
     Corner,
     CornerSelectionError,
@@ -87,7 +88,7 @@ from .report import (
     finalize_bundle,
     git_provenance,
     mark_incomplete,
-    matrix_conformance,
+    subset_reason_ok,
     reconcile_results,
     record_exists,
     reserve_record_id,
@@ -175,27 +176,6 @@ def _freeze_inputs(tb, destination: Path) -> bool:
               file=sys.stderr)
         return False
     return True
-
-
-def _subset_reason_ok(tb, points, reason: str) -> bool:
-    """May this *recorded* run proceed, given its matrix coverage?
-
-    A run covering the full mandated PVT matrix (report.matrix_conformance)
-    needs no justification. A subset is only recorded with a nonblank
-    ``--subset-reason``; otherwise print the gaps and return False. Called
-    after point selection and before any workspace is allocated, bundle
-    reserved, or simulator worker launched. The reason documents an
-    intentional limitation -- the record still says "Subset of the mandated
-    PVT matrix" with its gaps; it is not upgraded to full-matrix evidence.
-    Disposable runs (--no-write / --sabotage) never reach this check.
-    """
-    matrix = matrix_conformance(tb, points)
-    if matrix["full"] or reason.strip():
-        return True
-    print("error: this run is a subset of the mandated PVT matrix ("
-          + "; ".join(matrix["missing"]) + "); a recorded subset needs "
-          "--subset-reason \"<why>\" (or explore it with --no-write)", file=sys.stderr)
-    return False
 
 
 def _supersedes_ok(tb, supersedes: str) -> bool:
@@ -298,7 +278,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     except DuplicateArtifactError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    if not args.no_write and not _subset_reason_ok(tb, points, getattr(args, "subset_reason", "")):
+    if not args.no_write and not subset_reason_ok(tb, points, getattr(args, "subset_reason", "")):
         return 2
     args.supersedes = (args.supersedes or "").strip()
     if not args.no_write and not _supersedes_ok(tb, args.supersedes):
@@ -665,6 +645,24 @@ def cmd_smoke(args: argparse.Namespace) -> int:
     )
 
 
+def cmd_vdrv(args: argparse.Namespace) -> int:
+    """Run one VDRV-clamp experiment (sim/vdrv-clamp/, design/vdrv_clamp.sch)
+    over its declared grid and write its append-only record."""
+    corners = parse_corner_list(args.corners) if args.corners is not None else None
+    return vdrv_mod.run_experiment(
+        args.experiment,
+        jobs=args.jobs,
+        corners=corners,
+        no_write=args.no_write,
+        workdir=args.workdir or None,
+        allow_toolchain_drift=args.allow_toolchain_drift,
+        backend=args.backend,
+        capacity_wait_s=args.wait_for_capacity,
+        supersedes=args.supersedes.strip(),
+        subset_reason=args.subset_reason.strip(),
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sim-harness", description=__doc__)
     parser.add_argument("--version", action="version", version=f"sim-harness-core {HARNESS_VERSION}")
@@ -782,6 +780,25 @@ def build_parser() -> argparse.ArgumentParser:
                          help="exit 1 instead of skipping when the pinned PDK or ngspice "
                               "is not installed")
     p_smoke.set_defaults(func=cmd_smoke)
+
+    p_vdrv = sub.add_parser("vdrv", help="run a VDRV-clamp experiment (sim/vdrv-clamp/) "
+                                          "over the C-full VIN grid and record it; one of "
+                                          + ", ".join(vdrv_mod.EXPERIMENTS))
+    p_vdrv.add_argument("experiment", choices=tuple(vdrv_mod.EXPERIMENTS))
+    p_vdrv.add_argument("--corners", default=None,
+                        help="comma-separated process corners (default: tt,ff,ss,fs,sf)")
+    p_vdrv.add_argument("--jobs", type=_int_at_least(1), default=1)
+    p_vdrv.add_argument("--workdir", default="",
+                        help="parent directory for this run's scratch workspace "
+                             "(default: sim/vdrv-clamp/_build/)")
+    p_vdrv.add_argument("--no-write", action="store_true", help="simulate but write no record")
+    p_vdrv.add_argument("--allow-toolchain-drift", action="store_true")
+    p_vdrv.add_argument("--backend", choices=("batch", "local"), default="batch",
+                        help="batch: klt sim on the Spot fleet (default); local: ngspice here")
+    p_vdrv.add_argument("--wait-for-capacity", type=_int_at_least(0), default=600)
+    p_vdrv.add_argument("--supersedes", default="", help="id of the record this run supersedes")
+    p_vdrv.add_argument("--subset-reason", default="", help="why a reduced grid is being recorded")
+    p_vdrv.set_defaults(func=cmd_vdrv)
 
     return parser
 

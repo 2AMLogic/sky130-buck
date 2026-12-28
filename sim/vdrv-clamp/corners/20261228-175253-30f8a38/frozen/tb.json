@@ -1,0 +1,584 @@
+{
+ "checks": [
+  "iq_a",
+  "q_hs_1_error_pc",
+  "q_hs_2_error_pc",
+  "q_hs_3_error_pc",
+  "q_hs_4_error_pc",
+  "q_hs_5_error_pc",
+  "q_hs_6_error_pc",
+  "q_ls_1_error_pc",
+  "q_ls_2_error_pc",
+  "q_ls_3_error_pc",
+  "q_ls_4_error_pc",
+  "q_ls_5_error_pc",
+  "q_ls_6_error_pc",
+  "vdrv_dc_v",
+  "vdrv_loaded_peak_v",
+  "vdrv_max_v",
+  "vdrv_min_v",
+  "vdrv_peak_v",
+  "xm_biasn1_vbs_max",
+  "xm_biasn1_vbs_min",
+  "xm_biasn1_vds_max",
+  "xm_biasn1_vds_min",
+  "xm_biasn1_vgd_max",
+  "xm_biasn1_vgd_min",
+  "xm_biasn1_vgs_max",
+  "xm_biasn1_vgs_min",
+  "xm_biasn2_vbs_max",
+  "xm_biasn2_vbs_min",
+  "xm_biasn2_vds_max",
+  "xm_biasn2_vds_min",
+  "xm_biasn2_vgd_max",
+  "xm_biasn2_vgd_min",
+  "xm_biasn2_vgs_max",
+  "xm_biasn2_vgs_min",
+  "xm_biasp1_vbs_max",
+  "xm_biasp1_vbs_min",
+  "xm_biasp1_vds_max",
+  "xm_biasp1_vds_min",
+  "xm_biasp1_vgd_max",
+  "xm_biasp1_vgd_min",
+  "xm_biasp1_vgs_max",
+  "xm_biasp1_vgs_min",
+  "xm_eapd_vbs_max",
+  "xm_eapd_vbs_min",
+  "xm_eapd_vds_max",
+  "xm_eapd_vds_min",
+  "xm_eapd_vgd_max",
+  "xm_eapd_vgd_min",
+  "xm_eapd_vgs_max",
+  "xm_eapd_vgs_min",
+  "xm_in1_vbs_max",
+  "xm_in1_vbs_min",
+  "xm_in1_vds_max",
+  "xm_in1_vds_min",
+  "xm_in1_vgd_max",
+  "xm_in1_vgd_min",
+  "xm_in1_vgs_max",
+  "xm_in1_vgs_min",
+  "xm_in2_vbs_max",
+  "xm_in2_vbs_min",
+  "xm_in2_vds_max",
+  "xm_in2_vds_min",
+  "xm_in2_vgd_max",
+  "xm_in2_vgd_min",
+  "xm_in2_vgs_max",
+  "xm_in2_vgs_min",
+  "xm_mir1_vbs_max",
+  "xm_mir1_vbs_min",
+  "xm_mir1_vds_max",
+  "xm_mir1_vds_min",
+  "xm_mir1_vgd_max",
+  "xm_mir1_vgd_min",
+  "xm_mir1_vgs_max",
+  "xm_mir1_vgs_min",
+  "xm_mir2_vbs_max",
+  "xm_mir2_vbs_min",
+  "xm_mir2_vds_max",
+  "xm_mir2_vds_min",
+  "xm_mir2_vgd_max",
+  "xm_mir2_vgd_min",
+  "xm_mir2_vgs_max",
+  "xm_mir2_vgs_min",
+  "xm_mir3_vbs_max",
+  "xm_mir3_vbs_min",
+  "xm_mir3_vds_max",
+  "xm_mir3_vds_min",
+  "xm_mir3_vgd_max",
+  "xm_mir3_vgd_min",
+  "xm_mir3_vgs_max",
+  "xm_mir3_vgs_min",
+  "xm_mir4_vbs_max",
+  "xm_mir4_vbs_min",
+  "xm_mir4_vds_max",
+  "xm_mir4_vds_min",
+  "xm_mir4_vgd_max",
+  "xm_mir4_vgd_min",
+  "xm_mir4_vgs_max",
+  "xm_mir4_vgs_min",
+  "xm_mirp1_vbs_max",
+  "xm_mirp1_vbs_min",
+  "xm_mirp1_vds_max",
+  "xm_mirp1_vds_min",
+  "xm_mirp1_vgd_max",
+  "xm_mirp1_vgd_min",
+  "xm_mirp1_vgs_max",
+  "xm_mirp1_vgs_min",
+  "xm_mirp2_vbs_max",
+  "xm_mirp2_vbs_min",
+  "xm_mirp2_vds_max",
+  "xm_mirp2_vds_min",
+  "xm_mirp2_vgd_max",
+  "xm_mirp2_vgd_min",
+  "xm_mirp2_vgs_max",
+  "xm_mirp2_vgs_min",
+  "xm_pass_vbs_max",
+  "xm_pass_vbs_min",
+  "xm_pass_vds_max",
+  "xm_pass_vds_min",
+  "xm_pass_vgd_max",
+  "xm_pass_vgd_min",
+  "xm_pass_vgs_max",
+  "xm_pass_vgs_min",
+  "xm_tail_vbs_max",
+  "xm_tail_vbs_min",
+  "xm_tail_vds_max",
+  "xm_tail_vds_min",
+  "xm_tail_vgd_max",
+  "xm_tail_vgd_min",
+  "xm_tail_vgs_max",
+  "xm_tail_vgs_min"
+ ],
+ "claim": "VDRV rail of design/vdrv_clamp.sch under a 2 MHz pulsed load modelling both gate charges. Each point uses turn-on charge from powerstage record 20261228-162445-d77d2e9 (#24) at matching process, temperature and VIN, drive min(VIN, 5 V). The charge stays fixed when the rail droops, correcting the earlier C x instantaneous VDRV load. Fixed current Q/(plateau + rise) for 5 ns with 1 ps edges, HS at 1 us, LS at 1.25 us, repeated every 500 ns. Each sensed current integral must match Q within 0.1 pC. Peak over all loaded cycles graded against both 5.0 V and 5.5 V. VDRV and VIN minus VDRV min/max over the last 4 of 6 cycles after the load starts at 1 us; no-load rail and quiescent current over the 1 us before it; every clamp device's signed terminals over the whole run against spec sec. 0.6. VREF is an ideal 1.2 V.",
+ "corners": [
+  "tt",
+  "ff",
+  "ss",
+  "fs",
+  "sf"
+ ],
+ "description": "VDRV clamp: rail under the 2 MHz gate-charge load, C-full",
+ "dut": "design/vdrv_clamp.spice",
+ "dut_sha256": "d36e8678005fb2bdb0e3158307f8eba0050d61a348a72d11c85ca947f3eb88f5",
+ "evidence": {
+  "data_provenance": "simulated: ngspice over the pinned sky130 models, design/vdrv_clamp.spice verbatim",
+  "extra": {
+   "dut_netlist": "design/vdrv_clamp.spice (klt netlist --block of design/vdrv_clamp.sch)",
+   "dut_sha256": "d36e8678005fb2bdb0e3158307f8eba0050d61a348a72d11c85ca947f3eb88f5",
+   "fragment_sha256_covers": "DUT block + stimulus: the frozen fragment is the DUT verbatim plus the bench",
+   "gate_charge_source": "sim/powerstage/records/20261228-162445-d77d2e9.md"
+  },
+  "notes": [
+   "VREF is an ideal 1.20 V source: the block's own reference is not designed yet (DR-0001 residual 1).",
+   "The high-side gate drive is reported as VIN minus the HS low rail, here the ideal level-shifted copy of VDRV (v(vin)-v(vdrv))."
+  ],
+  "record_kind": "characterization"
+ },
+ "measure": [
+  "hs_drive_max_v",
+  "hs_drive_min_v",
+  "iq_a",
+  "iq_switch_a",
+  "q_hs_1_error_pc",
+  "q_hs_1_pc",
+  "q_hs_2_error_pc",
+  "q_hs_2_pc",
+  "q_hs_3_error_pc",
+  "q_hs_3_pc",
+  "q_hs_4_error_pc",
+  "q_hs_4_pc",
+  "q_hs_5_error_pc",
+  "q_hs_5_pc",
+  "q_hs_6_error_pc",
+  "q_hs_6_pc",
+  "q_hs_target_pc",
+  "q_ls_1_error_pc",
+  "q_ls_1_pc",
+  "q_ls_2_error_pc",
+  "q_ls_2_pc",
+  "q_ls_3_error_pc",
+  "q_ls_3_pc",
+  "q_ls_4_error_pc",
+  "q_ls_4_pc",
+  "q_ls_5_error_pc",
+  "q_ls_5_pc",
+  "q_ls_6_error_pc",
+  "q_ls_6_pc",
+  "q_ls_target_pc",
+  "vdrv_dc_v",
+  "vdrv_hs_1_start_v",
+  "vdrv_hs_2_start_v",
+  "vdrv_hs_3_start_v",
+  "vdrv_hs_4_start_v",
+  "vdrv_hs_5_start_v",
+  "vdrv_hs_6_start_v",
+  "vdrv_loaded_peak_v",
+  "vdrv_ls_1_start_v",
+  "vdrv_ls_2_start_v",
+  "vdrv_ls_3_start_v",
+  "vdrv_ls_4_start_v",
+  "vdrv_ls_5_start_v",
+  "vdrv_ls_6_start_v",
+  "vdrv_max_v",
+  "vdrv_mean_v",
+  "vdrv_min_v",
+  "vdrv_noload_max_v",
+  "vdrv_noload_min_v",
+  "vdrv_peak_v",
+  "vhs_lo_max_v",
+  "vhs_lo_min_v",
+  "vhs_lo_noload_max_v",
+  "vhs_lo_noload_min_v",
+  "xm_biasn1_vbs_max",
+  "xm_biasn1_vbs_min",
+  "xm_biasn1_vds_max",
+  "xm_biasn1_vds_min",
+  "xm_biasn1_vgd_max",
+  "xm_biasn1_vgd_min",
+  "xm_biasn1_vgs_max",
+  "xm_biasn1_vgs_min",
+  "xm_biasn2_vbs_max",
+  "xm_biasn2_vbs_min",
+  "xm_biasn2_vds_max",
+  "xm_biasn2_vds_min",
+  "xm_biasn2_vgd_max",
+  "xm_biasn2_vgd_min",
+  "xm_biasn2_vgs_max",
+  "xm_biasn2_vgs_min",
+  "xm_biasp1_vbs_max",
+  "xm_biasp1_vbs_min",
+  "xm_biasp1_vds_max",
+  "xm_biasp1_vds_min",
+  "xm_biasp1_vgd_max",
+  "xm_biasp1_vgd_min",
+  "xm_biasp1_vgs_max",
+  "xm_biasp1_vgs_min",
+  "xm_eapd_vbs_max",
+  "xm_eapd_vbs_min",
+  "xm_eapd_vds_max",
+  "xm_eapd_vds_min",
+  "xm_eapd_vgd_max",
+  "xm_eapd_vgd_min",
+  "xm_eapd_vgs_max",
+  "xm_eapd_vgs_min",
+  "xm_in1_vbs_max",
+  "xm_in1_vbs_min",
+  "xm_in1_vds_max",
+  "xm_in1_vds_min",
+  "xm_in1_vgd_max",
+  "xm_in1_vgd_min",
+  "xm_in1_vgs_max",
+  "xm_in1_vgs_min",
+  "xm_in2_vbs_max",
+  "xm_in2_vbs_min",
+  "xm_in2_vds_max",
+  "xm_in2_vds_min",
+  "xm_in2_vgd_max",
+  "xm_in2_vgd_min",
+  "xm_in2_vgs_max",
+  "xm_in2_vgs_min",
+  "xm_mir1_vbs_max",
+  "xm_mir1_vbs_min",
+  "xm_mir1_vds_max",
+  "xm_mir1_vds_min",
+  "xm_mir1_vgd_max",
+  "xm_mir1_vgd_min",
+  "xm_mir1_vgs_max",
+  "xm_mir1_vgs_min",
+  "xm_mir2_vbs_max",
+  "xm_mir2_vbs_min",
+  "xm_mir2_vds_max",
+  "xm_mir2_vds_min",
+  "xm_mir2_vgd_max",
+  "xm_mir2_vgd_min",
+  "xm_mir2_vgs_max",
+  "xm_mir2_vgs_min",
+  "xm_mir3_vbs_max",
+  "xm_mir3_vbs_min",
+  "xm_mir3_vds_max",
+  "xm_mir3_vds_min",
+  "xm_mir3_vgd_max",
+  "xm_mir3_vgd_min",
+  "xm_mir3_vgs_max",
+  "xm_mir3_vgs_min",
+  "xm_mir4_vbs_max",
+  "xm_mir4_vbs_min",
+  "xm_mir4_vds_max",
+  "xm_mir4_vds_min",
+  "xm_mir4_vgd_max",
+  "xm_mir4_vgd_min",
+  "xm_mir4_vgs_max",
+  "xm_mir4_vgs_min",
+  "xm_mirp1_vbs_max",
+  "xm_mirp1_vbs_min",
+  "xm_mirp1_vds_max",
+  "xm_mirp1_vds_min",
+  "xm_mirp1_vgd_max",
+  "xm_mirp1_vgd_min",
+  "xm_mirp1_vgs_max",
+  "xm_mirp1_vgs_min",
+  "xm_mirp2_vbs_max",
+  "xm_mirp2_vbs_min",
+  "xm_mirp2_vds_max",
+  "xm_mirp2_vds_min",
+  "xm_mirp2_vgd_max",
+  "xm_mirp2_vgd_min",
+  "xm_mirp2_vgs_max",
+  "xm_mirp2_vgs_min",
+  "xm_pass_vbs_max",
+  "xm_pass_vbs_min",
+  "xm_pass_vds_max",
+  "xm_pass_vds_min",
+  "xm_pass_vgd_max",
+  "xm_pass_vgd_min",
+  "xm_pass_vgs_max",
+  "xm_pass_vgs_min",
+  "xm_tail_vbs_max",
+  "xm_tail_vbs_min",
+  "xm_tail_vds_max",
+  "xm_tail_vds_min",
+  "xm_tail_vgd_max",
+  "xm_tail_vgd_min",
+  "xm_tail_vgs_max",
+  "xm_tail_vgs_min"
+ ],
+ "name": "vdrv-clamp-rail-pulse-both",
+ "netlist": "vdrv_rail_pulse_both.spice",
+ "netlist_provenance": "schematic (design/vdrv_clamp.spice, klt netlist of design/vdrv_clamp.sch, copied verbatim into the fragment)",
+ "params": {
+  "fsw": 2000000.0,
+  "td_hs": 1e-06,
+  "td_ls": 1.2499999999999999e-06,
+  "tedge": 5e-09,
+  "trise": 1e-12
+ },
+ "point_params": {
+  "ff_-40c_3.00v": {
+   "q_hs_pc": 141.34604790344218,
+   "q_ls_pc": 45.21080454909099
+  },
+  "ff_-40c_3.30v": {
+   "q_hs_pc": 157.94892856103235,
+   "q_ls_pc": 50.406890306723305
+  },
+  "ff_-40c_5.00v": {
+   "q_hs_pc": 252.28396187632913,
+   "q_ls_pc": 79.97377555543898
+  },
+  "ff_-40c_5.50v": {
+   "q_hs_pc": 255.52756044102435,
+   "q_ls_pc": 79.97382716464166
+  },
+  "ff_125c_3.00v": {
+   "q_hs_pc": 145.31907129908018,
+   "q_ls_pc": 46.629695681887064
+  },
+  "ff_125c_3.30v": {
+   "q_hs_pc": 161.87973677598492,
+   "q_ls_pc": 51.7889260133591
+  },
+  "ff_125c_5.00v": {
+   "q_hs_pc": 255.87253020913093,
+   "q_ls_pc": 81.20583557938224
+  },
+  "ff_125c_5.50v": {
+   "q_hs_pc": 259.1905826874415,
+   "q_ls_pc": 81.20582472541541
+  },
+  "ff_27c_3.00v": {
+   "q_hs_pc": 143.38927828023304,
+   "q_ls_pc": 45.136624314338505
+  },
+  "ff_27c_3.30v": {
+   "q_hs_pc": 159.97530817089458,
+   "q_ls_pc": 50.31721287357983
+  },
+  "ff_27c_5.00v": {
+   "q_hs_pc": 254.12190713675542,
+   "q_ls_pc": 79.82172668304709
+  },
+  "ff_27c_5.50v": {
+   "q_hs_pc": 257.40640578178585,
+   "q_ls_pc": 79.82172687214376
+  },
+  "fs_-40c_3.00v": {
+   "q_hs_pc": 139.61207516561177,
+   "q_ls_pc": 44.05266364951074
+  },
+  "fs_-40c_3.30v": {
+   "q_hs_pc": 155.9590698949968,
+   "q_ls_pc": 49.15576199929059
+  },
+  "fs_-40c_5.00v": {
+   "q_hs_pc": 248.91294976752806,
+   "q_ls_pc": 78.21444954108892
+  },
+  "fs_-40c_5.50v": {
+   "q_hs_pc": 252.00422204709963,
+   "q_ls_pc": 78.21449312174163
+  },
+  "fs_125c_3.00v": {
+   "q_hs_pc": 143.77152327790205,
+   "q_ls_pc": 45.43075599769832
+  },
+  "fs_125c_3.30v": {
+   "q_hs_pc": 160.12702628598484,
+   "q_ls_pc": 50.4931970985632
+  },
+  "fs_125c_5.00v": {
+   "q_hs_pc": 252.78893593357597,
+   "q_ls_pc": 79.38926939489687
+  },
+  "fs_125c_5.50v": {
+   "q_hs_pc": 255.905188757412,
+   "q_ls_pc": 79.38925346998136
+  },
+  "fs_27c_3.00v": {
+   "q_hs_pc": 141.7555761596093,
+   "q_ls_pc": 44.00143532135037
+  },
+  "fs_27c_3.30v": {
+   "q_hs_pc": 158.11118785840324,
+   "q_ls_pc": 49.08716934190642
+  },
+  "fs_27c_5.00v": {
+   "q_hs_pc": 250.89969212812613,
+   "q_ls_pc": 78.07664344745791
+  },
+  "fs_27c_5.50v": {
+   "q_hs_pc": 253.9959749275622,
+   "q_ls_pc": 78.0766362228624
+  },
+  "sf_-40c_3.00v": {
+   "q_hs_pc": 135.9199018675644,
+   "q_ls_pc": 44.578529560710415
+  },
+  "sf_-40c_3.30v": {
+   "q_hs_pc": 152.2952289286253,
+   "q_ls_pc": 49.68920225768555
+  },
+  "sf_-40c_5.00v": {
+   "q_hs_pc": 245.17374334989748,
+   "q_ls_pc": 78.76927447845095
+  },
+  "sf_-40c_5.50v": {
+   "q_hs_pc": 248.34737147110425,
+   "q_ls_pc": 78.7693372984415
+  },
+  "sf_125c_3.00v": {
+   "q_hs_pc": 139.4291727349457,
+   "q_ls_pc": 45.970287663189794
+  },
+  "sf_125c_3.30v": {
+   "q_hs_pc": 155.76362642783604,
+   "q_ls_pc": 51.045346058390344
+  },
+  "sf_125c_5.00v": {
+   "q_hs_pc": 248.42402531748834,
+   "q_ls_pc": 79.97887314285252
+  },
+  "sf_125c_5.50v": {
+   "q_hs_pc": 251.55669115961658,
+   "q_ls_pc": 79.97886274409983
+  },
+  "sf_27c_3.00v": {
+   "q_hs_pc": 137.59607742031943,
+   "q_ls_pc": 44.48875557803619
+  },
+  "sf_27c_3.30v": {
+   "q_hs_pc": 153.94853290331412,
+   "q_ls_pc": 49.5844971745125
+  },
+  "sf_27c_5.00v": {
+   "q_hs_pc": 246.7400272174936,
+   "q_ls_pc": 78.60359029846231
+  },
+  "sf_27c_5.50v": {
+   "q_hs_pc": 249.84822699431584,
+   "q_ls_pc": 78.60359542000838
+  },
+  "ss_-40c_3.00v": {
+   "q_hs_pc": 134.30292169127168,
+   "q_ls_pc": 43.459816771334005
+  },
+  "ss_-40c_3.30v": {
+   "q_hs_pc": 150.44665250756145,
+   "q_ls_pc": 48.4850039565611
+  },
+  "ss_-40c_5.00v": {
+   "q_hs_pc": 242.08831633763333,
+   "q_ls_pc": 77.09755541402659
+  },
+  "ss_-40c_5.50v": {
+   "q_hs_pc": 245.051650488418,
+   "q_ls_pc": 77.09760616681756
+  },
+  "ss_125c_3.00v": {
+   "q_hs_pc": 138.09668297746427,
+   "q_ls_pc": 44.8508453847285
+  },
+  "ss_125c_3.30v": {
+   "q_hs_pc": 154.20954621699263,
+   "q_ls_pc": 49.836698343003704
+  },
+  "ss_125c_5.00v": {
+   "q_hs_pc": 245.58198342321808,
+   "q_ls_pc": 78.29082409396757
+  },
+  "ss_125c_5.50v": {
+   "q_hs_pc": 248.63571809252906,
+   "q_ls_pc": 78.29080701440728
+  },
+  "ss_27c_3.00v": {
+   "q_hs_pc": 136.1008450154095,
+   "q_ls_pc": 43.40413700580985
+  },
+  "ss_27c_3.30v": {
+   "q_hs_pc": 152.3045869594406,
+   "q_ls_pc": 48.41251543217602
+  },
+  "ss_27c_5.00v": {
+   "q_hs_pc": 243.85025420124379,
+   "q_ls_pc": 76.95796391953833
+  },
+  "ss_27c_5.50v": {
+   "q_hs_pc": 246.82530082300522,
+   "q_ls_pc": 76.95795737344261
+  },
+  "tt_-40c_3.00v": {
+   "q_hs_pc": 137.69513109035296,
+   "q_ls_pc": 44.29767250689581
+  },
+  "tt_-40c_3.30v": {
+   "q_hs_pc": 154.06969668848464,
+   "q_ls_pc": 49.40479773404032
+  },
+  "tt_-40c_5.00v": {
+   "q_hs_pc": 246.89379681322148,
+   "q_ls_pc": 78.47443880535647
+  },
+  "tt_-40c_5.50v": {
+   "q_hs_pc": 250.13001825524336,
+   "q_ls_pc": 78.4744900164693
+  },
+  "tt_125c_3.00v": {
+   "q_hs_pc": 141.59866020507812,
+   "q_ls_pc": 45.70610714579728
+  },
+  "tt_125c_3.30v": {
+   "q_hs_pc": 157.92632742148476,
+   "q_ls_pc": 50.775200301483856
+  },
+  "tt_125c_5.00v": {
+   "q_hs_pc": 250.58811113564548,
+   "q_ls_pc": 79.69069458880821
+  },
+  "tt_125c_5.50v": {
+   "q_hs_pc": 253.72341760127887,
+   "q_ls_pc": 79.69068083903717
+  },
+  "tt_27c_3.00v": {
+   "q_hs_pc": 139.6210552008316,
+   "q_ls_pc": 44.23321476943126
+  },
+  "tt_27c_3.30v": {
+   "q_hs_pc": 156.01239572986535,
+   "q_ls_pc": 49.324242638199095
+  },
+  "tt_27c_5.00v": {
+   "q_hs_pc": 248.7853207113848,
+   "q_ls_pc": 78.3291342015972
+  },
+  "tt_27c_5.50v": {
+   "q_hs_pc": 251.8542110161065,
+   "q_ls_pc": 78.32913071795448
+  }
+ },
+ "temperatures_c": [
+  -40.0,
+  27.0,
+  125.0
+ ]
+}
