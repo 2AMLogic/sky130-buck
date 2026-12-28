@@ -1,0 +1,93 @@
+* sky130-buck error-amplifier characterization bench (circuit fragment).
+*
+* Characterizes the design/ error amplifier (design/error_amp/error_amp.spice,
+* included ahead of this fragment by harness/erroramp.py) on the pinned
+* combined library: input-referred offset, DC gain, unity-gain bandwidth,
+* phase margin, output swing, input common-mode range and supply current.
+* NOT a spec claim and NOT the converter: no PWM comparator, no reference,
+* no divider. DR-0001 section 5.1 / 5.2 allocations are compared in Python.
+*
+* Three copies of the amplifier, each on its own supply source so the main
+* copy's current is read alone:
+*
+*   Xdut   the measured copy: unity-gain DC feedback. The output returns to
+*          the inverting input through Rfb (1e9 ohm, no DC current: the gate
+*          draws none) and the level-shift source Vshift (0 V at the nominal
+*          point; the swing sweep drives it), so the output sits at the input
+*          common mode plus the offset. Both inputs sit at vcm (0.6 V, the
+*          DR-0001 section 5.1 tap).
+*
+*          AC: the series source Vac at the non-inverting input, the
+*          inverting input at AC ground through Cgnd (1 F: a short against
+*          the network's megohms, open at DC), so v(out)/v(ac) is the
+*          open-loop gain with the operating point intact. The output drives
+*          the feedback arm of the representative type-III network of issue
+*          #26 (rz + 1/sC1 in parallel with C2, from COMP to the inverting
+*          input), which the converter's loop holds at AC ground as Cgnd does.
+*
+*          Swing: the output commanded through Vshift, -0.6 V to 1.8 V, the
+*          inputs held at the tap.
+*
+*   Xic1, Xic2  the input-range copies, the sky130-opamp ICMR bench (its
+*          DR-003 criterion): the output of each is held at mid-rail by an
+*          inverting unity-gain loop (Rin = Rf) while both its inputs sit at
+*          the swept common mode:
+*              Bsrc forces  v(src) = 2*v(inp) - vdd_val/2
+*              inn = (src + out)/2
+*          => out - vdd_val/2 = 2*(inn - inp) = 2*vid
+*          so the output never leaves mid-rail while the loop has gain, and
+*          a change of vid can only come from the input stage. Xic2's common
+*          mode is Xic1's plus dv (10 mV), so
+*              k = |vid2 - vid1| / dv = |out2 - out1| / (2*dv)
+*          measures the local common-mode sensitivity while both copies
+*          regulate at mid-rail. harness/erroramp.py checks regulation,
+*          local DC CMRR and tail current on each row of the vcm1 sweep.
+*
+* Bias: Ibias, an ideal sink of i_bias from each IBIAS pin, through a 0 V
+* sense source so the main copy's current is read as i(vbsense). The design's
+* bias input is a PMOS diode (XPB1), so the bias current is drawn out of the
+* pin, and that current is part of the amplifier's supply current.
+*
+* Voltage domain (CLAUDE.md): every device in the included netlist is a
+* 1.8 V core sky130_fd_pr device on VDDC, which is vdd_val here (the
+* harness sweeps 1.71 / 1.80 / 1.89 V). The ground port is VSS.
+*
+* The saturation criterion of the swing and the nominal operating point read
+* the main copy's devices' own quantities (VDS, VGS, VTH); ngspice keeps
+* those as swept vectors only when they are named on a netlist-level .save
+* card, which must list the node voltages too ("all"); the input-range
+* copy's tail and pair currents are saved the same way, for the tail-current
+* criterion (harness/erroramp.py).
+.save all @m.xdut.xm1.msky130_fd_pr__pfet_01v8[vds] @m.xdut.xm1.msky130_fd_pr__pfet_01v8[vgs] @m.xdut.xm1.msky130_fd_pr__pfet_01v8[vth] @m.xdut.xm2.msky130_fd_pr__pfet_01v8[vds] @m.xdut.xm2.msky130_fd_pr__pfet_01v8[vgs] @m.xdut.xm2.msky130_fd_pr__pfet_01v8[vth] @m.xdut.xm3.msky130_fd_pr__nfet_01v8[vds] @m.xdut.xm3.msky130_fd_pr__nfet_01v8[vgs] @m.xdut.xm3.msky130_fd_pr__nfet_01v8[vth] @m.xdut.xm4.msky130_fd_pr__nfet_01v8[vds] @m.xdut.xm4.msky130_fd_pr__nfet_01v8[vgs] @m.xdut.xm4.msky130_fd_pr__nfet_01v8[vth] @m.xdut.xm5.msky130_fd_pr__pfet_01v8[vds] @m.xdut.xm5.msky130_fd_pr__pfet_01v8[vgs] @m.xdut.xm5.msky130_fd_pr__pfet_01v8[vth] @m.xdut.xm6.msky130_fd_pr__nfet_01v8[vds] @m.xdut.xm6.msky130_fd_pr__nfet_01v8[vgs] @m.xdut.xm6.msky130_fd_pr__nfet_01v8[vth] @m.xdut.xp7.msky130_fd_pr__pfet_01v8[vds] @m.xdut.xp7.msky130_fd_pr__pfet_01v8[vgs] @m.xdut.xp7.msky130_fd_pr__pfet_01v8[vth] @m.xic1.xm5.msky130_fd_pr__pfet_01v8[id] @m.xic1.xm1.msky130_fd_pr__pfet_01v8[id] @m.xic1.xm2.msky130_fd_pr__pfet_01v8[id]
+
+* ---- main copy: offset, AC gain, swing ------------------------------------
+Vdd vdd 0 {vdd_val}
+Vcm cm 0 {vcm}
+Vac inp cm DC 0 AC 1
+Rfb out fb {r_fb}
+Vshift fb inn 0
+Cgnd inn 0 {c_gnd}
+Xdut vdd 0 inp inn out ibias error_amp
+Vbsense ibias ibias_s 0
+Ibias ibias_s 0 {i_bias}
+
+* Representative type-III network, feedback arm (COMP -> inverting input).
+Rz3 comp_z out {rz_ohm}
+C13 comp_z inn {c1_f}
+C23 out inn {c2_f}
+
+* ---- input-range copies (sky130-opamp ICMR bench) -------------------------
+Vcm1 inp1 0 {vcm}
+Vcm2 inp2 inp1 {dv_cm}
+Bsrc1 src1 0 V={2*v(inp1) - vdd_val/2}
+Bsrc2 src2 0 V={2*v(inp2) - vdd_val/2}
+Vdd1 vdd1 0 {vdd_val}
+Vdd2 vdd2 0 {vdd_val}
+Rin1 src1 inn1 {r_loop}
+Rf1  out1 inn1 {r_loop}
+Rin2 src2 inn2 {r_loop}
+Rf2  out2 inn2 {r_loop}
+Xic1 vdd1 0 inp1 inn1 out1 ibias1 error_amp
+Xic2 vdd2 0 inp2 inn2 out2 ibias2 error_amp
+Ibias1 ibias1 0 {i_bias}
+Ibias2 ibias2 0 {i_bias}

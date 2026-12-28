@@ -1,0 +1,25 @@
+* sky130-buck error-amplifier offset mismatch bench (circuit fragment).
+*
+* The measured copy of sim/error_amp/testbench/erroramp.spice alone: the
+* unity-gain-feedback buffer at vcm = 0.6 V with its type-III feedback arm,
+* on its own supply and bias sources. The characterization bench's two
+* input-range copies are independent subcircuits on their own supplies and
+* do not enter the operating point of this one, so the offset v(OUT) - v(INP)
+* read here is the characterization bench's `vos_v`. They are left out so
+* each of the 2N decks of the mismatch cell is the operating point alone.
+* The same file's header says what the configuration is and why.
+Vdd vdd 0 {vdd_val}
+Vcm cm 0 {vcm}
+Vac inp cm DC 0 AC 1
+Rfb out fb {r_fb}
+Vshift fb inn 0
+Cgnd inn 0 {c_gnd}
+Xdut vdd 0 inp inn out ibias error_amp
+Vbsense ibias ibias_s 0
+Ibias ibias_s 0 {i_bias}
+
+* Representative type-III network, feedback arm (COMP -> inverting input).
+Rz3 comp_z out {rz_ohm}
+C13 comp_z inn {c1_f}
+C23 out inn {c2_f}
+

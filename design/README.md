@@ -13,10 +13,12 @@ is measurement, and `RON`, `VABS` and `DEV` stay proposed.
 | `half_bridge/half_bridge.spice` | The netlist derived from it, as an includable `.subckt` (the artifact every simulation runs). Generated; never edited by hand. |
 | `xschemrc` | Project rc file: puts the PDK's `libs.tech/xschem` on the symbol search path through `$PDK_ROOT`/`$PDK`, which `klt netlist --pdk` exports. |
 
-## Regenerate the netlist
+## Regenerate the netlists
 
 ```
 klt netlist design/half_bridge/half_bridge.sch -o design/half_bridge/half_bridge.spice \
+    --block --pdk sky130A --rcfile design/xschemrc --relative-paths --canonical-wrap
+klt netlist design/error_amp/error_amp.sch -o design/error_amp/error_amp.spice \
     --block --pdk sky130A --rcfile design/xschemrc --relative-paths --canonical-wrap
 ```
 
@@ -29,8 +31,9 @@ temporary directory and compares: exit `0` is `match`, exit `3` is
 `drifted`. That is the staleness gate, and `sim/tests/test_powerstage.py`
 runs it both ways: the committed netlist matches its schematic from any
 directory, and a copy of the schematic with one multiplier changed reports
-`drifted` with the changed card in the diff. Re-run the command without
-`--check` after any schematic change, and commit both.
+`drifted` with the changed card in the diff.
+`sim/tests/test_erroramp.py` runs the same gate on `error_amp`. Re-run the
+command without `--check` after any schematic change, and commit both.
 
 ## Sizing
 
@@ -60,4 +63,23 @@ of them.
 
 The ground port is `VGND`, not `GND`: ngspice folds a node named `gnd` onto
 the global ground inside a subcircuit, which would bypass the bench's
-current-sense source in the LS source path.
+current-sense source in the LS source path. `error_amp` uses `VSS` for the
+same reason.
+
+## Error amplifier sizing
+
+| Device | Role | Model | Finger × nf × m | L | Area |
+|---|---|---|---|---|---|
+| `XM1`, `XM2` | input pair (PMOS) | `sky130_fd_pr__pfet_01v8` | 2 µm × 240 × 1 = 480 µm | 1.5 µm | 720 µm² each |
+| `XM3`, `XM4` | mirror load (NMOS) | `sky130_fd_pr__nfet_01v8` | 7 µm × 1 × 1 | 10 µm | 70 µm² each |
+| `XM5` | tail (PMOS, ×4) | `sky130_fd_pr__pfet_01v8` | 5 µm × 2 × 4 | 2 µm | 80 µm² |
+| `XPB1` | bias diode (PMOS, ×1) | `sky130_fd_pr__pfet_01v8` | 5 µm × 2 × 1 | 2 µm | 20 µm² |
+| `XM6` | second stage (NMOS common source) | `sky130_fd_pr__nfet_01v8` | 5 µm × 2 × 1 = 10 µm | 1 µm | 10 µm² |
+| `XP7` | second-stage source (PMOS, ×4) | `sky130_fd_pr__pfet_01v8` | 5 µm × 2 × 4 | 2 µm | 80 µm² |
+| `XRz` | Miller resistor | `sky130_fd_pr__res_high_po_1p41` | L = 20 µm (≈ 4.86 kΩ) | | |
+| `XCc` | Miller capacitor | `sky130_fd_pr__cap_mim_m3_1` | 50 × 50 µm (≈ 5.0 pF) | | |
+
+The pair's area is the DR-0001 §5.1 offset allocation bought with silicon:
+the library's Vth mismatch is `A/√(WL)` per device. Its characterization,
+the ranges it reaches, the costs of this size and the alternatives not committed are in
+[`sim/error_amp/README.md`](../sim/error_amp/README.md).
