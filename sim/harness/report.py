@@ -550,12 +550,12 @@ def matrix_conformance(tb: Testbench, points, required_supplies=None) -> dict:
     if required_supplies is not None:
         required_process = set(tb.corners)
         required_temps = {round(t, 6) for t in tb.temperatures_c}
-        required_supplies = {round(v, 6) for v in required_supplies}
+        required_voltages = {round(v, 6) for v in required_supplies}
     else:
         required_process = process
         required_temps = {round(t, 6) for t in DEFAULT_TEMPERATURES_C}
         nominal = tb.nominal_supply_v
-        required_supplies = {
+        required_voltages = {
             round(nominal * (1.0 - DEFAULT_SUPPLY_TOLERANCE), 6),
             round(nominal, 6),
             round(nominal * (1.0 + DEFAULT_SUPPLY_TOLERANCE), 6),
@@ -566,9 +566,9 @@ def matrix_conformance(tb: Testbench, points, required_supplies=None) -> dict:
         missing.append(
             "temperature: missing " + ", ".join(f"{t:g} C" for t in sorted(required_temps - temps))
         )
-    if not required_supplies <= supplies:
+    if not required_voltages <= supplies:
         missing.append(
-            "supply: missing " + ", ".join(f"{v:.2f} V" for v in sorted(required_supplies - supplies))
+            "supply: missing " + ", ".join(f"{v:.2f} V" for v in sorted(required_voltages - supplies))
         )
     if not required_process <= process:
         missing.append("process: missing " + ", ".join(sorted(required_process - process)))
@@ -586,7 +586,7 @@ def matrix_conformance(tb: Testbench, points, required_supplies=None) -> dict:
         (c, t, v)
         for c in (required_process | process)
         for t in (required_temps | temps)
-        for v in (required_supplies | supplies)
+        for v in (required_voltages | supplies)
     }
     coverage = _tuple_coverage(tuples, expected)
     if coverage["absent"]:
@@ -598,6 +598,27 @@ def matrix_conformance(tb: Testbench, points, required_supplies=None) -> dict:
             + (f", and {more} more" if more > 0 else "") + ")"
         )
     return {"full": not missing, "missing": missing, "coverage": coverage}
+
+
+def subset_reason_ok(tb, points, reason: str, required_supplies=None) -> bool:
+    """May this *recorded* run proceed, given its matrix coverage?
+
+    A run covering the full mandated PVT matrix (report.matrix_conformance)
+    needs no justification. A subset is only recorded with a nonblank
+    ``--subset-reason``; otherwise print the gaps and return False. Called
+    after point selection and before any workspace is allocated, bundle
+    reserved, or simulator worker launched. The reason documents an
+    intentional limitation -- the record still says "Subset of the mandated
+    PVT matrix" with its gaps; it is not upgraded to full-matrix evidence.
+    Disposable runs (--no-write / --sabotage) never reach this check.
+    """
+    matrix = matrix_conformance(tb, points, required_supplies)
+    if matrix["full"] or reason.strip():
+        return True
+    print("error: this run is a subset of the mandated PVT matrix ("
+          + "; ".join(matrix["missing"]) + "); a recorded subset needs "
+          "--subset-reason \"<why>\" (or explore it with --no-write)", file=sys.stderr)
+    return False
 
 
 def analyze_results(
@@ -961,6 +982,8 @@ def render_markdown(record: dict) -> str:
     if toolchain.get("pinned"):
         state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
         lines.append(f"- Toolchain pins: **{state}**")
+        for drift in toolchain.get("drift", []):
+            lines.append(f"  - {drift['tool']}: expected {drift['pinned']}, found {drift['found']}")
     lines.append("")
     return "\n".join(lines)
 

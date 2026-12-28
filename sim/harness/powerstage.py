@@ -533,22 +533,41 @@ def submit_batch(tb, pdk, points, bundle: Path, workspace: Path, capacity_wait_s
     return results, report
 
 
-def batch_toolchain(report: dict, pins) -> list[str]:
-    """Drift between the fleet worker's PDK stamp and engine and the pins, as
-    ``toolchain.check`` reports it (empty: conforms). Fails closed: a report
-    without a worker stamp or engine version is a drift of its own."""
+def batch_environment(report: dict, pins: dict) -> tuple[dict, str, list[toolchain_mod.Drift]]:
+    """Read and check the worker versions used for simulation and provenance."""
     remote = (report.get("environment") or {}).get("remote") or {}
     worker = remote.get("worker_environment") or {}
-    pdk = worker.get("pdk") or {}
-    version = pdk.get("stamp_text") if isinstance(pdk, dict) else None
+    pdk = worker.get("pdk")
+    if not isinstance(pdk, dict):
+        pdk = {}
+    version = pdk.get("stamp_text") or "unknown"
     comparison = worker.get("pdk_stamp_comparison") or {}
-    if comparison.get("status") == "mismatch" and version:
-        version = f"{version} (worker reports mismatch)"
-    engines = sorted({str(u["engine_version"]) for u in report.get("units", []) if u.get("engine_version")})
-    engine = engines[0] if engines else ""
-    if engine and "ngspice-" not in engine:
-        engine = f"ngspice-{engine}"
-    return toolchain_mod.check(version or "unknown", engine or "ngspice-0", sys.version.split()[0], pins)
+    checked_version = version
+    if comparison.get("status") == "mismatch":
+        checked_version = f"{version} (worker reports mismatch)"
+    provenance = {
+        "name": "sky130", "variant": pdk.get("variant", "unknown"),
+        "version": version, "discovered_via": "klt sim worker",
+    }
+    engines = set()
+    for unit in report.get("units", []):
+        engine = str(unit.get("engine_version") or "unknown")
+        if engine != "unknown" and "ngspice-" not in engine:
+            engine = f"ngspice-{engine}"
+        engines.add(engine)
+    ngspice = ", ".join(sorted(engines)) or "unknown"
+    drifts = toolchain_mod.check(checked_version, ngspice, sys.version.split()[0], pins)
+    if len(engines) > 1:
+        drifts.append(toolchain_mod.Drift(
+            tool="ngspice", pinned="one worker version", found=ngspice,
+            detail="fleet units report different engine versions"))
+    return provenance, ngspice, drifts
+
+
+def batch_toolchain(report: dict, pins) -> list[toolchain_mod.Drift]:
+    """Return the fleet drift checks for the power-stage run."""
+    _, _, drifts = batch_environment(report, pins)
+    return drifts
 
 
 def _excerpt(data: dict[str, list[float]], params: dict) -> str:

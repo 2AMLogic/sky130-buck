@@ -293,11 +293,6 @@ def run_point(
     if log_dir != workdir:
         kept_deck = log_dir / deck_path.name
         kept_deck.write_text(deck_text)
-    refs = {
-        "deck": kept_deck.name, "log": log_path.name,
-        "deck_path": kept_deck, "log_path": log_path,
-    }
-
     started = time.monotonic()
     try:
         proc = subprocess.run(
@@ -328,12 +323,25 @@ def run_point(
             point=point,
             status="error",
             seconds=elapsed,
-            **refs,
+            deck=kept_deck.name, log=log_path.name,
+            deck_path=kept_deck, log_path=log_path,
             message=f"ngspice timed out after {timeout_s}s",
         )
     elapsed = time.monotonic() - started
     log_path.write_text(output)
 
+    return judge_output(tb, point, output, returncode, elapsed, kept_deck, log_path)
+
+
+def judge_output(
+    tb: Testbench, point: PvtPoint, output: str, returncode: int | None,
+    seconds: float, deck_path: Path, log_path: Path,
+) -> PointResult:
+    """Apply the same ngspice exit, log and measurement checks on every backend."""
+    refs = {
+        "deck": deck_path.name, "log": log_path.name,
+        "deck_path": deck_path, "log_path": log_path,
+    }
     measurements = parse_measurements(output)
     missing = [name for name in tb.measure if name not in measurements]
     first_error = next(
@@ -369,7 +377,7 @@ def run_point(
             status="failed",
             measurements=measurements,
             missing=missing,
-            seconds=elapsed,
+            seconds=seconds,
             **refs,
             message=message,
         )
@@ -378,7 +386,7 @@ def run_point(
         point=point,
         status="ok",
         measurements=measurements,
-        seconds=elapsed,
+        seconds=seconds,
         **refs,
     )
 

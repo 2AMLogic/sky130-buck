@@ -54,7 +54,9 @@ logs in scratch. It skips the evidence bundle and record. Both modes use
 `sim/spiceinit` and return a nonzero status on missing tools, incomplete
 runs or failed limits. The [VDRV record index](vdrv-clamp/records/README.md)
 lists each experiment's VIN points. Full coverage requires all five process
-corners and all three temperatures at each of those voltages.
+corners and all three temperatures at each of those voltages. To record a
+smaller grid with `--corners`, supply `--subset-reason` with the reason for
+the reduced coverage.
 
 ## Corner wiring
 

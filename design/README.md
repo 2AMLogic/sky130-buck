@@ -70,13 +70,14 @@ current-sense source in the LS source path.
 Regenerate the netlist and check the committed one against the schematic:
 
 ```
-klt netlist --block --relative-paths --symbol-path <PDK>/libs.tech/xschem \
+klt netlist --block --relative-paths --pdk sky130A --rcfile design/xschemrc \
     -o design/vdrv_clamp.spice design/vdrv_clamp.sch
-klt netlist --block --relative-paths --symbol-path <PDK>/libs.tech/xschem \
+klt netlist --block --relative-paths --pdk sky130A --rcfile design/xschemrc \
     --check -o design/vdrv_clamp.spice design/vdrv_clamp.sch   # exit 0 = match
 ```
 
-`<PDK>` is the pinned install (`~/.ciel/sky130A`, `sim/pdk.json`). The
+Set `PDK_ROOT` to the parent of the pinned install (`~/.ciel` for
+`~/.ciel/sky130A`, see `sim/pdk.json`). The
 `--block` form emits an includable `.subckt` (no trailing `.end`), which
 `sim/harness/vdrv.py` copies verbatim into every VDRV testbench fragment, so
 the fragment a record freezes and snapshots *is* the DUT plus its stimulus.

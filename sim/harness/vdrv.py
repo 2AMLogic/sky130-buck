@@ -59,11 +59,13 @@ from .report import (
     analyze_results,
     describe_failure,
     mark_incomplete,
+    record_exists,
     reserve_record_id,
+    subset_reason_ok,
     write_netlist_snapshot,
     write_record,
 )
-from .runner import PointResult, compose_deck, parse_measurements, run_grid, absolute_path
+from .runner import PointResult, compose_deck, judge_output, run_grid, absolute_path
 from .testbench import Testbench, freeze, validate_netlist
 
 REPO_DIR = Path(__file__).resolve().parent.parent.parent
@@ -265,7 +267,7 @@ def rail_checks() -> dict[str, dict]:
         "vdrv_max_v": {"max": VGS_LIMIT_V, "description": "spec 0.6 power-gate window, upper end (5.5 V)"},
         "vdrv_loaded_peak_v": {"max": VDRV_TARGET_V, "description": "DEV/VABS design target over all loaded cycles"},
         "vdrv_min_v": {"min": 2.5, "description": "reported floor for the 3.0 V drive (the binding R_on point)"},
-        "vdrv_peak_v": {"max": VGS_LIMIT_V, "description": "spec 0.6 power-gate window over the transient, upper end (5.5 V)"},
+        "vdrv_excess_v": {"max": 0.0, "description": "spec 0.6 peak VDRV minus the 5.5 V ceiling"},
         "iq_a": {"max": IQ_BOUND_A - IQ_ALLOCATED_A,
                  "description": "DR-0001 5.2: the unallocated remainder of the 60 uA IQ bound"},
     }
@@ -331,6 +333,12 @@ class _Lines:
     def let(self, name: str, expr: str) -> None:
         """An intermediate vector (not itself a measurement)."""
         self.lets.append(f"let {name} = {expr}")
+
+    def rail_peak(self, start: float, end: float) -> None:
+        """Subtract the ceiling on the waveform before ngspice rounds MAX."""
+        self.let("rail_excess", f"v(vdrv) - {VGS_LIMIT_V:g}")
+        self.add(*_meas("vdrv_excess_v", "MAX", "rail_excess", start, end))
+        self.add(*_meas("vdrv_peak_v", "MAX", "v(vdrv)", start, end))
 
     def all(self) -> list[str]:
         """The control block: analysis, then every ``let`` (vector definitions
@@ -433,7 +441,7 @@ def _pulse_experiment(load: str) -> Testbench:
     lines.add(*_meas("iq_a", "AVG", "i(Vvin)", t_noload0, T_LOAD_START_S, sign=-1.0))
     lines.add(*_meas("vdrv_noload_min_v", "MIN", "v(vdrv)", t_noload0, T_LOAD_START_S))
     lines.add(*_meas("vdrv_noload_max_v", "MAX", "v(vdrv)", t_noload0, T_LOAD_START_S))
-    lines.add(*_meas("vdrv_peak_v", "MAX", "v(vdrv)", T_LOAD_START_S, t_end))
+    lines.rail_peak(T_LOAD_START_S, t_end)
     # Grade the same loaded peak against the design target and the device window.
     lines.exprs["vdrv_loaded_peak_v"] = "vdrv_peak_v"
     lines.add(*_meas("vdrv_min_v", "MIN", "v(vdrv)", t_meas0, t_end))
@@ -492,6 +500,9 @@ def _checks_for(lines: _Lines, devices: list[dict]) -> dict[str, dict]:
     """The rail rows an experiment measures (a row nothing measures would be
     skipped silently by the grader) plus every device's terminal rows."""
     measured = set(lines.exprs)
+    if "vdrv_excess_v" in measured:
+        # The full transient peak covers the narrower steady-state window.
+        measured.discard("vdrv_max_v")
     return {
         **{k: v for k, v in rail_checks().items() if k in measured},
         **terminal_checks(devices),
@@ -579,7 +590,7 @@ def _ramp_experiment(mode: str) -> Testbench:
         netlist = "vdrv_vin_step.spice"
     lines = _Lines("set wr_singlescale", f"tran {RAMP_STEP_S:g} {t_end:g} 0 {RAMP_STEP_S:g}")
     lines.add(*_meas("vdrv_settled_v", "FIND", "v(vdrv)", t_ramp0 - 0.1e-6))
-    lines.add(*_meas("vdrv_peak_v", "MAX", "v(vdrv)", 0.0, t_end))
+    lines.rail_peak(0.0, t_end)
     lines.add(*_meas("vdrv_min_v", "MIN", "v(vdrv)", t_ramp0, t_end))
     lines.add(*_meas("vdrv_end_v", "FIND", "v(vdrv)", t_end - 0.05e-6))
     lines.add(*_above("v(vdrv)", VDRV_TARGET_V, "t_above_5v0_s", t_end))
@@ -627,7 +638,7 @@ def _tb(**fields) -> Testbench:
         "dut": "design/vdrv_clamp.spice", "dut_sha256": dut_sha256(),
         "evidence": {
             "record_kind": "characterization",
-            "data_provenance": "simulated: ngspice over the pinned sky130 models, design/vdrv_clamp.spice verbatim",
+            "data_provenance": "simulated: ngspice over sky130 models, design/vdrv_clamp.spice verbatim",
             "extra": {
                 "dut_netlist": "design/vdrv_clamp.spice (klt netlist --block of design/vdrv_clamp.sch)",
                 "dut_sha256": dut_sha256(),
@@ -639,6 +650,11 @@ def _tb(**fields) -> Testbench:
             ],
         },
     }
+    if "vdrv_excess_v" in fields["measure"]:
+        manifest["evidence"]["notes"].append(
+            "The 5.5 V check uses the maximum of VDRV minus 5.5 V before ngspice "
+            "rounds the scalar peak. A positive vdrv_excess_v fails even when "
+            "vdrv_peak_v prints as 5.5 V.")
     if "point_params" in fields:
         manifest["point_params"] = fields["point_params"]
         manifest["evidence"]["extra"]["gate_charge_source"] = f"sim/powerstage/records/{POWERSTAGE_RECORD}.md"
@@ -676,21 +692,14 @@ def grid_for(experiment: str, corners=None) -> list[PvtPoint]:
 
 
 def _judge(tb, point, unit: dict, log: str, deck_path: Path, log_path: Path) -> PointResult:
-    """One fleet unit as a point result, held to the local runner's bar: a
-    clean exit, every measurement present and finite."""
-    measurements = parse_measurements(log)
-    missing = [n for n in tb.measure if n not in measurements]
-    nonfinite = [n for n, v in measurements.items() if not math.isfinite(v)]
-    status, message = "ok", ""
-    if unit["status"] != "pass" or missing or nonfinite:
-        status = "failed"
-        message = (f"klt sim unit {unit['status']} exit {unit.get('exit_code')}; "
-                   f"missing {missing}; nonfinite {nonfinite}")
-    return PointResult(
-        point=point, status=status, measurements=measurements, missing=missing,
-        seconds=unit.get("duration_s") or 0.0, deck=deck_path.name, log=log_path.name,
-        deck_path=deck_path, log_path=log_path, message=message,
-    )
+    """A fleet unit must pass both the simulator checks and the fleet checks."""
+    result = judge_output(tb, point, log, unit.get("exit_code"),
+                          unit.get("duration_s") or 0.0, deck_path, log_path)
+    if unit["status"] != "pass":
+        result.status = "failed"
+        reason = f"klt sim unit {unit['status']}"
+        result.message = f"{reason}: {result.message}" if result.message else reason
+    return result
 
 
 def submit_batch(tb, pdk: Pdk, points, bundle: Path, workspace: Path,
@@ -758,6 +767,7 @@ def run_experiment(
     backend: str = "batch",
     capacity_wait_s: int = 600,
     supersedes: str = "",
+    subset_reason: str = "",
     out=None,
 ) -> int:
     """Run one experiment over its grid and write its append-only record.
@@ -802,7 +812,9 @@ def run_experiment(
         print(f"error: {pdk.model_lib} declares no .lib section(s) {', '.join(missing)}", file=sys.stderr)
         return 1
 
-    if supersedes and not (EXPERIMENT_DIR / "records" / f"{supersedes}.md").is_file():
+    if not no_write and not subset_reason_ok(tb, points, subset_reason, AXIS_VIN[experiment]):
+        return 2
+    if supersedes and not record_exists(EXPERIMENT_DIR, supersedes):
         print(f"error: --supersedes {supersedes!r} names no record", file=sys.stderr)
         return 2
     started = _dt.datetime.now(_dt.timezone.utc)
@@ -820,7 +832,9 @@ def run_experiment(
             results = run_grid(tb, pdk, points, workspace, jobs=jobs, num_threads=1, log_dir=bundle)
         else:
             results, report = submit_batch(tb, pdk, points, bundle, workspace, capacity_wait_s)
-            drifts = powerstage.batch_toolchain(report, toolchain_mod.load_pins(powerstage.SIM_DIR))
+            pins = toolchain_mod.load_pins(powerstage.SIM_DIR)
+            worker_pdk, ngspice, drifts = powerstage.batch_environment(report, pins)
+            toolchain = toolchain_mod.summary(drifts, pins, allowed=allow_toolchain_drift)
             if drifts and not allow_toolchain_drift:
                 if not no_write:
                     mark_incomplete(bundle, "fleet toolchain drift: " + toolchain_mod.format_drifts(drifts))
@@ -842,8 +856,10 @@ def run_experiment(
             tb, pdk, points, results, ngspice, REPO_DIR, record_id,
             started.isoformat(), wall, claim=tb.claim, git=git, toolchain=toolchain,
             evidence_dir=bundle, required_supplies=AXIS_VIN[experiment],
-            supersedes=supersedes,
+            supersedes=supersedes, subset_reason=subset_reason.strip(),
         )
+        if backend == "batch":
+            record["environment"]["pdk"] = worker_pdk
         if tb.point_params:
             record["point_columns"] = {
                 "No-load VDRV (V)": "vdrv_dc_v", "No-load HS low (V)": "vhs_lo_noload_min_v",

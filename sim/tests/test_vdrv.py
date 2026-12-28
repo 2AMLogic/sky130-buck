@@ -14,7 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness import buck, vdrv
+from harness import buck, cli, runner, vdrv
 from harness.corners import PvtPoint
 from harness.pdk import Pdk
 from harness.report import analyze_results, matrix_conformance
@@ -199,6 +199,23 @@ class GridTests(unittest.TestCase):
                 self.assertFalse(matrix_conformance(tb, points)["full"])
         self.assertEqual(len(vdrv.grid_for("rail-dc", ["tt", "ss"])), 24)
 
+    def test_generic_recording_gate_requires_three_processes(self):
+        tb = vdrv.EXPERIMENTS["rail-dc"]()
+        tb.supply_tolerance = 0.1
+        with mock.patch.object(cli, "load", return_value=tb), \
+                mock.patch.object(cli, "_resolve_pdk"), \
+                mock.patch.object(cli, "_toolchain_preflight", return_value=("ngspice-47", {})), \
+                mock.patch.object(cli, "_allocate_workspace", return_value=None) as allocate, \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+            for corners in ("tt", "tt,ss"):
+                err.truncate(0)
+                err.seek(0)
+                self.assertEqual(cli.main(["run", "bench", "--corners", corners]), 2)
+                self.assertIn("at least 3 expected", err.getvalue())
+                allocate.assert_not_called()
+            cli.main(["run", "bench", "--corners", "tt,ss,ff"])
+            allocate.assert_called_once()
+
     def test_unknown_experiment(self) -> None:
         with self.assertRaises(KeyError):
             vdrv.grid_for("nope")
@@ -270,11 +287,80 @@ class PulseTests(unittest.TestCase):
         analysis = analyze_results(self.both, [point], [result])
         self.assertEqual({f["measurement"] for f in analysis["failures"]},
                          {"vdrv_loaded_peak_v", "q_hs_5_error_pc"})
-        self.assertEqual(self.both.checks["vdrv_peak_v"]["max"], 5.5)
+        self.assertEqual(self.both.checks["vdrv_excess_v"]["max"], 0.0)
         self.assertEqual(self.both.checks["vdrv_loaded_peak_v"]["max"], 5.0)
 
 
 class RunTests(unittest.TestCase):
+    def test_fleet_and_local_reject_simulator_errors_with_complete_measurements(self):
+        tb = vdrv.EXPERIMENTS["rail-dc"]()
+        point = vdrv.grid_for("rail-dc")[0]
+        log = "".join(f"m_{name} = 0\n" for name in tb.measure)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pdk = Pdk("sky130", root, "sky130A", "test", "models.spice")
+            for code, diagnostic in ((0, "Error: no such plot named bad"), (1, "")):
+                with self.subTest(code=code):
+                    output = log + diagnostic
+                    proc = mock.Mock(stdout=output, stderr="", returncode=code)
+                    with mock.patch.object(runner.subprocess, "run", return_value=proc):
+                        local = runner.run_point(tb, pdk, point, root)
+                    fleet = vdrv._judge(tb, point, {"status": "pass", "exit_code": code},
+                                        output, root / "deck", root / "log")
+                    self.assertEqual(local.status, "failed")
+                    self.assertEqual(fleet.status, local.status)
+                    self.assertEqual(fleet.message, local.message)
+                    self.assertEqual(fleet.measurements, local.measurements)
+                    self.assertFalse(fleet.missing)
+
+    def test_recording_gate_and_worker_provenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "records").mkdir()
+            (root / "records" / "README.md").touch()
+            pdk = Pdk("sky130", root, "sky130A", "test", "models.spice")
+            pdk.model_lib.write_text("".join(f".lib {c}\n.endl {c}\n" for c in buck.PROCESS_CORNERS))
+            points = vdrv.grid_for("rail-dc")
+            results = [PointResult(p, "ok", {"vdrv_dc_v": 3.0}) for p in points]
+            worker = {"pdk": {"variant": "sky130A", "stamp_text": "worker revision"}}
+            report = {
+                "environment": {"remote": {"worker_environment": worker}},
+                "units": [{"engine_version": "46"} for p in points],
+            }
+            with mock.patch.object(vdrv, "EXPERIMENT_DIR", root), \
+                    mock.patch.object(vdrv, "TESTBENCH_DIR", root / "testbench"), \
+                    mock.patch.object(buck, "resolve_environment", return_value=(pdk, "ngspice-47", {})), \
+                    mock.patch.object(vdrv, "submit_batch", return_value=(results, report)) as batch, \
+                    mock.patch("sys.stderr", new_callable=io.StringIO):
+                options = dict(out=io.StringIO(), workdir=root)
+                self.assertEqual(vdrv.run_experiment("rail-dc", supersedes="README", **options), 2)
+                self.assertEqual(vdrv.run_experiment("rail-dc", corners=["tt", "ss", "ff"], **options), 2)
+                self.assertFalse((root / "corners").exists())
+                batch.assert_not_called()
+                self.assertEqual(vdrv.run_experiment("rail-dc", **options), 3)
+                self.assertFalse(list((root / "records").glob("2*.md")))
+                self.assertEqual(vdrv.run_experiment("rail-dc", allow_toolchain_drift=True, **options), 0)
+                record, = (root / "records").glob("2*.md")
+                text = record.read_text()
+                self.assertIn("Full PVT matrix.", text)
+                self.assertIn("ngspice: ngspice-46", text)
+                self.assertIn("worker revision, via klt sim worker", text)
+                self.assertIn("Toolchain pins: **DRIFTED**", text)
+                self.assertNotIn("ngspice-47", text)
+
+                subset = [r for r in results if r.point.corner.name == "tt"]
+                worker["pdk"]["stamp_text"] = vdrv.toolchain_mod.load_pins()["pdk_version"]
+                report["units"] = [{"engine_version": "47"} for _ in subset]
+                batch.return_value = (subset, report)
+                self.assertEqual(vdrv.run_experiment(
+                    "rail-dc", corners=["tt"], subset_reason="typical corner replay",
+                    supersedes=record.stem, **options), 0)
+                replacement, = set((root / "records").glob("2*.md")) - {record}
+                text = replacement.read_text()
+                self.assertIn(f"**Supersedes**: {record.stem}", text)
+                self.assertIn("Justification: typical corner replay", text)
+                self.assertIn("Toolchain pins: **satisfied**", text)
+
     def test_missing_simulator_is_an_error_even_without_a_record(self):
         with mock.patch.object(buck, "resolve_environment", side_effect=buck.SmokeSkip("ngspice missing")):
             out = io.StringIO()
@@ -291,7 +377,7 @@ class RunTests(unittest.TestCase):
             with mock.patch.object(buck, "resolve_environment", return_value=(pdk, "ngspice-47", {})), \
                     mock.patch.object(vdrv, "run_grid", return_value=results) as local, \
                     mock.patch.object(vdrv, "submit_batch", return_value=(results, {})) as batch, \
-                    mock.patch.object(vdrv.powerstage, "batch_toolchain", return_value=[]), \
+                    mock.patch.object(vdrv.powerstage, "batch_environment", return_value=({}, "ngspice-47", [])), \
                     mock.patch.object(vdrv, "reserve_record_id") as reserve:
                 options = dict(corners=["tt"], no_write=True, workdir=root, out=io.StringIO())
                 self.assertEqual(vdrv.run_experiment("rail-dc", backend="batch", **options), 0)
@@ -307,6 +393,18 @@ class RunTests(unittest.TestCase):
 
 
 class RailChecksTests(unittest.TestCase):
+    def test_signed_peak_grades_the_rounded_startup_boundary(self):
+        tb = vdrv.EXPERIMENTS["vin-startup"]()
+        point = vdrv.grid_for("vin-startup", ["fs"])[-1]
+        self.assertEqual(point.corner_id, "fs_125c_5.50v")
+        self.assertIn("let rail_excess = v(vdrv) - 5.5", tb.analyses)
+        self.assertIn("meas tran vdrv_excess_v MAX rail_excess FROM=0 TO=8.5e-06", tb.analyses)
+        for excess in (4.528053e-7, 0.0, -4.528053e-7):
+            with self.subTest(excess=excess):
+                result = PointResult(point, "ok", {"vdrv_peak_v": 5.5, "vdrv_excess_v": excess})
+                analysis = analyze_results(tb, [point], [result], allow_unswept_axes=True)
+                self.assertEqual(bool(analysis["failures"]), excess > 0)
+
     def test_no_rail_floor_on_a_ramp_from_zero(self) -> None:
         self.assertNotIn("vdrv_min_v", vdrv.EXPERIMENTS["vin-startup"]().checks)
         self.assertIn("vdrv_min_v", vdrv.EXPERIMENTS["vin-step"]().checks)
@@ -315,7 +413,7 @@ class RailChecksTests(unittest.TestCase):
         rows = vdrv.rail_checks()
         self.assertEqual(rows["vdrv_dc_v"], {"max": 5.0, "description": rows["vdrv_dc_v"]["description"]})
         self.assertEqual(rows["vdrv_max_v"]["max"], 5.5)
-        self.assertEqual(rows["vdrv_peak_v"]["max"], 5.5)
+        self.assertEqual(rows["vdrv_excess_v"]["max"], 0.0)
         self.assertEqual(rows["iq_a"]["max"], vdrv.IQ_BOUND_A - vdrv.IQ_ALLOCATED_A)
         self.assertAlmostEqual(rows["iq_a"]["max"], 2e-6)
 
