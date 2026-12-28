@@ -1,0 +1,6 @@
+set sky130_xschem $env(PDK_ROOT)/$env(PDK)/libs.tech/xschem
+append XSCHEM_LIBRARY_PATH :$sky130_xschem
+if {[info exists env(XSCHEM_SHAREDIR)]} {
+  append XSCHEM_LIBRARY_PATH :$env(XSCHEM_SHAREDIR)/xschem_library
+}
+catch {set_paths}

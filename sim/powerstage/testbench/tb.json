@@ -1,0 +1,78 @@
+{
+  "name": "powerstage",
+  "netlist": "powerstage.spice",
+  "description": "Half-bridge characterization: switch on-resistance at |VDS| = 50 mV, gate charge per commutation, terminal stress of every simulated device",
+  "claim": "Schematic characterization of design/half_bridge on the pinned combined library. Measured values with provenance, not verification of a spec row: RON, VABS and DEV remain proposed. Extracted metal routing resistance is not included.",
+  "netlist_provenance": "schematic",
+  "nominal_supply_v": 5.0,
+  "supply_tolerance": 0.0,
+  "temperatures_c": [
+    -40.0,
+    27.0,
+    125.0
+  ],
+  "corners": [
+    "mos"
+  ],
+  "analyses": [
+    "op",
+    "let m_id_hs_a = abs(i(vvin_dc_hs))",
+    "print m_id_hs_a",
+    "let m_id_ls_a = abs(i(vvss_dc_ls))",
+    "print m_id_ls_a",
+    "let m_v_vin_dc_hs = v(vin_dc_hs)",
+    "print m_v_vin_dc_hs",
+    "let m_v_sw_dc_hs = v(sw_dc_hs)",
+    "print m_v_sw_dc_hs",
+    "let m_v_gh_dc_hs = v(gh_dc_hs)",
+    "print m_v_gh_dc_hs",
+    "let m_v_gl_dc_hs = v(gl_dc_hs)",
+    "print m_v_gl_dc_hs",
+    "let m_v_vss_dc_hs = v(vss_dc_hs)",
+    "print m_v_vss_dc_hs",
+    "let m_v_vin_dc_ls = v(vin_dc_ls)",
+    "print m_v_vin_dc_ls",
+    "let m_v_sw_dc_ls = v(sw_dc_ls)",
+    "print m_v_sw_dc_ls",
+    "let m_v_gh_dc_ls = v(gh_dc_ls)",
+    "print m_v_gh_dc_ls",
+    "let m_v_gl_dc_ls = v(gl_dc_ls)",
+    "print m_v_gl_dc_ls",
+    "let m_v_vss_dc_ls = v(vss_dc_ls)",
+    "print m_v_vss_dc_ls",
+    "tran 0.05n 1100n 0 0.05n",
+    "set wr_singlescale",
+    "let igh = i(vgh)",
+    "let igl = i(vgl)",
+    "let ihs = i(vvin_sw)",
+    "let ils = i(vvss_sw)",
+    "wrdata wave.txt v(sw) v(gh) v(gl) v(vin_sw) igh igl ihs v(vss_sw) ils"
+  ],
+  "measure": {
+    "vsw_ngspice_mean_v": "mean(v(sw))",
+    "vgl_ngspice_mean_v": "mean(v(gl))"
+  },
+  "params": {
+    "vds_meas": 0.05,
+    "vdrv_max": 5.0,
+    "i_load": 0.25,
+    "t_edge": 5e-09,
+    "t_ls_on": 1.5e-08,
+    "t_ls_off": 2.45e-07,
+    "t_hs_on": 2.65e-07,
+    "t_hs_off": 4.95e-07,
+    "tper": 5e-07,
+    "t_stop": 1.1e-06,
+    "plant_v": 0.0,
+    "t_margin": 5e-09,
+    "t_step": 5e-11
+  },
+  "checks": {},
+  "options": [
+    "method=gear"
+  ],
+  "evidence": {
+    "record_kind": "characterization",
+    "data_provenance": "simulated: ngspice on the open_pdks sky130A combined library pinned by sim/pdk.json, design/half_bridge/half_bridge.spice as derived from the xschem schematic; on-resistance from the operating point of a statically biased instance, gate charge from the integral of the gate-driver current over each commutation window"
+  }
+}

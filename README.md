@@ -34,10 +34,16 @@ Design stage: spec
      — describing what this repo has produced and recorded evidence for, never
      what it is aiming at. One token; not a range, not a hedge, not prose. -->
 
-**Specification phase.** [DR-0001](spec/decision-records/DR-0001-target-spec.md)
+**Specification phase, with the first design source.** [DR-0001](spec/decision-records/DR-0001-target-spec.md)
 records the partial ratification for issue #1. The grading conventions, test
 fixtures and verification matrices are ratified. The converter design targets
-remain proposed pending evidence.
+remain proposed pending evidence. The half bridge of DR-0001 §1 is drawn and
+netlisted ([`design/`](design/README.md)), and its on-resistance, gate charge
+and terminal stress are characterized over the 60 C-full points
+([`sim/powerstage/`](sim/powerstage/README.md)): measurement that confirms
+the §4.1 on-resistance sizing, finds the gate charge 22–25 % below its
+estimate, and finds the HS gate-drain screening threshold exceeded at VIN
+5.0 and 5.5 V during the dead time. No spec row is claimed.
 
 **Not being built yet:**
 - **On-die power inductor.** Uses an explicitly modeled off-chip SMD inductor and output capacitor (ESR/ESL included in every loop and efficiency testbench).
@@ -106,8 +112,9 @@ requires a new decision record under `spec/decision-records/`.
 
 ## Reproducing the results
 
-Nothing is designed or measured yet, so no result here backs a spec row. These
-are the results the repository does produce. Run the commands from the
+No result here backs a spec row: the converter targets are proposed and the
+committed simulations are a characterization of the power stage. These are
+the results the repository does produce. Run the commands from the
 repository root.
 
 **Unit tests and repo-hygiene checks** (Python 3, Git and npm; this is what CI
@@ -135,6 +142,30 @@ pipeline that writes no evidence. It needs the pinned PDK and ngspice
 cd sim && python3 -m harness.cli smoke
 ```
 
+**Half-bridge netlist**: the committed netlist must match its schematic. The
+first command regenerates it after a schematic change; the second is the
+staleness gate (`klt`, `xschem` and the pinned PDK; exit 0 `match`, exit 3
+`drifted`). The unit tests run the gate both ways when those tools are
+installed and skip, with the reason printed, when they are not:
+
+```
+klt netlist design/half_bridge/half_bridge.sch -o design/half_bridge/half_bridge.spice --block --pdk sky130A --rcfile design/xschemrc --relative-paths --canonical-wrap
+klt netlist design/half_bridge/half_bridge.sch -o design/half_bridge/half_bridge.spice --block --pdk sky130A --rcfile design/xschemrc --relative-paths --canonical-wrap --check
+```
+
+**Power-stage characterization**, the committed record under
+`sim/powerstage/records/` ([sim/powerstage/README.md](sim/powerstage/README.md)).
+It needs the pinned PDK, ngspice and `klt` with the batch fleet, and writes a
+new append-only record each run; `--quick` runs its three comparison points
+and writes nothing. The command exits 1 because the record is `fail`: the HS
+gate-drain screening threshold is exceeded at VIN 5.0 and 5.5 V during the
+dead time, which the record explains:
+
+```
+cd sim && python3 -m harness.cli powerstage
+cd sim && python3 -m harness.cli powerstage --quick
+```
+
 **Layout device-recognition smoke.** To regenerate the DRC, extraction and
 LVS reports for the 5 V transistor pair, run the following with the pinned
 sky130A PDK installed. The runner writes a new record under
@@ -147,7 +178,7 @@ python3 layout/smoke/run_smoke.py --klt "uvx --from klayout-tools==0.10.10 klt"
 ## Repo layout
 
 ```
-design/        schematics (xschem)
+design/        schematics (xschem) and their derived netlists
 layout/        physical verification (DRC/LVS) + its tooling; artifact locations set by the adopted flow
 measurements/  silicon characterization (empty until tape-out)
 signoff/       signoff manifest, item attestations, graded report, hygiene checks

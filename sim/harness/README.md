@@ -26,7 +26,7 @@ re-derive it.
 | `evidence.py` | `BaseExtensions` — an open, unstructured evidence-record extension slot (`extra` dict + `notes`), so a fresh block has a working evidence path before it has ratified its own schema. |
 | `report.py` | Record-id minting (`<YYYYMMDD>-<HHMMSS>-<short-sha>`) and exclusive reservation of the record's `corners/<record-id>/` evidence bundle (raw per-point logs and composed decks, `INCOMPLETE` until the record is written), grid summaries, per-axis sensitivity, spec-check evaluation, and an append-only Markdown writer. |
 | `strict_json.py` | The `object_pairs_hook` both file loaders (`tb.json`, `toolchain.json`) decode through, refusing an object that declares the same key twice — the stdlib decoder would otherwise silently keep only the last value. Fully generic already — no block-specific content. |
-| `cli.py` | `list` / `run` / `selftest` subcommands wiring the above together, plus this block's `smoke` subcommand. |
+| `cli.py` | `list` / `run` / `selftest` subcommands wiring the above together, plus this block's `smoke` and `powerstage` subcommands. |
 
 Block-specific modules of this repo, layered on the core through the
 extension points below (each docstring says what it is and what it was
@@ -37,6 +37,7 @@ ported from):
 | `buckmeas.py` | Waveform measurement helpers over ngspice `wrdata` columns: `read_wrdata`, `window_mean`, `average_power`, `efficiency`, `periodic_ripple`, `switching_frequency`, `settle`, `ideal_vout`. Ported from `2AMLogic/gf180-buck` `sim/lib/buckmeas.py`. |
 | `stressmeas.py` | Gate-drive dead time and overlap, per-device terminal voltages and peaks, on-voltage by device kind. Ported from `gf180-buck` `sim/lib/stressmeas.py`, made polarity-agnostic. |
 | `buck.py` | The sky130A wiring (VIN axis 3.0–5.5 V as `vdd_val`, the 1.8 V core rail, corner-section verification against `sky130.lib.spice`), the `sim/limits.json` grader, the `extra_subckts` hook that injects `sim/common/lc_parasitics.spice`, and the smoke run: `python3 -m harness.cli smoke`. |
+| `powerstage.py` | The half-bridge characterization: the committed design netlist as the DUT (geometry read from it, included ahead of the bench fragment), on-resistance from the operating point, gate charge integrated over each commutation window of the driver current, every simulated device's terminal peaks graded by `buck.terminal_rows` plus the 5.0 V drive cap, the signed comparison with DR-0001 §4.1, and the `characterized` record with this block's layout. Runs on the fleet through `klt sim` (`decks` request, worker PDK stamp checked against the pins) or locally: `python3 -m harness.cli powerstage`. See `../powerstage/README.md`. |
 | `../tests/` | Hermetic unit tests for the three modules over synthetic waveforms (`python3 -m unittest discover -s sim/tests -t sim/tests`). |
 
 Every module's docstring opens with a `GENERIC CORE` paragraph (what it is

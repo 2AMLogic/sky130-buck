@@ -2,15 +2,17 @@
 
 Analog testbenches and their PVT results (ngspice). `harness/` is the
 simulation harness; `common/` holds the shared passive-fixture and smoke
-decks; `tests/` the hermetic unit tests. Spec-claiming testbenches and
-results land here once the target spec is ratified (issue #1).
+decks; `powerstage/` characterizes the committed half bridge;
+`tests/` the hermetic unit tests. Spec-claiming testbenches and results
+land here once the target spec is ratified (issue #1).
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `harness/` | The generic sim-harness core (PDK resolution, five-corner sweep, deck composition, append-only evidence records) plus this block's extensions: `buckmeas.py`, `stressmeas.py`, `buck.py`. See `harness/README.md`. |
+| `harness/` | The generic sim-harness core (PDK resolution, five-corner sweep, deck composition, append-only evidence records) plus this block's extensions: `buckmeas.py`, `stressmeas.py`, `buck.py`, `powerstage.py`. See `harness/README.md`. |
 | `common/` | `lc_parasitics.spice` (external inductor L + DCR, output capacitor C + ESR + ESL, bond wires) and `smoke_ideal_buck.spice` (the ideal-switch smoke bench). See `common/README.md`. |
+| `powerstage/` | The half-bridge characterization bench and its append-only records: on-resistance, gate charge and terminal stress of `design/half_bridge` over the 60 C-full points. See `powerstage/README.md`. |
 | `tests/` | Unit tests over synthetic waveforms: no PDK and no ngspice needed. The smoke test itself runs when both are installed and skips, with its reason printed, when they are not. |
 | `pdk.json` | Which sky130 install and model library the harness resolves (name, variant, `libs.tech/combined/sky130.lib.spice`). |
 | `toolchain.json` | The pin every simulated point is checked against before it runs: open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`, ngspice >= 47. |
@@ -27,6 +29,8 @@ python3 -m harness.cli run <experiment-slug> --corners mos
 python3 -m harness.cli selftest <experiment-slug>
 python3 -m harness.cli smoke            # quick PVT subset (4 points, ~15 s)
 python3 -m harness.cli smoke --full     # 5 corners x 3 temperatures x 4 VIN points
+python3 -m harness.cli powerstage       # half-bridge characterization, 60 points on the fleet; writes a record
+python3 -m harness.cli powerstage --quick   # its three DR-0001 comparison points; writes nothing
 ```
 
 From the repository root:
@@ -56,6 +60,9 @@ PDK revision, an older ngspice) refuses the run with exit 3;
 
 ## Evidence
 
-Only `run` writes evidence (`sim/<slug>/records/`, append-only; see
-`harness/README.md`). The smoke writes none: it is a toolchain and
-measurement-pipeline check, not a claim against any spec row.
+Only `run` and `powerstage` write evidence (`sim/<slug>/records/`,
+append-only; see `harness/README.md`). The smoke writes none: it is a
+toolchain and measurement-pipeline check, not a claim against any spec row.
+`powerstage`'s record is a characterization of the committed schematic
+(`powerstage/records/`): measured values with provenance, not a claim
+against any spec row.
