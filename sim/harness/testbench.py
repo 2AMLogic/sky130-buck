@@ -470,6 +470,9 @@ class Testbench:
     #: then. When set, composed decks include ``frozen_netlist``.
     frozen_netlist: Path | None = field(default=None, repr=False, compare=False)
     frozen_manifest: Path | None = field(default=None, repr=False, compare=False)
+    #: Additional parameters for generated benches with measured PVT inputs.
+    #: Keyed by corner_id and captured alongside params in the frozen manifest.
+    point_params: dict[str, dict[str, float]] = field(default_factory=dict)
 
     @property
     def experiment(self) -> str:

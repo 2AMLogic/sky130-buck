@@ -4,12 +4,21 @@ edit that breaks a bench fails here before any record is attempted."""
 
 from __future__ import annotations
 
+import io
+import json
+import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from harness import buck, vdrv
 from harness.corners import PvtPoint
-from harness.report import matrix_conformance
+from harness.pdk import Pdk
+from harness.report import analyze_results, matrix_conformance
+from harness.runner import PointResult, compose_deck
 from harness.testbench import FORBIDDEN_DIRECTIVES, directive_kind, validate_netlist
 
 
@@ -118,14 +127,22 @@ class FragmentTests(unittest.TestCase):
                 tb = build()
                 lets = [ln.split()[1] for ln in tb.analyses if ln.startswith("let ")]
                 meas = [ln.split()[2] for ln in tb.analyses if ln.startswith("meas ")]
+                constants = [ln.split()[1] for ln in tb.captured_netlist().decode().splitlines()
+                             if ln.startswith(".csparam ")]
                 first_meas = next((i for i, ln in enumerate(tb.analyses) if ln.startswith("meas ")), len(tb.analyses))
                 for ln in tb.analyses[:first_meas]:
                     if ln.startswith("meas "):
                         self.fail("a meas precedes a let")
                 for name, expr in tb.measure.items():
                     token = expr.lstrip("-")
+                    if token.startswith("abs("):
+                        measured, target = token[4:-1].split(" - ")
+                        self.assertIn(measured, meas)
+                        self.assertIn(target, constants)
+                        continue
                     # an `op` bench reads node voltages directly
-                    self.assertTrue(token in lets or token in meas or token.startswith(("v(", "i(")), (name, expr))
+                    self.assertTrue(token in lets or token in meas or token in constants
+                                    or token.startswith(("v(", "i(")), (name, expr))
                     if token in lets:
                         idx = next(i for i, ln in enumerate(tb.analyses) if ln.startswith(f"let {token} "))
                         self.assertLess(idx, first_meas, f"{name}: {token} defined after a meas")
@@ -185,6 +202,105 @@ class GridTests(unittest.TestCase):
     def test_unknown_experiment(self) -> None:
         with self.assertRaises(KeyError):
             vdrv.grid_for("nope")
+
+    def test_three_corners_miss_both_skew_processes(self) -> None:
+        tb = vdrv.EXPERIMENTS["rail-dc"]()
+        points = vdrv.grid_for("rail-dc", ["tt", "ss", "ff"])
+        matrix = matrix_conformance(tb, points, vdrv.AXIS_VIN["rail-dc"])
+        self.assertFalse(matrix["full"])
+        self.assertIn("process: missing fs, sf", matrix["missing"])
+        self.assertEqual(matrix["coverage"]["expected"], 60)
+        self.assertEqual(matrix["coverage"]["absent"], 24)
+
+    def test_missing_one_point_is_not_a_full_matrix(self) -> None:
+        tb = vdrv.EXPERIMENTS["vin-step"]()
+        points = vdrv.grid_for("vin-step")
+        matrix = matrix_conformance(tb, points[:-1], vdrv.AXIS_VIN["vin-step"])
+        self.assertFalse(matrix["full"])
+        self.assertEqual(matrix["coverage"]["absent"], 1)
+
+
+class PulseTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.both = vdrv.EXPERIMENTS["rail-pulse"]()
+        cls.ls = vdrv.EXPERIMENTS["rail-pulse-ls"]()
+
+    def test_measured_charges_follow_the_pvt_point_into_the_deck(self):
+        pdk = Pdk("sky130", Path("/pdk"), "sky130A", "test", "models.spice")
+        point = next(p for p in vdrv.grid_for("rail-pulse") if p.corner_id == "tt_27c_5.50v")
+        targets = self.both.point_params[point.corner_id]
+        self.assertAlmostEqual(targets["q_hs_pc"], 251.9, places=1)
+        self.assertAlmostEqual(targets["q_ls_pc"], 78.33, places=2)
+        self.assertEqual(self.ls.point_params[point.corner_id], {"q_ls_pc": targets["q_ls_pc"]})
+        self.assertNotEqual(self.both.point_params["tt_27c_5.00v"]["q_hs_pc"], targets["q_hs_pc"])
+        self.assertNotEqual(self.both.point_params["ss_125c_5.50v"]["q_hs_pc"], targets["q_hs_pc"])
+        self.assertEqual(json.loads(self.both.captured_manifest())["point_params"], self.both.point_params)
+        deck = compose_deck(self.both, pdk, point)
+        for key, value in targets.items():
+            self.assertIn(f".param {key}={value}\n", deck)
+        with self.assertRaisesRegex(ValueError, "no parameters"):
+            compose_deck(self.ls, pdk, next(p for p in vdrv.grid_for("rail-pulse") if p.vdd == 3.3))
+
+    def test_each_pulse_is_measured_and_graded(self):
+        for tb, tags in ((self.both, ("hs", "ls")), (self.ls, ("ls",))):
+            body = tb.captured_netlist().decode().split(".ends\n", 1)[1]
+            self.assertNotIn("B_hs ", body)
+            self.assertNotIn("B_ls ", body)
+            self.assertEqual("Ihs " in body, "hs" in tags)
+            for tag in tags:
+                self.assertIn(f"I{tag} vdrv sense_{tag} PULSE(", body)
+                for cycle in range(1, vdrv.NCYCLES + 1):
+                    charge = f"q_{tag}_{cycle}_pc"
+                    err = f"q_{tag}_{cycle}_error_pc"
+                    self.assertIn(f"meas tran {charge} INTEG current_{tag}_pc_s",
+                                  "\n".join(tb.analyses))
+                    self.assertEqual(tb.measure[err], f"abs({charge} - q_{tag}_target_pc)")
+                    self.assertEqual(tb.checks[err]["max"], vdrv.CHARGE_TOLERANCE_PC)
+
+    def test_loaded_peak_and_single_bad_pulse_fail_independently_of_dc(self):
+        point = vdrv.grid_for("rail-pulse")[0]
+        result = PointResult(point, "ok", {
+            "vdrv_dc_v": 4.99, "vdrv_peak_v": 5.49, "vdrv_loaded_peak_v": 5.49,
+            "q_hs_5_error_pc": 1.0,
+        })
+        analysis = analyze_results(self.both, [point], [result])
+        self.assertEqual({f["measurement"] for f in analysis["failures"]},
+                         {"vdrv_loaded_peak_v", "q_hs_5_error_pc"})
+        self.assertEqual(self.both.checks["vdrv_peak_v"]["max"], 5.5)
+        self.assertEqual(self.both.checks["vdrv_loaded_peak_v"]["max"], 5.0)
+
+
+class RunTests(unittest.TestCase):
+    def test_missing_simulator_is_an_error_even_without_a_record(self):
+        with mock.patch.object(buck, "resolve_environment", side_effect=buck.SmokeSkip("ngspice missing")):
+            out = io.StringIO()
+            self.assertEqual(vdrv.run_experiment("rail-dc", no_write=True, backend="local", out=out), 1)
+            self.assertIn("ngspice missing", out.getvalue())
+
+    def test_disposable_runs_use_the_selected_backend(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pdk = Pdk("sky130", root, "sky130A", "test", "models.spice")
+            pdk.model_lib.write_text(".lib tt\n.endl tt\n")
+            points = vdrv.grid_for("rail-dc", ["tt"])
+            results = [PointResult(p, "ok", {"vdrv_dc_v": 3.0}) for p in points]
+            with mock.patch.object(buck, "resolve_environment", return_value=(pdk, "ngspice-47", {})), \
+                    mock.patch.object(vdrv, "run_grid", return_value=results) as local, \
+                    mock.patch.object(vdrv, "submit_batch", return_value=(results, {})) as batch, \
+                    mock.patch.object(vdrv.powerstage, "batch_toolchain", return_value=[]), \
+                    mock.patch.object(vdrv, "reserve_record_id") as reserve:
+                options = dict(corners=["tt"], no_write=True, workdir=root, out=io.StringIO())
+                self.assertEqual(vdrv.run_experiment("rail-dc", backend="batch", **options), 0)
+                batch.assert_called_once()
+                local.assert_not_called()
+                self.assertEqual(vdrv.run_experiment("rail-dc", backend="local", **options), 0)
+                local.assert_called_once()
+                workspace = local.call_args.args[3]
+                self.assertEqual((workspace / ".spiceinit").read_bytes(), buck.SPICEINIT_FILE.read_bytes())
+                reserve.assert_not_called()
+                local.return_value = []
+                self.assertEqual(vdrv.run_experiment("rail-dc", backend="local", **options), 1)
 
 
 class RailChecksTests(unittest.TestCase):

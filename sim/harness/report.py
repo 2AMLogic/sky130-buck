@@ -539,18 +539,21 @@ def matrix_conformance(tb: Testbench, points, required_supplies=None) -> dict:
 
     ``required_supplies`` (EXTENSION POINT) is a block's own absolute supply
     axis -- the supply points a full matrix of this experiment must contain
-    -- in place of the generic ``nominal +/- 10 %`` triple, for a block whose
-    input range is absolute (a regulator with a 3.0-5.5 V input, say) rather
-    than a nominal supply with a tolerance. Omitted, the generic rule applies.
+    -- in place of the generic ``nominal +/- 10 %`` triple. Such a bench
+    declares its required process names and temperatures in the testbench.
+    Omitted, the generic rule applies.
     """
     temps = {round(p.temp_c, 6) for p in points}
     supplies = {round(p.vdd, 6) for p in points}
     process = {p.corner.name for p in points}
 
-    required_temps = {round(t, 6) for t in DEFAULT_TEMPERATURES_C}
     if required_supplies is not None:
+        required_process = set(tb.corners)
+        required_temps = {round(t, 6) for t in tb.temperatures_c}
         required_supplies = {round(v, 6) for v in required_supplies}
     else:
+        required_process = process
+        required_temps = {round(t, 6) for t in DEFAULT_TEMPERATURES_C}
         nominal = tb.nominal_supply_v
         required_supplies = {
             round(nominal * (1.0 - DEFAULT_SUPPLY_TOLERANCE), 6),
@@ -567,19 +570,21 @@ def matrix_conformance(tb: Testbench, points, required_supplies=None) -> dict:
         missing.append(
             "supply: missing " + ", ".join(f"{v:.2f} V" for v in sorted(required_supplies - supplies))
         )
-    if len(process) < MIN_PROCESS_CORNERS:
+    if not required_process <= process:
+        missing.append("process: missing " + ", ".join(sorted(required_process - process)))
+    elif required_supplies is None and len(process) < MIN_PROCESS_CORNERS:
         missing.append(
             f"process: only {len(process)} corner(s) ({', '.join(sorted(process))}); "
             f"at least {MIN_PROCESS_CORNERS} expected"
         )
 
-    # Tuple coverage: every observed process must appear at every required
+    # Tuple coverage: every required process must appear at every required
     # temperature/supply, and the observed axes must form a full Cartesian
     # product (holes involving extra temperatures/supplies count too).
     tuples = {(p.corner.name, round(p.temp_c, 6), round(p.vdd, 6)) for p in points}
     expected = {
         (c, t, v)
-        for c in process
+        for c in (required_process | process)
         for t in (required_temps | temps)
         for v in (required_supplies | supplies)
     }
@@ -682,6 +687,9 @@ def build_record(
                  "description": point.corner.description}
             )
 
+    matrix_points = points
+    if required_supplies is not None:
+        matrix_points = [r.point for r in results if r.status == "ok"]
     return {
         "record_id": record_id,
         "experiment": tb.experiment,
@@ -692,7 +700,7 @@ def build_record(
         "supersedes": supersedes,
         "statistical_convention": statistical_convention,
         "subset_reason": subset_reason,
-        "matrix": matrix_conformance(tb, points, required_supplies),
+        "matrix": matrix_conformance(tb, matrix_points, required_supplies),
         "testbench": tb.provenance(),
         "environment": environment(pdk, ngspice, repo_root, git, toolchain),
         "evidence": extensions.as_dict(),
@@ -916,6 +924,15 @@ def render_markdown(record: dict) -> str:
             if point.get("message"):
                 line += f" — {point['message']}"
             lines.append(line)
+
+    columns = record.get("point_columns")
+    if columns:
+        lines += ["", "## Points", "", "| Point | " + " | ".join(columns) + " |",
+                  "|---|" + "---:|" * len(columns)]
+        for point in record["points"]:
+            if point["status"] == "ok":
+                values = [_fmt(point["measurements"].get(name)) for name in columns.values()]
+                lines.append(f"| {point['corner_id']} | " + " | ".join(values) + " |")
 
     lines += ["", "## Summary"]
     for name, stats in record["summary"].items():

@@ -37,6 +37,7 @@ Nothing here is a spec claim beyond what each experiment's ``claim`` says.
 from __future__ import annotations
 
 import datetime as _dt
+import gzip
 import hashlib
 import json
 import math
@@ -46,7 +47,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import buck
+from . import buck, buckmeas
 from . import powerstage
 from . import toolchain as toolchain_mod
 from .corners import PvtPoint, resolve_corners
@@ -55,6 +56,8 @@ from .report import (
     finalize_bundle,
     git_provenance,
     build_record,
+    analyze_results,
+    describe_failure,
     mark_incomplete,
     reserve_record_id,
     write_netlist_snapshot,
@@ -84,15 +87,14 @@ VGS_LIMIT_V = 5.5
 #: both.
 IQ_BOUND_A = 60e-6
 IQ_ALLOCATED_A = 58e-6
-#: Gate-charge load of the pulsed benches (DR-0001 section 4.1 feasibility
-#: sizing, HS 30 mm / LS 10 mm at L = 0.5 um: ~60 pF / ~20 pF): the charge
-#: drawn per cycle is C_gate x VDRV, delivered as a rectangular current pulse
-#: of Q / T_EDGE over the 5 ns edge. Issue #24 measures the real charge; its
-#: numbers are not on ``main`` at the time of writing, so the section 4.1
-#: capacitances are used and the record says so.
-C_GATE_HS_F = 60e-12
-C_GATE_LS_F = 20e-12
+#: Issue #24 measured turn-on charge at the same PVT points, with the
+#: power-stage drive fixed at min(VIN, 5 V). Pin the input, even on reruns.
+POWERSTAGE_RECORD = "20261228-162445-d77d2e9"
+POWERSTAGE_BUNDLE = buck.SIM_DIR / "powerstage" / "corners" / POWERSTAGE_RECORD
 T_EDGE_S = 5e-9
+PULSE_RISE_S = 1e-12
+#: Numerical integration tolerance for each current pulse, in pC.
+CHARGE_TOLERANCE_PC = 0.1
 FSW_HZ = 2e6
 #: The pulsed benches: the load starts at T_LOAD_START and runs NCYCLES
 #: cycles; the rail min/max are taken over the last NCYCLES_MEAS cycles.
@@ -261,8 +263,9 @@ def rail_checks() -> dict[str, dict]:
     return {
         "vdrv_dc_v": {"max": VDRV_TARGET_V, "description": "spec DEV/VABS design target: VDRV <= 5.0 V at every VIN"},
         "vdrv_max_v": {"max": VGS_LIMIT_V, "description": "spec 0.6 power-gate window, upper end (5.5 V)"},
+        "vdrv_loaded_peak_v": {"max": VDRV_TARGET_V, "description": "DEV/VABS design target over all loaded cycles"},
         "vdrv_min_v": {"min": 2.5, "description": "reported floor for the 3.0 V drive (the binding R_on point)"},
-        "vdrv_peak_v": {"max": VGS_LIMIT_V, "description": "spec 0.6 power-gate window over the ramp, upper end (5.5 V)"},
+        "vdrv_peak_v": {"max": VGS_LIMIT_V, "description": "spec 0.6 power-gate window over the transient, upper end (5.5 V)"},
         "iq_a": {"max": IQ_BOUND_A - IQ_ALLOCATED_A,
                  "description": "DR-0001 5.2: the unallocated remainder of the 60 uA IQ bound"},
     }
@@ -336,13 +339,57 @@ class _Lines:
         return self.head + self.lets + self.lines
 
 
-def _pulse_load(cg: str, cmd: str, td: float) -> list[str]:
-    """One gate-charge load: a rectangular current pulse of Q / T_EDGE with
-    Q = C_gate x VDRV (the charge of charging that gate to the rail), shaped
-    by a PULSE voltage so the timing is the deck's own."""
+def _turn_on_charges(point: PvtPoint, windows: list[dict]) -> dict[str, float]:
+    """Reintegrate #24's saved commutations with the power-stage window rule.
+
+    Each excerpt has its own header. Require every window and the original
+    column order before using the larger turn-on magnitude of the two periods.
+    """
+    path = POWERSTAGE_BUNDLE / f"wave-{point.corner_id}.txt.gz"
+    with gzip.open(path, "rt") as stream:
+        excerpts = stream.read().split("* window ")[1:]
+    if len(excerpts) != len(windows):
+        raise ValueError(f"{path}: incomplete gate-current windows")
+    charges = {"hs": [], "ls": []}
+    for window, excerpt in zip(windows, excerpts):
+        label, header, samples = excerpt.split("\n", 2)
+        edge = window["edge"]
+        expected = [edge, "period", str(window["period"])]
+        if label.split()[:3] != expected or tuple(header.split()) != powerstage.WAVE_NAMES:
+            raise ValueError(f"{path}: unexpected window or columns for {edge}")
+        if edge.endswith("_on"):
+            tag = window["switch"]
+            data = buckmeas.parse_wrdata(samples, powerstage.WAVE_NAMES)
+            current = data[powerstage.SWITCHES[tag]["current"]]
+            charge = powerstage.window_integral(data["t"], current, window["t_start_s"], window["t_end_s"])
+            charges[tag].append(abs(charge) * 1e12)
+    targets = {f"q_{tag}_pc": max(values) for tag, values in charges.items()}
+    if any(not math.isfinite(q) or q <= 0 for q in targets.values()):
+        raise ValueError(f"{path}: invalid turn-on charge")
+    return targets
+
+
+def _pulse_load(tag: str, delay: float, lines: _Lines, checks: dict) -> list[str]:
+    """Draw one fixed charge per period. The two linear edges together
+    contribute one rise time of area. Integrate the sensed branch current,
+    including both edges, separately for every pulse."""
+    target = f"q_{tag}_target_pc"
+    lines.exprs[target] = target
+    lines.let(f"current_{tag}_pc_s", f"1e12*i(Vsense_{tag})")
+    period = 1.0 / FSW_HZ
+    for cycle in range(NCYCLES):
+        start = delay + cycle * period
+        charge = f"q_{tag}_{cycle + 1}_pc"
+        error = f"q_{tag}_{cycle + 1}_error_pc"
+        lines.add(*_meas(charge, "INTEG", f"current_{tag}_pc_s", start, start + period / 2))
+        lines.add(*_meas(f"vdrv_{tag}_{cycle + 1}_start_v", "FIND", "v(vdrv)", start))
+        lines.exprs[error] = f"abs({charge} - {target})"
+        checks[error] = {"max": CHARGE_TOLERANCE_PC}
     return [
-        f"Vcmd_{cmd} cmd_{cmd} 0 PULSE(0 1 {{td_{cmd}}} 1p 1p {{tedge}} {{1/fsw}})",
-        f"B_{cmd} vdrv 0 I = {cg}*v(vdrv)/tedge*v(cmd_{cmd})",
+        f".csparam {target} = {{q_{tag}_pc}}",
+        f"I{tag} vdrv sense_{tag} PULSE(0 {{q_{tag}_pc*1e-12/(tedge+trise)}} "
+        f"{{td_{tag}}} {{trise}} {{trise}} {{tedge}} {{1/fsw}})",
+        f"Vsense_{tag} sense_{tag} 0 0",
     ]
 
 
@@ -355,27 +402,40 @@ def _pulse_experiment(load: str) -> Testbench:
     period = 1.0 / FSW_HZ
     t_end = T_LOAD_START_S + NCYCLES * period
     t_meas0 = t_end - NCYCLES_MEAS * period
-    t_noload0 = T_LOAD_START_S - 1.0e-6
+    t_noload0 = 0.0
     td_hs = T_LOAD_START_S
     td_ls = T_LOAD_START_S + 0.5 * period
-    params = {
-        "fsw": FSW_HZ, "tedge": T_EDGE_S, "td_hs": td_hs, "td_ls": td_ls,
-        "cg_hs": C_GATE_HS_F if both else 0.0, "cg_ls": C_GATE_LS_F,
-    }
+    params = {"fsw": FSW_HZ, "tedge": T_EDGE_S, "trise": PULSE_RISE_S, "td_ls": td_ls}
+    source = json.loads((POWERSTAGE_BUNDLE / "frozen" / "tb.json").read_text())["params"]
+    if source["vdrv_max"] != VDRV_TARGET_V:
+        raise ValueError(f"{POWERSTAGE_RECORD}: unexpected power-stage drive cap")
+    windows = powerstage.edge_windows(source)
+    point_params = {}
+    for point in grid_for("rail-pulse" if both else "rail-pulse-ls"):
+        targets = _turn_on_charges(point, windows)
+        if not both:
+            del targets["q_hs_pc"]
+        point_params[point.corner_id] = targets
     stimulus = [
         f"Vvin vin 0 {{vdd_val}}",
         *_dut_and_reference(),
         _nodeset(),
         "B_hsl vhs_lo 0 V = v(vin) - v(vdrv)",
-        *_pulse_load("cg_hs", "hs", td_hs),
-        *_pulse_load("cg_ls", "ls", td_ls),
     ]
     devices = mos_devices()
     lines = _Lines("set wr_singlescale", f"tran {T_EDGE_S / 10:g} {t_end:g} 0 {T_EDGE_S / 10:g}")
+    charge_checks = {}
+    if both:
+        params["td_hs"] = td_hs
+        stimulus.extend(_pulse_load("hs", td_hs, lines, charge_checks))
+    stimulus.extend(_pulse_load("ls", td_ls, lines, charge_checks))
     lines.add(*_meas("vdrv_dc_v", "FIND", "v(vdrv)", T_LOAD_START_S))
     lines.add(*_meas("iq_a", "AVG", "i(Vvin)", t_noload0, T_LOAD_START_S, sign=-1.0))
     lines.add(*_meas("vdrv_noload_min_v", "MIN", "v(vdrv)", t_noload0, T_LOAD_START_S))
     lines.add(*_meas("vdrv_noload_max_v", "MAX", "v(vdrv)", t_noload0, T_LOAD_START_S))
+    lines.add(*_meas("vdrv_peak_v", "MAX", "v(vdrv)", T_LOAD_START_S, t_end))
+    # Grade the same loaded peak against the design target and the device window.
+    lines.exprs["vdrv_loaded_peak_v"] = "vdrv_peak_v"
     lines.add(*_meas("vdrv_min_v", "MIN", "v(vdrv)", t_meas0, t_end))
     lines.add(*_meas("vdrv_max_v", "MAX", "v(vdrv)", t_meas0, t_end))
     lines.add(*_meas("vdrv_mean_v", "AVG", "v(vdrv)", t_meas0, t_end))
@@ -383,17 +443,28 @@ def _pulse_experiment(load: str) -> Testbench:
     lines.let("hs_drive", "v(vin) - v(vhs_lo)")
     lines.add(*_meas("hs_drive_min_v", "MIN", "hs_drive", t_meas0, t_end))
     lines.add(*_meas("hs_drive_max_v", "MAX", "hs_drive", t_meas0, t_end))
+    for agg in ("min", "max"):
+        lines.add(*_meas(f"vhs_lo_noload_{agg}_v", agg.upper(), "v(vhs_lo)", t_noload0, T_LOAD_START_S))
+        lines.add(*_meas(f"vhs_lo_{agg}_v", agg.upper(), "v(vhs_lo)", t_meas0, t_end))
     for dev in devices:
         lines.add(*terminal_lines(dev, "tran", None, None))
-    charge = (C_GATE_HS_F if both else 0.0) + C_GATE_LS_F
+    load_name = "both gate charges" if both else "the LS gate charge alone"
+    timing = f"LS at {td_ls * 1e6:g} us"
+    if both:
+        timing = f"HS at {td_hs * 1e6:g} us, {timing}"
     claim = (
-        f"VDRV rail of design/vdrv_clamp.sch under a 2 MHz pulsed load modelling "
-        f"{'both power-gate charges (HS 60 pF + LS 20 pF, DR-0001 sec. 4.1)' if both else 'the low-side gate charge alone (20 pF, DR-0001 sec. 4.1)'}, "
-        f"each as a rectangular pulse of C x VDRV over {T_EDGE_S * 1e9:g} ns "
-        f"({charge * 1e12:g} pF of gate in all). Rail min/max over the last "
+        f"VDRV rail of design/vdrv_clamp.sch under a 2 MHz pulsed load modelling {load_name}. "
+        f"Each point uses turn-on charge from powerstage record {POWERSTAGE_RECORD} (#24) "
+        "at matching process, temperature and VIN, drive min(VIN, 5 V). "
+        "The charge stays fixed when the rail droops, correcting the earlier C x instantaneous VDRV load. "
+        f"Fixed current Q/(plateau + rise) for {T_EDGE_S * 1e9:g} ns with "
+        f"{PULSE_RISE_S * 1e12:g} ps edges, {timing}, repeated every {period * 1e9:g} ns. "
+        f"Each sensed current integral must match Q within {CHARGE_TOLERANCE_PC:g} pC. "
+        "Peak over all loaded cycles graded against both 5.0 V and 5.5 V. "
+        "VDRV and VIN minus VDRV min/max over the last "
         f"{NCYCLES_MEAS} of {NCYCLES} cycles after the load starts at "
         f"{T_LOAD_START_S * 1e6:g} us; no-load rail and quiescent current over "
-        f"the 1 us before it; every clamp device's signed terminals over the "
+        f"the {T_LOAD_START_S * 1e6:g} us before it; every clamp device's signed terminals over the "
         f"whole run against spec sec. 0.6. VREF is an ideal {VREF_V:g} V."
     )
     return _tb(
@@ -410,7 +481,8 @@ def _pulse_experiment(load: str) -> Testbench:
         analyses=tuple(lines.all()),
         measure=dict(lines.exprs),
         params=params,
-        checks=_checks_for(lines, devices),
+        point_params=point_params,
+        checks={**_checks_for(lines, devices), **charge_checks},
         options=(),
         netlist_bytes=_fragment(stimulus),
     )
@@ -563,11 +635,13 @@ def _tb(**fields) -> Testbench:
             },
             "notes": [
                 "VREF is an ideal 1.20 V source: the block's own reference is not designed yet (DR-0001 residual 1).",
-                "Gate-charge load uses the DR-0001 sec. 4.1 capacitances (HS 60 pF, LS 20 pF); issue #24's measured charge is not on main.",
                 "The high-side gate drive is reported as VIN minus the HS low rail, here the ideal level-shifted copy of VDRV (v(vin)-v(vdrv)).",
             ],
         },
     }
+    if "point_params" in fields:
+        manifest["point_params"] = fields["point_params"]
+        manifest["evidence"]["extra"]["gate_charge_source"] = f"sim/powerstage/records/{POWERSTAGE_RECORD}.md"
     fields["manifest_bytes"] = (json.dumps(manifest, indent=1, sort_keys=True) + "\n").encode("utf-8")
     return Testbench(**fields)
 
@@ -635,11 +709,14 @@ def submit_batch(tb, pdk: Pdk, points, bundle: Path, workspace: Path,
         decks.append({"id": point.corner_id, "deck": f"decks/{point.corner_id}.spice",
                       "timeout_s": 600})
     request_path = workspace / "vdrv.request.json"
+    init = powerstage._spiceinit_lines()
+    if not init:
+        raise ValueError(f"{buck.SPICEINIT_FILE}: missing ngspice settings")
     request_path.write_text(json.dumps({
         "backend": "batch",
         "models": {"pdk": pdk.variant},
         "decks": decks,
-        "options": {"ngspice_init": list(powerstage.NGSPICE_INIT), "require_pdk_match": True},
+        "options": {"ngspice_init": init, "require_pdk_match": True},
         "batch": {"capacity_wait_s": int(capacity_wait_s)},
     }, indent=2) + "\n")
     outdir = workspace / "klt-sim"
@@ -689,6 +766,9 @@ def run_experiment(
     refused to run; 2: a bad selection; 3: toolchain drift.
     """
     out = out if out is not None else sys.stdout
+    if backend not in ("local", "batch"):
+        print(f"error: unknown backend {backend!r}", file=sys.stderr)
+        return 2
     if experiment not in EXPERIMENTS:
         print(f"error: unknown experiment {experiment!r}; known: {', '.join(EXPERIMENTS)}",
               file=sys.stderr)
@@ -700,7 +780,7 @@ def run_experiment(
         return 2
     try:
         tb = EXPERIMENTS[experiment]()
-    except (FileNotFoundError, ValueError) as exc:
+    except (OSError, ValueError, KeyError, EOFError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     try:
@@ -711,8 +791,8 @@ def run_experiment(
     try:
         pdk, ngspice, toolchain = buck.resolve_environment(allow_toolchain_drift)
     except buck.SmokeSkip as exc:
-        print(f"SKIP: simulation stage -- {exc}", file=out)
-        return 0 if no_write else 1
+        print(f"FAIL: simulation stage -- {exc}", file=out)
+        return 1
     except buck.SmokeRefused as exc:
         print(str(exc), file=sys.stderr)
         return exc.exit_code
@@ -724,37 +804,38 @@ def run_experiment(
     if supersedes and not (EXPERIMENT_DIR / "records" / f"{supersedes}.md").is_file():
         print(f"error: --supersedes {supersedes!r} names no record", file=sys.stderr)
         return 2
-    EXPERIMENT_DIR.mkdir(parents=True, exist_ok=True)
     started = _dt.datetime.now(_dt.timezone.utc)
-    git = git_provenance(REPO_DIR)
     workspace = buck._allocate_workspace(workdir or EXPERIMENT_DIR / "_build")
     print(f"scratch workspace: {workspace}", file=out)
-    print(f"grid: {len(points)} point(s); DUT {DUT_PATH.name} sha256 {dut_sha256()[:12]}", file=out)
-    if no_write:
-        freeze(tb, workspace / "frozen")
-        results = run_grid(tb, pdk, points, workspace, jobs=jobs, num_threads=1)
-        _print(results, tb, points, out)
-        print("--no-write: nothing recorded", file=out)
-        ok = all(r.status == "ok" for r in results) and not _failures(tb, results, points)
-        return 0 if ok else 1
-
-    record_id, bundle = reserve_record_id(REPO_DIR, EXPERIMENT_DIR, started, git)
+    print(f"grid: {len(points)} point(s) on {backend}; DUT {DUT_PATH.name} sha256 {dut_sha256()[:12]}", file=out)
+    bundle = workspace
+    if not no_write:
+        git = git_provenance(REPO_DIR)
+        record_id, bundle = reserve_record_id(REPO_DIR, EXPERIMENT_DIR, started, git)
     try:
         freeze(tb, bundle / "frozen")
         if backend == "local":
+            shutil.copyfile(buck.SPICEINIT_FILE, workspace / ".spiceinit")
             results = run_grid(tb, pdk, points, workspace, jobs=jobs, num_threads=1, log_dir=bundle)
         else:
             results, report = submit_batch(tb, pdk, points, bundle, workspace, capacity_wait_s)
             drifts = powerstage.batch_toolchain(report, toolchain_mod.load_pins(powerstage.SIM_DIR))
             if drifts and not allow_toolchain_drift:
-                mark_incomplete(bundle, "fleet toolchain drift: " + toolchain_mod.format_drifts(drifts))
+                if not no_write:
+                    mark_incomplete(bundle, "fleet toolchain drift: " + toolchain_mod.format_drifts(drifts))
                 print(toolchain_mod.format_drifts(drifts), file=sys.stderr)
                 return 3
             remote = (report.get("environment") or {}).get("remote") or {}
             tb.evidence.extra["fleet_job"] = (
                 f"klt sim decks job {remote.get('job_id')} on {remote.get('instance_type')}; "
                 "report klt-sim-report.json in the bundle")
-        _print(results, tb, points, out)
+        analysis = analyze_results(tb, points, results, allow_unswept_axes=True)
+        _print(results, analysis, out)
+        if no_write:
+            print("--no-write: nothing recorded", file=out)
+            ok = (analysis["reconciliation"]["complete"] and analysis["n_ok"] == len(points)
+                  and not analysis["failures"])
+            return 0 if ok else 1
         wall = (_dt.datetime.now(_dt.timezone.utc) - started).total_seconds()
         record = build_record(
             tb, pdk, points, results, ngspice, REPO_DIR, record_id,
@@ -762,11 +843,24 @@ def run_experiment(
             evidence_dir=bundle, required_supplies=AXIS_VIN[experiment],
             supersedes=supersedes,
         )
-        record["evidence"]["extra"]["dut_sha256"] = dut_sha256()
+        if tb.point_params:
+            record["point_columns"] = {
+                "No-load VDRV (V)": "vdrv_dc_v", "No-load HS low (V)": "vhs_lo_noload_min_v",
+                "VDRV min (V)": "vdrv_min_v", "VDRV max (V)": "vdrv_max_v",
+                "HS low min (V)": "vhs_lo_min_v", "HS low max (V)": "vhs_lo_max_v",
+                "Loaded peak (V)": "vdrv_loaded_peak_v",
+            }
+            for tag in ("hs", "ls"):
+                if f"q_{tag}_target_pc" in tb.measure:
+                    record["point_columns"][f"Q {tag.upper()} (pC)"] = f"q_{tag}_target_pc"
         write_netlist_snapshot(tb, EXPERIMENT_DIR, record_id)
         path = write_record(record, EXPERIMENT_DIR)
     except BaseException as exc:
-        mark_incomplete(bundle, f"run aborted: {type(exc).__name__}: {exc}")
+        if not no_write:
+            mark_incomplete(bundle, f"run aborted: {type(exc).__name__}: {exc}")
+        if isinstance(exc, (OSError, RuntimeError, ValueError)):
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
         raise
     finalize_bundle(bundle)
     print(f"wrote {path}", file=out)
@@ -774,24 +868,13 @@ def run_experiment(
     return 0 if record["status"] in ("pass", "characterized") else 1
 
 
-def _failures(tb, results, points):
-    from .report import analyze_results
-    analysis = analyze_results(tb, points, results, allow_unswept_axes=True)
-    return analysis["failures"] or (
-        [] if analysis["reconciliation"]["complete"] and analysis["n_ok"] == len(results)
-        else [{"measurement": "reconciliation", "kind": "incomplete", "value": None}]
-    )
-
-
-def _print(results, tb, points, out) -> None:
-    from .report import analyze_results, describe_failure
-    analysis = analyze_results(tb, points, results, allow_unswept_axes=True)
+def _print(results, analysis, out) -> None:
     print(f"{analysis['n_ok']}/{len(results)} points ok", file=out)
     for r in results:
         if r.status != "ok":
             print(f"  {r.point.corner_id}: {r.status}: {r.message}", file=out)
     rail = [f for f in analysis["failures"]
-            if not f["measurement"].startswith(("m_", "t_")) or "above" in f["measurement"]]
+            if not f["measurement"].startswith("xm_")]
     for failure in rail:
         print(f"FAIL: {describe_failure(failure)}", file=out)
     other = len(analysis["failures"]) - len(rail)

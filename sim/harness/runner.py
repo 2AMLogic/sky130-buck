@@ -120,7 +120,17 @@ def compose_deck(
     raises here as well as at manifest load, so a hand-built Testbench
     cannot bypass the validation.
     """
-    for key in reserved_param_collisions(tb.params):
+    params = dict(tb.params)
+    if tb.point_params:
+        if point.corner_id not in tb.point_params:
+            raise ValueError(f"{tb.name}: no parameters for {point.corner_id}")
+        names = {name.casefold() for name in params}
+        for key, value in tb.point_params[point.corner_id].items():
+            if key.casefold() in names:
+                raise ValueError(f"{tb.name}: duplicate parameter {key} for {point.corner_id}")
+            names.add(key.casefold())
+            params[key] = value
+    for key in reserved_param_collisions(params):
         raise ValueError(f"{tb.name}: {_reserved_param_message(key)}")
     # The fragment include follows the harness's own .param lines, so a
     # fragment-level assignment to a reserved name would compete with them;
@@ -137,7 +147,7 @@ def compose_deck(
         f".param vdd_val={point.vdd!r}",
         f".param temp_c={point.temp_c!r}",
     ]
-    for key, value in tb.params.items():
+    for key, value in params.items():
         lines.append(f".param {key}={value}")
 
     lines += ["", f"* ---- {pdk.name} models -----------------------------------------------"]
