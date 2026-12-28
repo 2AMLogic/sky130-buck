@@ -73,6 +73,8 @@ NOISE_FLOOR = 1e-55
 #: of each reported contact with a direct solve at its frequency
 MODEL_REL_TOL = 1e-9
 CONTACT_REL_TOL = 1e-6
+#: furthest a contact may move when refined on direct solves
+REFINE_REL_SPAN = 1e-3
 
 #: Spec 0.2 divider: R_top from VOUT to FB by setpoint (0.600 V at FB).
 RTOP_BY_VOUT = {1.0: 400e3, 1.8: 1.2e6, 2.5: 1.9e6}
@@ -878,17 +880,40 @@ class AveragedBuck:
                 if not (0.0 < c.omega < math.inf):
                     continue
                 lv = self.direct_loop(c.omega)
+                if not _supported(c.kind, lv):
+                    lv = self._refine_contact(c, lv)
                 if c.kind == "unity":
-                    ok = abs(abs(lv) - 1.0) <= CONTACT_REL_TOL
                     c.pm_deg = _pm_deg(lv)
                 else:
-                    ok = lv.real < 0 and abs(lv.imag) <= CONTACT_REL_TOL * abs(lv)
                     c.gm_db = -20.0 * math.log10(abs(lv)) if abs(lv) > 0 else math.inf
                 c.magnitude = abs(lv)
-                if not ok:
+                if not _supported(c.kind, lv):
                     contacts.remove(c)
                     an.unresolved.append("unsupported %s contact at %g Hz" % (c.kind, c.hz))
         return an
+
+    def _refine_contact(self, c: "Contact", lv: complex) -> complex:
+        """Secant iteration on direct solves, for a high-Q contact whose root
+        from the double-precision polynomials is slightly off. The contact
+        moves only if the refined point is supported and within
+        REFINE_REL_SPAN of the extracted one; otherwise it is left alone."""
+        def residual(value: complex) -> float:
+            return abs(value) - 1.0 if c.kind == "unity" else value.imag / abs(value)
+
+        w0, f0 = c.omega, residual(lv)
+        w1 = c.omega * (1.0 + 1e-8)
+        for _ in range(8):
+            v1 = self.direct_loop(w1)
+            f1 = residual(v1)
+            if abs(w1 / c.omega - 1.0) > REFINE_REL_SPAN:
+                break
+            if _supported(c.kind, v1):
+                c.omega, c.hz = w1, w1 / TWO_PI
+                return v1
+            if f1 == f0:
+                break
+            w0, f0, w1 = w1, f1, w1 - f1 * (w1 - w0) / (f1 - f0)
+        return lv
 
     def evaluate_loop(self, s: complex) -> complex:
         """L(s) evaluated directly from the Bode circuit (no interpolation)."""
@@ -980,6 +1005,13 @@ class LoopAnalysis:
             "gm_min_db": min(gms) if gms else no_contact,
             "stable": self.stable, "max_pole_re": self.max_pole_re,
         }
+
+
+def _supported(kind: str, lv: complex) -> bool:
+    """Whether a direct solve confirms a contact of this kind."""
+    if kind == "unity":
+        return abs(abs(lv) - 1.0) <= CONTACT_REL_TOL
+    return lv.real < 0 and abs(lv.imag) <= CONTACT_REL_TOL * abs(lv)
 
 
 def _pm_deg(l: complex) -> float:

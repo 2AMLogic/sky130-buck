@@ -39,16 +39,16 @@ INJECTION = ("error summing junction (FB pad -> compensator input network); "
 
 
 def candidate() -> L.Compensator:
-    """The trial network. It is not a selection: the typical case is unstable
-    with it, and choosing the network is still open on issue #26."""
-    return L.Compensator(r1=1.0e6, rz=14.0e6, c1=10e-12, c2=0.5e-12, r3=200e3, c3=15e-12, vramp=1.0)
+    """The study's candidate: picked by random search for the all-typical
+    case. It misses the targets over the endpoint fixtures (see README.md)."""
+    return L.Compensator(r1=7.0e6, rz=10.4e6, c1=6.2e-12, c2=54e-15, r3=284e3, c3=1.3e-12, vramp=1.0)
 
 
 def run_case(args) -> dict:
-    op, fixture, comp = args
+    op, fixture, comp, amps = args
     out = {"operating_point": {"vout": op.vout, "vin": op.vin, "iload": op.iload}, "fixture": fixture.name,
            "fixture_values": fixture.values(), "f0_hz": fixture.lc_resonance_hz()}
-    for tag, amp in (("ideal", L.IDEAL_AMP), ("deck", L.DECK_AMP)):
+    for tag, amp in (("ideal", L.IDEAL_AMP), ("deck", L.DECK_AMP))[:amps]:
         b = L.AveragedBuck(fixture, op, comp, amp, cut="junction")
         try:
             dc = b.operating_point()
@@ -96,20 +96,22 @@ def main(argv=None) -> int:
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--out", default=str(HERE / "records"))
     ap.add_argument("--zero", type=float, default=None, help="negative control: displace fz1 to this Hz")
+    ap.add_argument("--ideal-only", action="store_true", help="skip the 1e6 deck stand-in")
     a = ap.parse_args(argv)
+    amps = 1 if a.ideal_only else 2
     comp = candidate()
     if a.zero:
         comp = comp.with_zero_moved(a.zero)
     fxs = L.fixtures()
     if a.quick:
         fxs = [f for f in fxs if f.kind in ("typical", "ext")]
-        jobs = [(op, fxs[-1], comp) for op in L.operating_points()]
-        jobs += [(L.OperatingPoint(1.8, 3.3, 0.25), f, comp) for f in fxs if f.kind == "ext"]
+        jobs = [(op, fxs[-1], comp, amps) for op in L.operating_points()]
+        jobs += [(L.OperatingPoint(1.8, 3.3, 0.25), f, comp, amps) for f in fxs if f.kind == "ext"]
     else:
-        jobs = [(op, f, comp) for op in L.operating_points() for f in fxs]
+        jobs = [(op, f, comp, amps) for op in L.operating_points() for f in fxs]
     started = time.time()
     with ProcessPoolExecutor(max_workers=max(1, a.workers)) as pool:
-        results = list(pool.map(run_case, jobs, chunksize=4))
+        results = list(pool.map(run_case, jobs, chunksize=1))
     tally = {name: {label: sum(1 for r in results if r["grade"][name] is value)
                     for label, value in (("pass", True), ("fail", False), ("ungraded", None))}
              for name in GRADES}
@@ -122,7 +124,8 @@ def main(argv=None) -> int:
         "schema": 1,
         "kind": "type-iii compensation study (simulated averaged model, not measured)",
         "generated_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
-        "compensator": comp.describe(), "amplifier": {"ideal": "nullor", "deck": "flat 1e6 VCVS"},
+        "compensator": comp.describe(),
+        "amplifier": {"ideal": "nullor"} if a.ideal_only else {"ideal": "nullor", "deck": "flat 1e6 VCVS"},
         "modulator": {"vramp_v": comp.vramp, "km": "vin_d / vramp"},
         "quick": a.quick, "case_count": len(results), "seconds": round(time.time() - started, 1),
         "targets": {"fc_band_hz": FC_BAND, "pm_min_deg": PM_MIN, "gm_min_db": GM_MIN},

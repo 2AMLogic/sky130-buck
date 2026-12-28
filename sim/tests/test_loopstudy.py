@@ -10,6 +10,7 @@ sys.path.insert(0, str(SIM))
 sys.path.insert(0, str(SIM / "loop-study"))
 
 import run_study as S  # noqa: E402
+import screen as SC  # noqa: E402
 from harness import loopstudy as L  # noqa: E402
 from harness import rational as R  # noqa: E402
 
@@ -85,6 +86,12 @@ class TestGrades(unittest.TestCase):
     def test_unresolved_numbers_serialize_as_strict_json(self):
         text = json.dumps(S.json_safe({"a": math.nan, "b": [math.inf]}), allow_nan=False)
         self.assertEqual(json.loads(text), {"a": None, "b": ["inf"]})
+
+class TestReferenceChecks(unittest.TestCase):
+    def test_lc_dc_gain_and_displaced_zero(self):
+        checks = SC.reference_checks(S.candidate())
+        for name in ("lc_resonance", "dc_plant_gain", "displaced_zero"):
+            self.assertTrue(checks[name]["ok"], name)
 
 
 if __name__ == "__main__":
