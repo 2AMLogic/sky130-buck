@@ -86,26 +86,27 @@ and inn = (src + out)/2, so out − VDDC/2 = 2·vid with vid the
 input-referred offset shift caused by the common mode) while both its
 inputs sit at the swept common mode. The second copy's common mode is the
 first's plus 10 mV, so k = |vid2 − vid1| / dv is the local
-common-mode-to-offset conversion, 1/(local DC CMRR). The input range is
-the contiguous stretch around the tap over which **both** hold:
+common-mode-to-offset conversion, 1/(local DC CMRR). The following
+criteria determine the contiguous input range around the tap.
 
-- the local DC CMRR is at least 40 dB (the sibling's criterion; 30 and
-  50 dB are reported as a sensitivity band), and
-- the tail current source delivers at least 90 % of its saturated current
+- Both probe outputs regulate within 10 mV of VDDC/2 at each sweep row.
+  Two outputs clipped at the same voltage can otherwise mimic high CMRR.
+- The local DC CMRR is at least 40 dB (the sibling's criterion). The 30
+  and 50 dB sensitivity bands use the same regulation check.
+- The tail current source delivers at least 90 % of its saturated current
   (its maximum over the sweep).
 
-The second condition is added here, and the reason is in the record: a
-PMOS pair this large sits in weak inversion, where I/gm is fixed by the
-thermal voltage, so the tail's collapse moves the first stage's gain
+The tail-current check matters because a PMOS pair this large sits in
+weak inversion, where the thermal voltage fixes I/gm. The tail's
+collapse moves the first stage's gain
 without moving its offset and the common-mode-to-offset criterion alone
 does not see it. At the tap the tail of the committed design has about
 80 mV of VDS at `ss` / −40 °C / 1.71 V. The loop resistors are 10 MΩ
 (the sibling's 100 kΩ draw more current than this 4 µA output stage
 supplies as the common mode leaves mid-rail).
 
-**Criteria are fixed in the bench before the record.** Range ends are
-interpolated to half a sweep step; an end not reached within the sweep is
-reported as the sweep limit, never as a found end.
+The range ends lie midway between adjacent passing and failing samples.
+An interval that reaches the first or last sample is open at that sweep limit.
 
 ## The representative type-III network
 
@@ -125,8 +126,11 @@ margin into a 10.5 pF capacitor.
 
 ## Reading the record (`records/LATEST`)
 
-Record `20261228-200332-9175576`, status `characterized`: both graded rows
-pass at all 45 points.
+Record `20261228-200332-9175576` has status `characterized`. The tap passes
+at all 45 points and the current fits its allocation at both graded temperatures.
+This record predates the explicit mid-rail check. Across the 6,223 sweep rows
+that met the original CMRR and tail-current criteria, the largest recorded
+deviation of either probe from mid-rail was 0.837 mV, within the 10 mV tolerance.
 
 - **Supply current**: 8.58–9.00 µA through the design's VDD pin over the
   grid: the tail (4 µA), the second stage (4 µA) and the bias diode (1 µA),

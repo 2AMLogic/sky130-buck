@@ -8,6 +8,7 @@ skips with its reason printed when klt, xschem or the sources are missing.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import math
 import re
@@ -16,14 +17,19 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
+from unittest.mock import patch
 
 SIM = Path(__file__).resolve().parents[1]
 if str(SIM) not in sys.path:
     sys.path.insert(0, str(SIM))
 
 from harness import erroramp  # noqa: E402
+from harness.buckmeas import read_wrdata  # noqa: E402
+from harness.corners import build_grid  # noqa: E402
 from harness.runner import parse_measurements  # noqa: E402
+from harness.testbench import load  # noqa: E402
 
 
 def ac_table(a0=1e4, fp=30.0, p2=5e5, n_per_dec=50):
@@ -134,6 +140,20 @@ class RangeTest(unittest.TestCase):
         self.assertIsNone(r["icmr_lo_v"])
         self.assertIsNone(r["icmr_hi_v"])
 
+    def test_cmrr_needs_two_regulated_probes_on_each_range_and_at_the_tap(self):
+        x = [0.2 + 0.005 * k for k in range(221)]
+        mid_rail = 1.71 / 2
+        # The 180 kΩ shunt replay, then cases with only one probe out of regulation.
+        for out1, out2 in ((0.713528, 0.713704), (0.86501, 0.86499), (0.86499, 0.86501)):
+            with self.subTest(out1=out1, out2=out2):
+                table = sweep(x, out1=[mid_rail if v < 0.58 else out1 for v in x],
+                              out2=[mid_rail if v < 0.58 else out2 for v in x], itail=[4e-6] * len(x))
+                r = erroramp.input_range(table, 0.01, 1.71)
+                self.assertFalse(r["tap_ok"])
+                self.assertIsNone(r["cmrr_at_tap_db"])
+                for key in ("icmr_hi_v", "icmr_cmrr_hi_v", "icmr_hi_30db_v", "icmr_hi_50db_v"):
+                    self.assertAlmostEqual(r[key], 0.5775)
+
     def test_output_range_by_the_tracking_slope(self):
         cmd = [k * 0.01 for k in range(0, 191)]  # 0 .. 1.9 V commanded
         out = [min(v, 1.795) if v >= 0.02 else 0.02 for v in cmd]
@@ -160,10 +180,10 @@ class MeasurePointTest(unittest.TestCase):
         base.update(over)
         return base
 
-    def tables(self, cmrr_hi=1.3, tail_hi=1.3):
+    def tables(self, cmrr_hi=1.3, tail_hi=1.3, vdd=1.8):
         x = [0.2 + 0.005 * k for k in range(221)]
-        out1 = [0.9] * len(x)
-        out2 = [0.9 + (0.02 * 1e-3 if v <= cmrr_hi else 0.01) for v in x]
+        out1 = [vdd / 2] * len(x)
+        out2 = [vdd / 2 + (0.02 * 1e-3 if v <= cmrr_hi else 0.005) for v in x]
         itail = [4e-6 if v <= tail_hi else 3e-6 for v in x]
         ac = ac_table()
         cmd = [k * 0.01 for k in range(191)]
@@ -203,7 +223,7 @@ class MeasurePointTest(unittest.TestCase):
 
     def test_minus_40_current_is_reported_and_not_graded(self):
         cold = erroramp.PvtPoint(corner=erroramp.resolve_corners(["ss"])[0], temp_c=-40.0, vdd=1.71)
-        res = erroramp.measure_point(cold, self.op(idd_a=13e-6), self.tables(), {"dv_cm": 0.01},
+        res = erroramp.measure_point(cold, self.op(idd_a=13e-6), self.tables(vdd=cold.vdd), {"dv_cm": 0.01},
                                      erroramp.allocation_rows())
         self.assertTrue(res["pass"], res["checks"])
         self.assertAlmostEqual(res["measurements"]["isupply_ua"], 13.0, places=6)
@@ -211,6 +231,36 @@ class MeasurePointTest(unittest.TestCase):
         cmp = erroramp.compare_allocations([res])
         self.assertIsNone(cmp["isupply_ua"]["max"])
         self.assertAlmostEqual(cmp["isupply_ua"]["report_only_max"], 13.0, places=6)
+
+    def test_report_only_current_must_still_be_measured_and_finite(self):
+        cold = erroramp.PvtPoint(erroramp.resolve_corners(["sf"])[0], -40.0, 1.71)
+        for bad_value in (None, math.nan, math.inf):
+            with self.subTest(value=bad_value):
+                op = self.op()
+                if bad_value is None:
+                    del op["idd_a"]
+                else:
+                    op["idd_a"] = bad_value
+                res = erroramp.measure_point(cold, op, self.tables(vdd=cold.vdd), {"dv_cm": 0.01},
+                                             erroramp.allocation_rows())
+                self.assertEqual(res["status"], "error")
+                self.assertFalse(res["pass"])
+                self.assertIn("isupply_ua", res["reason"])
+
+    def test_tap_summary_distinguishes_pass_miss_and_missing_sweep(self):
+        results = []
+        for corner, tail_hi in (("tt", 1.0), ("ff", 0.59), ("sf", 1.0)):
+            point = erroramp.PvtPoint(erroramp.resolve_corners([corner])[0], 27.0, 1.8)
+            tables = self.tables(tail_hi=tail_hi)
+            if corner == "sf":
+                del tables["icmr"]
+            results.append(erroramp.measure_point(point, self.op(), tables, {"dv_cm": 0.01},
+                                                  erroramp.allocation_rows()))
+        points = {r["point"]["corner_id"]: r for r in results}
+        summary = erroramp._tap_summary(erroramp.compare_allocations(results), points)
+        self.assertIn("Measured inside 1, measured outside 1, unmeasured 1", summary)
+        self.assertIn("Tap outside at ff_27c_1.80v", summary)
+        self.assertIn("Missing valid measurements at sf_27c_1.80v", summary)
 
     def test_a_range_below_the_tap_still_reports_its_upper_limit(self):
         res = erroramp.measure_point(self.point(), self.op(), self.tables(tail_hi=0.5751), {"dv_cm": 0.01},
@@ -247,8 +297,8 @@ class MeasurePointTest(unittest.TestCase):
         params = {"dv_cm": 0.01}
         good = erroramp.measure_point(self.point(), self.op(), self.tables(), params, erroramp.allocation_rows())
         hot = erroramp.PvtPoint(corner=erroramp.resolve_corners(["ff"])[0], temp_c=125.0, vdd=1.89)
-        bad = erroramp.measure_point(hot, self.op(idd_a=13e-6, ibias_a=1e-6), self.tables(cmrr_hi=0.7), params,
-                                     erroramp.allocation_rows())
+        bad = erroramp.measure_point(hot, self.op(idd_a=13e-6, ibias_a=1e-6),
+                                     self.tables(cmrr_hi=0.7, vdd=hot.vdd), params, erroramp.allocation_rows())
         cmp = erroramp.compare_allocations([good, bad])
         self.assertAlmostEqual(cmp["isupply_ua"]["max"], 13.0, places=6)
         self.assertAlmostEqual(cmp["isupply_ua"]["left_for_buffer_ua"], -1.0, places=6)
@@ -356,41 +406,116 @@ class LatestRecordTest(unittest.TestCase):
     """The newest records against their own declared cohort and raw results,
     with no expectation about the verdict."""
 
-    def latest(self, experiment):
-        root = erroramp.SIM_DIR / experiment
-        record_id = (root / "records/LATEST").read_text().strip()
+    def read_record(self, root, record_id=None):
+        if record_id is None:
+            record_id = (root / "records/LATEST").read_text().strip()
         bundle = root / "corners" / record_id
-        report = json.loads((bundle / "klt-sim-report.json").read_text())
-        self.assertEqual(report["environment"]["remote"]["worker_environment"]["pdk_stamp_comparison"]["status"],
-                         "match")
         text = (root / "records" / f"{record_id}.md").read_text()
-        dut = (bundle / "design_error_amp.spice").read_bytes()
-        self.assertEqual(dut, erroramp.DESIGN_NETLIST.read_bytes(), "the record is not of the committed schematic")
-        self.assertIn(hashlib.sha256(dut).hexdigest()[:16], text)
         self.assertNotIn("/home/", text)
-        return bundle, report, text
+        tb = load(bundle / "frozen")
+        self.assertIn(f"**Manifest SHA-256**: `{tb.manifest_sha256}`", text)
+        self.assertIn(f"**Netlist fragment SHA-256**: `{tb.netlist_sha256}`", text)
+        dut = (bundle / "design_error_amp.spice").read_bytes()
+        self.assertIn(hashlib.sha256(dut).hexdigest(), text)
+        backend = re.search(r"^- \*\*Backend\*\*: (\w+)$", text, re.M).group(1)
+        self.assertIn(backend, ("local", "batch"))
+        report = None
+        if backend == "batch":
+            report = json.loads((bundle / "klt-sim-report.json").read_text())
+            self.assertEqual(report["backend"], backend)
+            worker = report["environment"]["remote"]["worker_environment"]
+            self.assertEqual(worker["pdk_stamp_comparison"]["status"], "match")
+        return bundle, tb, report, text
 
     def test_the_characterization_record_follows_from_its_raw_results(self):
-        bundle, report, text = self.latest("error_amp")
-        points = erroramp._grid(erroramp.resolve_corners(list(erroramp.PROCESS_CORNERS)), None)
-        self.assertEqual({u["id"] for u in report["units"]}, {p.corner_id for p in points})
-        params = json.loads((erroramp.TB_DIR / "tb.json").read_text())["params"]
-        passed = 0
+        self.check_characterization(SIM / "error_amp")
+
+    def check_characterization(self, root):
+        bundle, tb, report, text = self.read_record(root)
+        axes = dict(re.findall(r"^  - (Process|Temperature|Supply): (.+)$", text, re.M))
+        points = build_grid(erroramp.resolve_corners(axes["Process"].split(", ")),
+                            [float(t.removesuffix(" C")) for t in axes["Temperature"].split(", ")],
+                            [float(v.removesuffix(" V")) for v in axes["Supply"].split(", ")])
+        ids = [p.corner_id for p in points]
+        self.assertIn(f"Requested matrix coverage: {len(points)} points requested", text)
+        self.assertCountEqual((p.stem for p in bundle.glob("*.log")), ids)
+        if report is not None:
+            self.assertCountEqual((u["id"] for u in report["units"]), ids)
+        # Match each grid row to its own evidence, including measured misses and errors.
+        grid_rows = re.findall(r"^\| (\w+ [-\d.]+ °C [\d.]+ V) \|.* \| (\w+) \|$", text, re.M)
+        self.assertCountEqual((label for label, _ in grid_rows),
+                              (f"{p.corner.name} {p.temp_c:g} °C {p.vdd:.2f} V" for p in points))
+        verdicts = dict(grid_rows)
         for point in points:
-            tables = {}
+            with self.subTest(point=point.corner_id):
+                verdict = verdicts[f"{point.corner.name} {point.temp_c:g} °C {point.vdd:.2f} V"]
+                self.assertTrue((bundle / f"{point.corner_id}.spice").is_file())
+                if verdict in ("failed", "timeout"):
+                    self.assertIn(f"- `{point.corner_id}` {verdict}: log", text)
+                    continue
+                tables = {}
+                for name, columns in (("ac", erroramp.AC_NAMES), ("swing", erroramp.SWING_NAMES),
+                                      ("icmr", erroramp.ICMR_NAMES)):
+                    path = bundle / f"{name}-{point.corner_id}.txt"
+                    if path.is_file():
+                        tables[name] = read_wrdata(path, columns)
+                op = parse_measurements((bundle / f"{point.corner_id}.log").read_text())
+                res = erroramp.measure_point(point, op, tables, tb.params, erroramp.allocation_rows())
+                expected = res["status"]
+                if expected == "ok":
+                    expected = "pass" if res["pass"] else "fail"
+                self.assertEqual(verdict, expected, res["reason"])
+        statuses = set(verdicts.values())
+        status = "characterized"
+        if statuses - {"pass", "fail"}:
+            status = "error"
+        elif "fail" in statuses:
+            status = "fail"
+        self.assertIn(f"**Status**: {status}", text)
+
+    def test_published_480um_characterization_covers_the_full_dev_grid(self):
+        _, _, report, _ = self.read_record(SIM / "error_amp", "20261228-200332-9175576")
+        points = build_grid(erroramp.resolve_corners(["tt", "ss", "ff", "sf", "fs"]),
+                            [-40, 27, 125], [1.71, 1.80, 1.89])
+        self.assertEqual(report["unit_count"], 45)
+        self.assertCountEqual((u["id"] for u in report["units"]), (p.corner_id for p in points))
+
+    def test_local_subset_record_validates_after_the_live_inputs_change(self):
+        # Feed the nine retained sf simulations through the local record writer.
+        source = SIM / "error_amp/corners/20261228-200332-9175576"
+
+        def replay(tb, pdk, point, workdir, *, log_dir, extra_subckts, **_):
+            deck = log_dir / f"{point.corner_id}.spice"
+            deck.write_text(erroramp.compose_deck(tb, pdk, point, extra_subckts=extra_subckts))
+            log = log_dir / f"{point.corner_id}.log"
+            shutil.copyfile(source / log.name, log)
             for name in ("ac", "swing", "icmr"):
-                header, *rows = (bundle / f"{name}-{point.corner_id}.txt").read_text().splitlines()
-                columns = zip(*[[float(v) for v in row.split()] for row in rows])
-                tables[name] = dict(zip(header.split(), map(list, columns)))
-            op = parse_measurements((bundle / f"{point.corner_id}.log").read_text())
-            res = erroramp.measure_point(point, op, tables, params, erroramp.allocation_rows())
-            self.assertEqual(res["status"], "ok", (point.corner_id, res["reason"]))
-            passed += res["pass"]
-        self.assertEqual(text.count("| pass |"), passed)
-        self.assertEqual(text.count("| fail |"), len(points) - passed)
+                shutil.copyfile(source / f"{name}-{point.corner_id}.txt", workdir / f"{name}.txt")
+            return erroramp.PointResult(point=point, status="ok", measurements=parse_measurements(log.read_text()),
+                                        deck=deck.name, log=log.name, deck_path=deck, log_path=log)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "error_amp"
+            bench = root / "testbench"
+            shutil.copytree(source / "frozen", bench)
+            pdk = erroramp.Pdk("sky130", Path(tmp), "sky130A", "test fixture", "models.spice")
+            pdk.model_lib.write_text(".lib sf\n.endl sf\n")
+            env = (pdk, "fixture replay", {"conforms": True})
+            output = io.StringIO()
+            with (patch.object(erroramp, "TB_DIR", bench),
+                  patch.object(erroramp, "DESIGN_NETLIST", source / "design_error_amp.spice"),
+                  patch.object(erroramp, "run_point", replay),
+                  patch.object(erroramp.buck, "resolve_environment", return_value=env),
+                  redirect_stderr(output)):
+                rc = erroramp.run_erroramp(backend="local", corners=["sf"], out=output)
+            self.assertEqual(rc, 0, output.getvalue())
+            with (patch.object(erroramp, "TB_DIR", root / "other_bench"),
+                  patch.object(erroramp, "DESIGN_NETLIST", root / "other_design.spice")):
+                self.check_characterization(root)
 
     def test_the_offset_record_follows_from_its_declared_cohort(self):
-        bundle, report, text = self.latest("error_amp_offset")
+        bundle, _, report, text = self.read_record(SIM / "error_amp_offset")
+        self.assertIsNotNone(report, "the offset cohort runs on the batch backend")
         samples = json.loads((bundle / "samples.json").read_text())
         n = int(re.search(r"N = (\d+) requested draws", text).group(1))
         seed0 = int(re.search(r"seeds (\d+)", text).group(1))

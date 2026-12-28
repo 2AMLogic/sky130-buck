@@ -442,12 +442,16 @@ def local_cmrr_db(table: dict[str, list[float]], dv: float, vdd: float) -> list[
     """The local DC common-mode rejection of one point over the ``vcm``
     sweep, in dB: ``20 log10(1/k)`` with ``k = |vid2 - vid1| / dv`` the
     input-referred offset shift per volt of common mode, read from the two
-    mid-rail copies (``vid = (out - VDD/2)/2``). ``None`` where ``k`` is 0
-    (no shift resolvable): better than any bound."""
+    mid-rail copies (``vid = (out - VDD/2)/2``). Only a regulated pair
+    measures rejection. Return None if either output misses mid-rail and
+    positive infinity if the regulated outputs have no resolvable shift."""
     out = []
     for o1, o2 in zip(table["out1"], table["out2"]):
+        if max(abs(o1 - vdd / 2), abs(o2 - vdd / 2)) > REG_ERR_V:
+            out.append(None)
+            continue
         k = abs((o2 - o1) / 2.0) / dv
-        out.append(None if k <= 0.0 else 20.0 * math.log10(1.0 / k))
+        out.append(math.inf if k == 0.0 else -20.0 * math.log10(k))
     return out
 
 
@@ -460,20 +464,20 @@ def input_range(table: dict[str, list[float]], dv: float, vdd: float) -> dict[st
     x = table["vcm"]
     cmrr = local_cmrr_db(table, dv, vdd)
     saturated = max(table["itail"])
-    tail_ok = [i >= TAIL_CURRENT_MIN_FRAC * saturated for i in table["itail"]]
-    ok_cmrr_and_tail = [(c is None or c >= CMRR_MIN_DB) and t for c, t in zip(cmrr, tail_ok)]
-    out: dict[str, float | None] = {}
+    tail_ok = [saturated > 0 and i >= TAIL_CURRENT_MIN_FRAC * saturated for i in table["itail"]]
+    # check_sweep_coverage requires the tap's own row on this grid.
+    k_tap = min(range(len(x)), key=lambda k: abs(x[k] - TAP_V))
+    out = {"cmrr_at_tap_db": _finite(cmrr[k_tap])}
     # The reported range needs the CMRR criterion and the tail-current one.
     for level, keys, use_tail in ((CMRR_MIN_DB, ("icmr_lo_v", "icmr_hi_v"), True),
                                   (CMRR_MIN_DB, ("icmr_cmrr_lo_v", "icmr_cmrr_hi_v"), False),
                                   (CMRR_BAND_DB[0], ("icmr_lo_30db_v", "icmr_hi_30db_v"), True),
                                   (CMRR_BAND_DB[1], ("icmr_lo_50db_v", "icmr_hi_50db_v"), True)):
-        ok = [(c is None or c >= level) and (t or not use_tail) for c, t in zip(cmrr, tail_ok)]
+        ok = [c is not None and c >= level and (t or not use_tail) for c, t in zip(cmrr, tail_ok)]
         out[keys[0]], out[keys[1]] = _contiguous_range(x, ok, TAP_V, nearest_passing=True)
+        if level == CMRR_MIN_DB and use_tail:
+            out["tap_ok"] = ok[k_tap]
     out["tail_frac_min_v"] = min(table["itail"]) / saturated if saturated > 0 else None
-    # Whether the tap's own sweep row passes: the range includes the tap iff it does.
-    k_tap = min(range(len(x)), key=lambda k: abs(x[k] - TAP_V))
-    out["tap_ok"] = bool(ok_cmrr_and_tail[k_tap])
     return out
 
 
@@ -568,12 +572,12 @@ def measure_point(
     vos = _finite(op.get("vos_v"))
     idd, ibias = _finite(op.get("idd_a")), _finite(op.get("ibias_a"))
     m["vos_mv"] = None if vos is None else vos * 1e3
-    m["idd_ua"] = None if idd is None else idd * 1e6
+    m["idd_ua"] = None if idd is None else _finite(idd * 1e6)
     m["ibias_ua"] = None if ibias is None else ibias * 1e6
     # The supply current is the current through the design's VDD pin: it
     # carries the tail, the second stage and the bias diode, so the bias
     # current drawn out of IBIAS is already inside it.
-    m["isupply_ua"] = None if idd is None else idd * 1e6
+    m["isupply_ua"] = m["idd_ua"]
     # Absent (not None) at a report-only temperature, so nothing grades it.
     limits = point_limits(point, limits)
     if point.temp_c in IQ_GRADED_TEMPS_C:
@@ -597,9 +601,6 @@ def measure_point(
             ac = ac_metrics(tables["ac"]["f"], tables["ac"]["re"], tables["ac"]["im"])
             icm = input_range(tables["icmr"], float(params["dv_cm"]), point.vdd)
             sw = output_range(tables["swing"])
-            cmrr = local_cmrr_db(tables["icmr"], float(params["dv_cm"]), point.vdd)
-            tap_cmrr = _interpolate(tables["icmr"]["vcm"], [c if c is not None else 400.0 for c in cmrr], TAP_V,
-                                    log_x=False)
             itail = tables["icmr"]["itail"]
             tap_itail = _interpolate(tables["icmr"]["vcm"], itail, TAP_V, log_x=False)
             m["itail_max_a"] = max(itail)
@@ -608,7 +609,7 @@ def measure_point(
                 "out1_v": _interpolate(tables["icmr"]["vcm"], tables["icmr"]["out1"], TAP_V, log_x=False),
                 "out2_v": _interpolate(tables["icmr"]["vcm"], tables["icmr"]["out2"], TAP_V, log_x=False),
                 "tail1_v": _interpolate(tables["icmr"]["vcm"], tables["icmr"]["tail1"], TAP_V, log_x=False),
-                "cmrr_db": None if tap_cmrr is None or tap_cmrr > 300.0 else tap_cmrr,
+                "cmrr_db": icm["cmrr_at_tap_db"],
             }
         except (KeyError, ValueError, ZeroDivisionError, IndexError) as exc:
             status, reason = "error", f"sweep unreadable: {exc}"
@@ -617,7 +618,6 @@ def measure_point(
         detail["a0_phase_deg"] = ac.get("a0_phase_deg")
         m.update({k: v for k, v in icm.items() if k in m})
         m.update({k: v for k, v in sw.items() if k in m})
-        m["cmrr_at_tap_db"] = (detail.get("icmr_at_tap") or {}).get("cmrr_db")
         # The tap's sweep row passing the criterion is the verdict; the ends
         # it reports are the stretch around it (None at a sweep limit).
         tap_ok = icm.get("tap_ok")
@@ -625,10 +625,9 @@ def measure_point(
         m["icmr_includes_tap"] = None if tap_ok is None else float(tap_ok)
         if status == "ok" and ac.get("gbw_hz") is None:
             status, reason = "error", "no unity-gain crossing in the AC sweep"
-    # A graded row without a value is an error with its name, never a
-    # silent skip: the generic record's check evaluation compares numbers.
+    # The current measurement is required even where it has no allocation.
     if status == "ok":
-        absent = [k for k in limits if m.get(k) is None]
+        absent = [k for k in ("isupply_ua", *limits) if m.get(k) is None]
         if absent:
             status, reason = "error", "no value for " + ", ".join(absent)
     return buck._result(point, m, limits, detail, status=status, reason=reason)
@@ -974,14 +973,12 @@ def run_erroramp(
         "devices": devices, "params": tb.params,
         "allocations": compare_allocations(results),
         "criteria": {
-            "Input range": f"the contiguous common-mode stretch around the tap over which the local DC CMRR is at "
-                           f"least {CMRR_MIN_DB:g} dB, the output held at mid-rail (the sky130-opamp ICMR bench's "
-                           "criterion, its DR-003): k = |vid2 - vid1| / dv with vid = (out - VDDC/2)/2 of two "
-                           f"copies {tb.params['dv_cm'] * 1e3:g} mV apart in common mode, 20 log10(1/k) over a 5 mV sweep, "
-                           f"AND the tail current source delivering at least {TAIL_CURRENT_MIN_FRAC * 100:g} % of its "
-                           "saturated current (its maximum over the sweep; the offset-shift criterion alone does not see "
-                           "that source collapse when the pair sits in weak inversion). The CMRR-only range is reported "
-                           "alongside",
+            "Input range": f"both probes must regulate within {REG_ERR_V * 1e3:g} mV of VDDC/2 at each row. "
+                           "The sky130-opamp ICMR bench (DR-003) measures k = |vid2 - vid1| / dv with "
+                           f"vid = (out - VDDC/2)/2 and the two copies {tb.params['dv_cm'] * 1e3:g} mV apart "
+                           f"in common mode. The reported range requires local DC CMRR = 20 log10(1/k) ≥ "
+                           f"{CMRR_MIN_DB:g} dB and tail current ≥ {TAIL_CURRENT_MIN_FRAC * 100:g} % of the "
+                           "sweep maximum. The CMRR-only range omits the tail-current requirement.",
             "Swing": f"the contiguous span around the tap over which the buffer's local tracking slope dVout/dVin "
                      f"stays within 1 +/- {SLOPE_TOL:g} (the sky130-opamp unity-buffer criterion, its DR-003), "
                      "central difference over 20 mV on a 10 mV sweep; the span over which both output devices are "
@@ -992,7 +989,8 @@ def run_erroramp(
                             "frequency: the margin of the unity-gain buffer the type-III feedback arm closes",
         },
         "ngspice_options": list(tb.options),
-        "points": {r["point"]["corner_id"]: {"detail": r["detail"], "checks": r["checks"]} for r in results},
+        "points": {r["point"]["corner_id"]: {"status": r["status"], "detail": r["detail"], "checks": r["checks"]}
+                   for r in results},
     }
     record["_evidence_lines"] = tb.evidence.render_lines() + [
         f"- **Design netlist**: `{DESIGN_NETLIST.relative_to(SIM_DIR.parent)}` "
@@ -1169,33 +1167,45 @@ def render_erroramp(record: dict) -> str:
                      f"{_range(m.get('swing_sat_lo_v'), m.get('swing_sat_hi_v'))} | "
                      f"{_range(m.get('swing_reg_lo_v'), m.get('swing_reg_hi_v'))} |")
     lines += ["", "### Findings", ""]
-    lines += [f"- {cid}: " + ", ".join(f"{n} = {_fmt(c['value'])} ({c['reason']})" for n, c in pt["checks"].items()
-                                        if not c["pass"])
-              for cid, pt in pts.items() if any(not c["pass"] for c in pt["checks"].values())] or [
-        "- Every graded row is within its allocation at every point."]
+    findings = []
+    for point in record["points"]:
+        cid = point["corner_id"]
+        if point["status"] != "ok":
+            findings.append(f"- {cid}: {point.get('message') or point['status']}")
+        else:
+            failed = [f"{name} = {_fmt(c['value'])} ({c['reason']})"
+                      for name, c in pts[cid]["checks"].items() if not c["pass"]]
+            if failed:
+                findings.append(f"- {cid}: " + ", ".join(failed))
+    lines += findings or ["- Every graded row is within its allocation at every point."]
     lines.append("")
     return "\n".join(lines)
 
 
 def _tap_summary(al: dict, pts: dict) -> str:
-    parts = []
-    if al["icmr_hi_v"]["min"] is None:
-        parts.append("no point found an upper limit below the sweep's end (1.3 V)")
-    else:
-        parts.append(f"the lowest upper limit over the grid is {_fmt(al['icmr_hi_v']['min'])} V, a margin of "
-                     f"{_fmt(al['tap_margin_hi_v'])} V above the tap (negative: below it)")
-    if al["icmr_lo_v"]["max"] is None:
-        parts.append("no lower limit was found within the sweep (below 0.2 V) at any point")
-    else:
-        parts.append(f"the tap sits {_fmt(al['tap_margin_lo_v'])} V above the highest lower limit "
-                     f"({_fmt(al['icmr_lo_v']['max'])} V)")
-    outside = [cid for cid, pt in pts.items() if pt["checks"]["icmr_includes_tap"]["value"] == 0.0]
+    passed = 0
+    outside, unmeasured = [], []
+    for cid, point in pts.items():
+        includes = point["checks"]["icmr_includes_tap"]["value"]
+        if point.get("status", "ok") != "ok" or includes not in (0.0, 1.0):
+            unmeasured.append(cid)
+        elif includes == 0.0:
+            outside.append(cid)
+        else:
+            passed += 1
+    parts = [f"Measured inside {passed}, measured outside {len(outside)}, "
+             f"unmeasured {len(unmeasured)} (total {len(pts)})."]
     if outside:
-        parts.append(f"and the tap is **outside** the range at {len(outside)} of {len(pts)} points: "
-                     f"{', '.join(outside)} (the criterion fails at the tap there)")
-    else:
-        parts.append("and inside the range at every point")
-    return "; ".join(parts) + "."
+        parts.append(f"Tap outside at {', '.join(outside)}.")
+    if unmeasured:
+        parts.append(f"Missing valid measurements at {', '.join(unmeasured)}.")
+    if al["icmr_hi_v"]["min"] is not None:
+        parts.append(f"Lowest measured upper edge {_fmt(al['icmr_hi_v']['min'])} V "
+                     f"(upper edge minus tap {_fmt(al['tap_margin_hi_v'])} V).")
+    if al["icmr_lo_v"]["max"] is not None:
+        parts.append(f"Highest measured lower edge {_fmt(al['icmr_lo_v']['max'])} V "
+                     f"(tap minus lower edge {_fmt(al['tap_margin_lo_v'])} V).")
+    return " ".join(parts)
 
 
 def _icmr_range(m: dict, includes) -> str:

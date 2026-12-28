@@ -39,9 +39,9 @@
 *          a change of vid can only come from the input stage. Xic2's common
 *          mode is Xic1's plus dv (10 mV), so
 *              k = |vid2 - vid1| / dv = |out2 - out1| / (2*dv)
-*          is the local common-mode sensitivity, 1/(local DC CMRR), at every
-*          point of one DC sweep of vcm1. The input range is where
-*          20*log10(1/k) >= 40 dB (harness/erroramp.py).
+*          measures the local common-mode sensitivity while both copies
+*          regulate at mid-rail. harness/erroramp.py checks regulation,
+*          local DC CMRR and tail current on each row of the vcm1 sweep.
 *
 * Bias: Ibias, an ideal sink of i_bias from each IBIAS pin, through a 0 V
 * sense source so the main copy's current is read as i(vbsense). The design's

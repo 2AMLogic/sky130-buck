@@ -36,7 +36,7 @@ python3 -m harness.cli powerstage       # half-bridge characterization, 60 point
 python3 -m harness.cli powerstage --quick   # its three DR-0001 comparison points; writes nothing
 python3 -m harness.cli erroramp         # error-amplifier characterization, 45 DEV points on the fleet; writes a record
 python3 -m harness.cli erroramp --quick --backend local --corners tt   # one point on this host's ngspice; writes nothing
-python3 -m harness.cli erroramp-offset  # the offset mismatch cell: 300 tt_mm draws and 300 controls on the fleet; writes a record
+python3 -m harness.cli erroramp-offset --n 300 --seed 1  # the offset mismatch cell: 300 tt_mm draws and 300 controls on the fleet; writes a record
 ```
 
 From the repository root:
