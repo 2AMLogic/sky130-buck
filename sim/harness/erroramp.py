@@ -40,6 +40,7 @@ What the bench measures, and against what:
 from __future__ import annotations
 
 import datetime as _dt
+import functools
 import hashlib
 import json
 import math
@@ -110,6 +111,9 @@ TAP_V = 0.6
 OFFSET_3S_ALLOC_MV = 1.8
 #: DR-0001 section 5.2 (target tier): error amplifier *and* compensation buffer.
 IQ_ALLOC_UA = 12.0
+#: DR-0001 section 5.2: the temperatures the current allocation is graded at;
+#: -40 C is report-only.
+IQ_GRADED_TEMPS_C: tuple[float, ...] = (27.0, 125.0)
 #: DR-0001 section 6: the loop crossover band's upper edge, where the gain and
 #: phase are reported for the compensation study (issue #26).
 LOOP_BAND_TOP_HZ = 200e3
@@ -127,6 +131,14 @@ SLOPE_TOL = 0.2
 #: common-mode-to-offset criterion alone does not see that source collapse
 #: when the input pair sits in weak inversion.
 TAIL_CURRENT_MIN_FRAC = 0.90
+#: The sweeps the testbench commands (``tb.json``): ``(start, step, rows)`` of
+#: the two DC sweeps, and the AC span and density.
+SWING_SWEEP: tuple[float, float, int] = (-0.6, 0.01, 191)
+ICMR_SWEEP: tuple[float, float, int] = (0.2, 0.005, 221)
+AC_F_START_HZ, AC_F_STOP_HZ, AC_POINTS_PER_DECADE = 1.0, 100e6, 50
+#: The mismatch cohort must actually vary: at least this fraction of the
+#: enabled draws reads a distinct offset.
+MC_MIN_DISTINCT_FRAC = 0.9
 #: A regulating output reaches the commanded level within this.
 REG_ERR_V = 0.010
 #: What counts as "no spread" in the same-seed mismatch-off control.
@@ -148,7 +160,7 @@ MATRIX_JUSTIFICATION = (
     "covers completely; the generic core also expects the nominal supply +/- 10 % (1.62 V and 1.98 V), "
     "points the DEV row does not define"
 )
-GRADED: tuple[str, ...] = ("icmr_includes_tap", "isupply_ua")
+GRADED: tuple[str, ...] = ("icmr_includes_tap", "isupply_graded_ua")
 REPORTED: tuple[str, ...] = (
     "vos_mv", "idd_ua", "ibias_ua", "a0_db", "fp1_hz", "gbw_hz", "pm_deg", "gain_at_200k_db",
     "phase_at_200k_deg", "swing_lo_v", "swing_hi_v", "swing_sat_lo_v", "swing_sat_hi_v",
@@ -283,11 +295,14 @@ def design_devices(text: str | None = None) -> dict[str, dict]:
             "total_gate_area_um2": sum(d["area_um2"] for d in devices.values())}
 
 
-def design_include(pdk: Pdk | None = None) -> list[str]:
-    """``extra_subckts`` hook: the design netlist ahead of the bench fragment."""
-    if not DESIGN_NETLIST.is_file():
-        raise FileNotFoundError(f"design netlist {DESIGN_NETLIST} does not exist")
-    return [f'.include "{DESIGN_NETLIST.resolve()}"']
+def design_include(pdk: Pdk | None = None, *, netlist: Path | None = None) -> list[str]:
+    """``extra_subckts`` hook: the design netlist ahead of the bench fragment.
+    A run passes ``netlist``, its retained copy, so that the file simulated is
+    the file archived and digested."""
+    netlist = DESIGN_NETLIST if netlist is None else netlist
+    if not netlist.is_file():
+        raise FileNotFoundError(f"design netlist {netlist} does not exist")
+    return [f'.include "{netlist.resolve()}"']
 
 
 def _check_bench_names(devices: dict) -> None:
@@ -397,16 +412,21 @@ def ac_metrics(f: list[float], re: list[float], im: list[float]) -> dict[str, fl
     }
 
 
-def _contiguous_range(x: list[float], ok: list[bool], nominal: float) -> tuple[float | None, float | None]:
+def _contiguous_range(x: list[float], ok: list[bool], nominal: float,
+                      *, nearest_passing: bool = False) -> tuple[float | None, float | None]:
     """The ends of the stretch of ``ok`` around ``nominal`` on the ``x`` grid,
     each at the midpoint to the first failing sample (resolution half a step).
     An end that reaches the sweep's limit is ``None`` (not found within the
-    sweep); no passing sample at ``nominal`` is ``(None, None)``."""
+    sweep); no passing sample at ``nominal`` is ``(None, None)``, unless
+    ``nearest_passing``: then the stretch nearest ``nominal`` is returned, so
+    that a range missing ``nominal`` still reports how far it misses."""
     if not any(ok):
         return None, None
     k0 = min(range(len(x)), key=lambda k: abs(x[k] - nominal))
     if not ok[k0]:
-        return None, None
+        if not nearest_passing:
+            return None, None
+        k0 = min((k for k in range(len(x)) if ok[k]), key=lambda k: abs(x[k] - nominal))
     lo = hi = k0
     while lo > 0 and ok[lo - 1]:
         lo -= 1
@@ -449,7 +469,7 @@ def input_range(table: dict[str, list[float]], dv: float, vdd: float) -> dict[st
                                   (CMRR_BAND_DB[0], ("icmr_lo_30db_v", "icmr_hi_30db_v"), True),
                                   (CMRR_BAND_DB[1], ("icmr_lo_50db_v", "icmr_hi_50db_v"), True)):
         ok = [(c is None or c >= level) and (t or not use_tail) for c, t in zip(cmrr, tail_ok)]
-        out[keys[0]], out[keys[1]] = _contiguous_range(x, ok, TAP_V)
+        out[keys[0]], out[keys[1]] = _contiguous_range(x, ok, TAP_V, nearest_passing=True)
     out["tail_frac_min_v"] = min(table["itail"]) / saturated if saturated > 0 else None
     # Whether the tap's own sweep row passes: the range includes the tap iff it does.
     k_tap = min(range(len(x)), key=lambda k: abs(x[k] - TAP_V))
@@ -486,6 +506,35 @@ def _finite(value) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         return None
     return float(value)
+
+
+def check_sweep_coverage(tables: dict[str, dict[str, list[float]]]) -> None:
+    """Refuse a sweep that does not cover what the testbench commands: a
+    truncated or gapped table would otherwise be graded on its nearest sample.
+    Raises ``ValueError``."""
+    for name, column, (start, step, rows) in (("swing", "vshift", SWING_SWEEP), ("icmr", "vcm", ICMR_SWEEP)):
+        x = tables[name][column]
+        if len(x) != rows or any(not abs(v - (start + k * step)) <= step / 100.0 for k, v in enumerate(x)):
+            raise ValueError(f"{name} sweep does not cover {rows} rows from {start:g} V in {step:g} V steps "
+                             f"({len(x)} rows)")
+        for key, data in tables[name].items():
+            if len(data) != rows or not all(math.isfinite(v) for v in data):
+                raise ValueError(f"{name} column {key} is short or not finite")
+    f = tables["ac"]["f"]
+    widest = 10.0 ** (1.0 / AC_POINTS_PER_DECADE) * 1.001
+    if (not f or f[0] > AC_F_START_HZ * 1.001 or f[-1] < AC_F_STOP_HZ * 0.999
+            or any(b > a * widest for a, b in zip(f, f[1:]))):
+        raise ValueError(f"ac sweep does not cover {AC_F_START_HZ:g} to {AC_F_STOP_HZ:g} Hz at "
+                         f"{AC_POINTS_PER_DECADE} points per decade")
+    for key in ("re", "im"):
+        if len(tables["ac"][key]) != len(f) or not all(math.isfinite(v) for v in tables["ac"][key]):
+            raise ValueError(f"ac column {key} is short or not finite")
+
+
+def point_limits(point: PvtPoint, limits: dict[str, dict[str, float]]) -> dict[str, dict[str, float]]:
+    """The limit rows that apply at ``point``: the current row only at the
+    temperatures DR-0001 section 5.2 grades."""
+    return {k: v for k, v in limits.items() if k != "isupply_graded_ua" or point.temp_c in IQ_GRADED_TEMPS_C}
 
 
 def measure_point(
@@ -525,6 +574,10 @@ def measure_point(
     # carries the tail, the second stage and the bias diode, so the bias
     # current drawn out of IBIAS is already inside it.
     m["isupply_ua"] = None if idd is None else idd * 1e6
+    # Absent (not None) at a report-only temperature, so nothing grades it.
+    limits = point_limits(point, limits)
+    if point.temp_c in IQ_GRADED_TEMPS_C:
+        m["isupply_graded_ua"] = m["isupply_ua"]
     # The input stage's saturation margins at the nominal point (the tap).
     margins = {}
     for tag in OP_TAGS:
@@ -540,6 +593,7 @@ def measure_point(
         status, reason = "error", f"the unity-gain loop does not regulate at {TAP_V:g} V common mode (offset {vos!r} V)"
     if tables is not None:
         try:
+            check_sweep_coverage(tables)
             ac = ac_metrics(tables["ac"]["f"], tables["ac"]["re"], tables["ac"]["im"])
             icm = input_range(tables["icmr"], float(params["dv_cm"]), point.vdd)
             sw = output_range(tables["swing"])
@@ -583,7 +637,7 @@ def measure_point(
 def allocation_rows() -> dict[str, dict[str, float]]:
     """The two graded rows: the input range includes the 0.6 V tap (DR-0001
     5.1) and the supply current fits the 12 uA of DR-0001 5.2."""
-    return {"icmr_includes_tap": {"min": 1.0}, "isupply_ua": {"max": IQ_ALLOC_UA}}
+    return {"icmr_includes_tap": {"min": 1.0}, "isupply_graded_ua": {"max": IQ_ALLOC_UA}}
 
 
 def compare_allocations(results: list[dict]) -> dict:
@@ -593,13 +647,15 @@ def compare_allocations(results: list[dict]) -> dict:
     ok = [r for r in results if r["status"] == "ok"]
     out: dict = {"iq_alloc_ua": IQ_ALLOC_UA, "offset_3s_alloc_mv": OFFSET_3S_ALLOC_MV, "tap_v": TAP_V,
                  "cmrr_min_db": CMRR_MIN_DB}
-    currents = [(r["measurements"]["isupply_ua"], r["point"]["corner_id"]) for r in ok
+    currents = [(r["measurements"]["isupply_ua"], r["point"]["corner_id"], r["point"]["temp_c"]) for r in ok
                 if r["measurements"].get("isupply_ua") is not None]
+    graded = [c for c in currents if c[2] in IQ_GRADED_TEMPS_C]
+    cold = [c for c in currents if c[2] not in IQ_GRADED_TEMPS_C]
+    worst, report_only = max(graded, default=(None, None, None)), max(cold, default=(None, None, None))
     out["isupply_ua"] = {
-        "max": max(currents)[0] if currents else None, "max_at": max(currents)[1] if currents else None,
-        "left_for_buffer_ua": (IQ_ALLOC_UA - max(currents)[0]) if currents else None,
-        "graded_cells_max": max((c for c in currents if not c[1].startswith(("tt_-40", "ss_-40", "ff_-40", "sf_-40", "fs_-40"))),
-                                default=(None, None))[0],
+        "max": worst[0], "max_at": worst[1],
+        "left_for_buffer_ua": None if worst[0] is None else IQ_ALLOC_UA - worst[0],
+        "report_only_max": report_only[0], "report_only_max_at": report_only[1],
     }
     los = [r["measurements"]["icmr_lo_v"] for r in ok if r["measurements"].get("icmr_lo_v") is not None]
     his = [r["measurements"]["icmr_hi_v"] for r in ok if r["measurements"].get("icmr_hi_v") is not None]
@@ -635,6 +691,14 @@ def _grid(resolved: list[Corner], subset: tuple[tuple[str, float, float], ...] |
     return [p for p in points if (p.corner.name, p.temp_c, p.vdd) in wanted]
 
 
+def quick_subset(resolved: list[Corner]) -> tuple[tuple[str, float, float], ...]:
+    """The quick run's points: the axis extremes of the selected corners, and
+    the nominal condition for a selected corner that has none."""
+    names = [c.name for c in resolved]
+    chosen = [p for p in QUICK_SUBSET if p[0] in names]
+    return tuple(chosen + [(n, 27.0, VDDC_NOMINAL_V) for n in names if n not in {p[0] for p in chosen}])
+
+
 def _read_tables(directory: Path, prefix: str = "") -> tuple[dict | None, str | None]:
     """The three ``wrdata`` tables of one unit, ``<prefix><name>`` in
     ``directory``; ``(None, why)`` when one is missing or unreadable."""
@@ -653,7 +717,7 @@ def _read_tables(directory: Path, prefix: str = "") -> tuple[dict | None, str | 
 
 
 def submit_batch(tb, pdk, points: list[PvtPoint], bundle: Path, workspace: Path, capacity_wait_s: int,
-                 on_stderr=None) -> tuple[list[PointResult], dict]:
+                 dut: Path, on_stderr=None) -> tuple[list[PointResult], dict]:
     """Run every point's deck on the fleet through ``klt sim`` (a ``decks``
     request: the harness composes, klt transports) and collect the logs,
     the three sweep tables and the report. Raises :class:`BenchError` with
@@ -662,13 +726,13 @@ def submit_batch(tb, pdk, points: list[PvtPoint], bundle: Path, workspace: Path,
     deck_dir.mkdir(parents=True, exist_ok=True)
     design_name = "design_error_amp.spice"
     fragment_name = tb.include_path.name
-    shutil.copyfile(DESIGN_NETLIST, deck_dir / design_name)
+    shutil.copyfile(dut, deck_dir / design_name)
     if deck_dir / fragment_name != tb.include_path:
         shutil.copyfile(tb.include_path, deck_dir / fragment_name)
-    names = {str(DESIGN_NETLIST.resolve()): design_name, str(tb.include_path.resolve()): fragment_name}
+    names = {str(dut.resolve()): design_name, str(tb.include_path.resolve()): fragment_name}
     decks, decks_by_id = [], {}
     for point in points:
-        text = _batch_deck(compose_deck_text(tb, pdk, point), pdk, names)
+        text = _batch_deck(compose_deck_text(tb, pdk, point, dut), pdk, names)
         name = f"{point.corner_id}.spice"
         (deck_dir / name).write_text(text)
         decks.append({"id": point.corner_id, "deck": f"decks/{name}", "outputs": list(OUTPUTS),
@@ -694,6 +758,9 @@ def submit_batch(tb, pdk, points: list[PvtPoint], bundle: Path, workspace: Path,
     if proc.returncode not in (0, 3, 4):
         raise BenchError(f"klt sim exited {proc.returncode} without a report:\n{transcript.strip()[-4000:]}")
     report = json.loads(proc.stdout)
+    absent = {p.corner_id for p in points} - {u["id"] for u in report.get("units", [])}
+    if absent:
+        raise BenchError(f"klt sim report has no unit for {', '.join(sorted(absent))}")
     results = []
     for unit in report.get("units", []):
         point = next(p for p in points if p.corner_id == unit["id"])
@@ -728,9 +795,10 @@ def submit_batch(tb, pdk, points: list[PvtPoint], bundle: Path, workspace: Path,
     return results, report
 
 
-def compose_deck_text(tb, pdk: Pdk, point: PvtPoint) -> str:
+def compose_deck_text(tb, pdk: Pdk, point: PvtPoint, dut: Path | None = None) -> str:
     """One point's deck, exactly as the harness composes it for a local run."""
-    return compose_deck(tb, pdk, point, num_threads=1, extra_subckts=design_include)
+    return compose_deck(tb, pdk, point, num_threads=1,
+                        extra_subckts=functools.partial(design_include, netlist=dut))
 
 
 def _format_point(res: dict) -> str:
@@ -777,9 +845,13 @@ def run_erroramp(
     try:
         tb = load_bench()
         resolved = resolve_corners(list(corners))
-        subset = tuple(p for p in QUICK_SUBSET if p[0] in {c.name for c in resolved}) if quick else None
+        subset = quick_subset(resolved) if quick else None
         points = _grid(resolved, subset)
-        devices = design_devices()
+        if not points:
+            raise ValueError("the selection has no points; nothing simulated")
+        dut_bytes = DESIGN_NETLIST.read_bytes()
+        dut_sha = hashlib.sha256(dut_bytes).hexdigest()
+        devices = design_devices(dut_bytes.decode())
         design_include(None)
     except (KeyError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -814,9 +886,12 @@ def run_erroramp(
     if record_it:
         record_id, bundle = reserve_record_id(SIM_DIR.parent, tb.experiment_dir, started, git)
         freeze(tb, bundle / "frozen")
-        (bundle / "design_error_amp.spice").write_bytes(DESIGN_NETLIST.read_bytes())
     else:
         freeze(tb, workspace / "frozen")
+    # One read of the DUT: this copy is what every deck includes and what the
+    # record digests.
+    dut = (bundle or workspace) / "design_error_amp.spice"
+    dut.write_bytes(dut_bytes)
     print(f"PDK: {pdk.variant} ({pdk.version}) via {pdk.source}; models {pdk.model_lib}", file=out)
     print(f"ngspice: {ngspice}; toolchain pins {'conform' if toolchain['conforms'] else 'DRIFTED (allowed)'}",
           file=out)
@@ -824,7 +899,7 @@ def run_erroramp(
           f"{', '.join(f'{t:g}' for t in TEMPERATURES_C)}C x {', '.join(f'{v:g}' for v in VDDC_POINTS_V)}V"
           f"{' (quick subset)' if subset is not None else ''} on backend {backend}", file=out)
     print(f"design: {DESIGN_NETLIST.relative_to(SIM_DIR.parent)} "
-          f"sha256 {hashlib.sha256(DESIGN_NETLIST.read_bytes()).hexdigest()[:16]}...: "
+          f"sha256 {dut_sha[:16]}...: "
           + ", ".join(f"{n} {d['w_um']:g}/{d['l_um']:g}x{d['m']}" for n, d in devices["mosfets"].items()),
           file=out)
     print(f"scratch workspace: {workspace}; evidence bundle: {bundle or '(none: not recorded)'}", file=out)
@@ -836,7 +911,7 @@ def run_erroramp(
             shutil.copyfile(SIM_DIR / "spiceinit", workspace / ".spiceinit")
         for point in points:
             res = run_point(tb, pdk, point, workspace, timeout_s=1800, log_dir=bundle, num_threads=1,
-                            extra_subckts=design_include)
+                            extra_subckts=functools.partial(design_include, netlist=dut))
             for name in OUTPUTS:
                 src = workspace / name
                 if src.is_file():
@@ -846,7 +921,7 @@ def run_erroramp(
         try:
             scratch_bundle = workspace / "bundle"
             scratch_bundle.mkdir(parents=True, exist_ok=True)
-            raw, report = submit_batch(tb, pdk, points, bundle or scratch_bundle, workspace, capacity_wait_s)
+            raw, report = submit_batch(tb, pdk, points, bundle or scratch_bundle, workspace, capacity_wait_s, dut)
         except BenchError as exc:
             if bundle is not None:
                 mark_incomplete(bundle, f"batch submit failed: {exc}")
@@ -870,7 +945,8 @@ def run_erroramp(
     results: list[dict] = []
     for res in raw:
         if res.status != "ok":
-            results.append(buck._result(res.point, dict(res.measurements), limits, {"run": res.message},
+            results.append(buck._result(res.point, dict(res.measurements), point_limits(res.point, limits),
+                                        {"run": res.message},
                                         status=res.status, reason=res.message))
             print(_format_point(results[-1]), file=out)
             continue
@@ -885,7 +961,7 @@ def run_erroramp(
     if not record_it:
         ok = sum(1 for r in results if r["pass"])
         print(f"{ok}/{len(results)} points passed; nothing recorded (quick)", file=out)
-        return 0 if ok == len(results) else 1
+        return 0 if results and ok == len(results) == len(points) else 1
 
     wall = (_dt.datetime.now(_dt.timezone.utc) - started).total_seconds()
     record = build_record(tb, pdk, points, _as_point_results(results, raw), ngspice, SIM_DIR.parent,
@@ -894,7 +970,7 @@ def run_erroramp(
                           evidence_dir=bundle)
     record["characterization"] = {
         "design_netlist": str(DESIGN_NETLIST.relative_to(SIM_DIR.parent)),
-        "design_sha256": hashlib.sha256(DESIGN_NETLIST.read_bytes()).hexdigest(),
+        "design_sha256": dut_sha,
         "devices": devices, "params": tb.params,
         "allocations": compare_allocations(results),
         "criteria": {
@@ -1019,7 +1095,10 @@ def render_erroramp(record: dict) -> str:
         f"with C2 = {params['c2_f'] * 1e12:g} pF) to the inverting input: the issue #26 study's trial network "
         "(r1 = 1.0 MΩ, rz = 14 MΩ, C1 = 10 pF, C2 = 0.5 pF, r3 = 200 kΩ, C3 = 15 pF, vramp = 1.0 V), a "
         "stand-in and not the compensation selection; its input arm loads the inverting input node, which "
-        "the bench drives, so it does not enter the measurement.",
+        "the bench drives, so it does not enter the measurement. The load depends on frequency: C1 is in "
+        "series with rz, so near the unity-gain frequency (about 1 MHz) the arm is equivalent to about "
+        f"{params['c2_f'] * 1e12:g} pF in parallel with {params['rz_ohm'] / 1e6:g} MΩ, not to C1 + C2. The "
+        "reported gain-bandwidth and phase margin are against that load.",
         f"- **Swing**: the output commanded through the level-shift source, 0 to 1.9 V in 10 mV steps, the inputs "
         "held at the tap.",
         f"- **Input range**: the common mode of both copies swept 0.2 to 1.3 V in 5 mV steps, each copy's output "
@@ -1034,9 +1113,11 @@ def render_erroramp(record: dict) -> str:
               "reported as \"sweep limit\", not as a found end; a tap outside the range as \"tap outside\".", "",
               "### Comparison with the DR-0001 allocations", "",
               f"- **Supply current** (DR-0001 §5.2: {al['iq_alloc_ua']:g} µA for the error amplifier *and* its "
-              f"compensation buffer, graded at 27 and 125 °C): the amplifier alone draws "
-              f"{_fmt(al['isupply_ua']['max'])} µA at its worst point ({al['isupply_ua']['max_at']}), leaving "
-              f"{_fmt(al['isupply_ua']['left_for_buffer_ua'])} µA of the allocation for a compensation buffer.",
+              f"compensation buffer, graded at 27 and 125 °C, −40 °C report-only): the amplifier alone draws "
+              f"{_fmt(al['isupply_ua']['max'])} µA at its worst graded point ({al['isupply_ua']['max_at']}), leaving "
+              f"{_fmt(al['isupply_ua']['left_for_buffer_ua'])} µA of the allocation for a compensation buffer; "
+              f"at −40 °C it draws up to {_fmt(al['isupply_ua']['report_only_max'])} µA "
+              f"({al['isupply_ua']['report_only_max_at']}), not graded.",
               f"- **Input range** (DR-0001 §5.1: the input common-mode range must include the {TAP_V:g} V tap): "
               + _tap_summary(al, pts),
               f"- **Offset** (DR-0001 §5.1: 3σ ≤ {OFFSET_3S_ALLOC_MV:g} mV): graded in the mismatch record "
@@ -1101,8 +1182,8 @@ def _tap_summary(al: dict, pts: dict) -> str:
     if al["icmr_hi_v"]["min"] is None:
         parts.append("no point found an upper limit below the sweep's end (1.3 V)")
     else:
-        parts.append(f"the tap sits {_fmt(al['tap_margin_hi_v'])} V below the lowest upper limit over the grid "
-                     f"({_fmt(al['icmr_hi_v']['min'])} V)")
+        parts.append(f"the lowest upper limit over the grid is {_fmt(al['icmr_hi_v']['min'])} V, a margin of "
+                     f"{_fmt(al['tap_margin_hi_v'])} V above the tap (negative: below it)")
     if al["icmr_lo_v"]["max"] is None:
         parts.append("no lower limit was found within the sweep (below 0.2 V) at any point")
     else:
@@ -1119,7 +1200,7 @@ def _tap_summary(al: dict, pts: dict) -> str:
 
 def _icmr_range(m: dict, includes) -> str:
     if includes == 0.0:
-        return "tap outside"
+        return f"tap outside ({_range(m.get('icmr_lo_v'), m.get('icmr_hi_v'))})"
     return _range(m.get("icmr_lo_v"), m.get("icmr_hi_v"))
 
 
@@ -1159,12 +1240,40 @@ def mc_statistics(values: list[float]) -> dict:
             "min_v": min(values), "max_v": max(values)}
 
 
-def mc_deck(tb, pdk: Pdk, corner: Corner, seed: int, temp_c: float, vdd: float) -> str:
+def mc_checks(enabled: list[float], control: list[float], n: int) -> dict[str, dict]:
+    """The offset record's graded rows: the allocation, both cohorts complete,
+    the enabled draws distinguishable and the disabled control repeatable."""
+    stats = mc_statistics(enabled)
+    checks = {
+        "offset_s3_mv": {"value": None if stats["s3_v"] is None else stats["s3_v"] * 1e3, "max": OFFSET_3S_ALLOC_MV,
+                         "alloc": f"DR-0001 5.1: 3 sigma <= {OFFSET_3S_ALLOC_MV:g} mV"},
+        "cohort_n": {"value": float(len(enabled)), "min": float(max(n, 300)), "alloc": "spec 0.5: N >= 300 per cell"},
+        "control_n": {"value": float(len(control)), "min": float(max(n, 300)),
+                      "alloc": "every seed has its mismatch-off control"},
+        "enabled_distinct": {"value": float(len(set(enabled))), "min": float(math.ceil(MC_MIN_DISTINCT_FRAC * n)),
+                             "alloc": "the enabled draws differ: mismatch is on"},
+        "control_spread_v": {"value": (max(control) - min(control)) if control else None,
+                             "max": CONTROL_SPREAD_MAX_V, "alloc": "the same-seed mismatch-off control shows no spread"},
+    }
+    for name, row in checks.items():
+        v = row["value"]
+        ok = isinstance(v, float) and math.isfinite(v)
+        if ok and "max" in row and v > row["max"]:
+            ok = False
+        if ok and "min" in row and v < row["min"]:
+            ok = False
+        row["pass"] = ok
+        row["reason"] = None if ok else (f"{name} = {v!r} against {row['alloc']}")
+    return checks
+
+
+def mc_deck(tb, pdk: Pdk, corner: Corner, seed: int, temp_c: float, vdd: float,
+            dut: Path | None = None) -> str:
     """One draw's deck: the operating point of the same bench at the mismatch
     cell, seeded with ``.option rndseed`` ahead of the circuit so every
     AGAUSS term in the library's device models draws from that seed."""
     point = PvtPoint(corner=corner, temp_c=temp_c, vdd=vdd)
-    text = compose_deck_text(tb, pdk, point)
+    text = compose_deck_text(tb, pdk, point, dut)
     return text.replace("\n.temp ", f"\n.option rndseed={seed}\n.temp ", 1)
 
 
@@ -1195,7 +1304,8 @@ def run_offset_mc(
         return 2
     try:
         tb = load_mc_bench()
-        devices = design_devices()
+        dut_bytes = DESIGN_NETLIST.read_bytes()
+        devices = design_devices(dut_bytes.decode())
     except (KeyError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -1221,7 +1331,8 @@ def run_offset_mc(
     workspace = Path(tempfile.mkdtemp(prefix="offset-mc-", dir=parent))
     record_id, bundle = reserve_record_id(SIM_DIR.parent, tb.experiment_dir, started, git)
     freeze(tb, bundle / "frozen")
-    (bundle / "design_error_amp.spice").write_bytes(DESIGN_NETLIST.read_bytes())
+    dut = bundle / "design_error_amp.spice"
+    dut.write_bytes(dut_bytes)
     print(f"PDK: {pdk.variant} ({pdk.version}) via {pdk.source}; models {pdk.model_lib}", file=out)
     print(f"ngspice: {ngspice}; toolchain pins {'conform' if toolchain['conforms'] else 'DRIFTED (allowed)'}",
           file=out)
@@ -1237,7 +1348,7 @@ def run_offset_mc(
         return 2
     else:
         try:
-            samples, failures, report = _mc_batch(tb, pdk, units, bundle, workspace, capacity_wait_s)
+            samples, failures, report = _mc_batch(tb, pdk, units, bundle, workspace, capacity_wait_s, dut)
         except BenchError as exc:
             mark_incomplete(bundle, f"batch submit failed: {exc}")
             print(f"error: {exc}", file=sys.stderr)
@@ -1261,22 +1372,7 @@ def run_offset_mc(
     stats = mc_statistics(enabled)
     ctrl = mc_statistics(control)
     ctrl["spread_v"] = (max(control) - min(control)) if control else None
-    checks = {
-        "offset_s3_mv": {"value": None if stats["s3_v"] is None else stats["s3_v"] * 1e3, "max": OFFSET_3S_ALLOC_MV,
-                         "alloc": f"DR-0001 5.1: 3 sigma <= {OFFSET_3S_ALLOC_MV:g} mV"},
-        "cohort_n": {"value": float(stats["n"]), "min": 300.0, "alloc": "spec 0.5: N >= 300 per cell"},
-        "control_spread_v": {"value": ctrl["spread_v"], "max": CONTROL_SPREAD_MAX_V,
-                             "alloc": "the same-seed mismatch-off control shows no spread"},
-    }
-    for name, row in checks.items():
-        v = row["value"]
-        ok = isinstance(v, float) and math.isfinite(v)
-        if ok and "max" in row and v > row["max"]:
-            ok = False
-        if ok and "min" in row and v < row["min"]:
-            ok = False
-        row["pass"] = ok
-        row["reason"] = None if ok else (f"{name} = {v!r} against {row['alloc']}")
+    checks = mc_checks(enabled, control, n)
     wall = (_dt.datetime.now(_dt.timezone.utc) - started).total_seconds()
     record = {
         "record_id": record_id, "experiment": tb.experiment,
@@ -1286,7 +1382,7 @@ def run_offset_mc(
                                                         "toolchain": toolchain, "backend": backend,
                                                         "evidence": tb.evidence.as_dict()},
         "design_netlist": str(DESIGN_NETLIST.relative_to(SIM_DIR.parent)),
-        "design_sha256": hashlib.sha256(DESIGN_NETLIST.read_bytes()).hexdigest(),
+        "design_sha256": hashlib.sha256(dut_bytes).hexdigest(),
         "cell": {"section": MC_CORNER, "control_section": "tt", "temp_c": MC_TEMP_C, "vdd": MC_VDD_V,
                  "vcm_v": tb.params["vcm"], "n_requested": n, "seeds": [seed0, seed0 + n - 1], "seed0": seed0},
         "enabled": stats, "control": ctrl, "checks": checks, "failures": failures,
@@ -1301,18 +1397,18 @@ def run_offset_mc(
     return rc
 
 
-def _mc_batch(tb, pdk, units, bundle, workspace, capacity_wait_s: int):
+def _mc_batch(tb, pdk, units, bundle, workspace, capacity_wait_s: int, dut: Path):
     deck_dir = workspace / "decks"
     deck_dir.mkdir(parents=True, exist_ok=True)
     design_name = "design_error_amp.spice"
     fragment_name = tb.include_path.name
-    shutil.copyfile(DESIGN_NETLIST, deck_dir / design_name)
+    shutil.copyfile(dut, deck_dir / design_name)
     if deck_dir / fragment_name != tb.include_path:
         shutil.copyfile(tb.include_path, deck_dir / fragment_name)
-    names = {str(DESIGN_NETLIST.resolve()): design_name, str(tb.include_path.resolve()): fragment_name}
+    names = {str(dut.resolve()): design_name, str(tb.include_path.resolve()): fragment_name}
     decks, decks_by_id = [], {}
     for unit_id, corner, seed in units:
-        text = _batch_deck(mc_deck(tb, pdk, corner, seed, MC_TEMP_C, MC_VDD_V), pdk, names)
+        text = _batch_deck(mc_deck(tb, pdk, corner, seed, MC_TEMP_C, MC_VDD_V, dut), pdk, names)
         name = f"{unit_id}.spice"
         (deck_dir / name).write_text(text)
         decks.append({"id": unit_id, "deck": f"decks/{name}", "outputs": [], "timeout_s": max(1, 3480 // len(units))})
@@ -1387,7 +1483,8 @@ def render_offset_mc(record: dict) -> str:
               f"- **Measured**: v(OUT) − v(INP), the input-referred offset of the buffer, in volts.",
               "", "## Result", ""]
     if record["status"] == "characterized":
-        lines.append("**CHARACTERIZED** — the cohort is complete, the control shows no spread and 3σ is within the allocation.")
+        lines.append("**CHARACTERIZED** — both cohorts are complete, the enabled draws differ, the control shows no "
+                     "spread and 3σ is within the allocation.")
     else:
         lines.append("**FAIL**")
     for name, row in checks.items():
@@ -1451,7 +1548,7 @@ def _mv(name, value) -> str:
     count, ``control_spread_v`` volts; every other name is volts to mV."""
     if value is None:
         return "n/a"
-    if name == "cohort_n":
+    if name in ("cohort_n", "control_n", "enabled_distinct"):
         return f"{value:g}"
     if name == "offset_s3_mv":
         return f"{value:.4f} mV"

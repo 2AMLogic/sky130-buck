@@ -7,8 +7,10 @@ skips with its reason printed when klt, xschem or the sources are missing.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +23,7 @@ if str(SIM) not in sys.path:
     sys.path.insert(0, str(SIM))
 
 from harness import erroramp  # noqa: E402
+from harness.runner import parse_measurements  # noqa: E402
 
 
 def ac_table(a0=1e4, fp=30.0, p2=5e5, n_per_dec=50):
@@ -67,9 +70,9 @@ class DesignDevicesTest(unittest.TestCase):
         self.assertEqual(m["XM1"]["model"], "sky130_fd_pr__pfet_01v8")
         self.assertEqual(m["XM3"]["model"], "sky130_fd_pr__nfet_01v8")
         self.assertEqual(m["XM1"]["finger_um"], 2.0)
-        self.assertEqual(m["XM1"]["area_um2"], 360.0)
+        self.assertEqual(m["XM1"]["area_um2"], 720.0)
         self.assertEqual(m["XM5"]["m"], 4)
-        self.assertEqual(dev["input_pair_area_um2"], 720.0)
+        self.assertEqual(dev["input_pair_area_um2"], 1440.0)
         self.assertAlmostEqual(dev["compensation"]["rz"]["ohm"], 4857.2, places=0)
         self.assertAlmostEqual(dev["compensation"]["cc"]["pf"], 5.038, places=2)
 
@@ -195,8 +198,37 @@ class MeasurePointTest(unittest.TestCase):
     def test_the_supply_current_row_is_the_dr0001_allocation(self):
         res = erroramp.measure_point(self.point(), self.op(idd_a=12.5e-6), self.tables(), {"dv_cm": 0.01},
                                      erroramp.allocation_rows())
-        self.assertFalse(res["checks"]["isupply_ua"]["pass"])
-        self.assertEqual(res["checks"]["isupply_ua"]["max"], 12.0)
+        self.assertFalse(res["checks"]["isupply_graded_ua"]["pass"])
+        self.assertEqual(res["checks"]["isupply_graded_ua"]["max"], 12.0)
+
+    def test_minus_40_current_is_reported_and_not_graded(self):
+        cold = erroramp.PvtPoint(corner=erroramp.resolve_corners(["ss"])[0], temp_c=-40.0, vdd=1.71)
+        res = erroramp.measure_point(cold, self.op(idd_a=13e-6), self.tables(), {"dv_cm": 0.01},
+                                     erroramp.allocation_rows())
+        self.assertTrue(res["pass"], res["checks"])
+        self.assertAlmostEqual(res["measurements"]["isupply_ua"], 13.0, places=6)
+        self.assertNotIn("isupply_graded_ua", res["measurements"])
+        cmp = erroramp.compare_allocations([res])
+        self.assertIsNone(cmp["isupply_ua"]["max"])
+        self.assertAlmostEqual(cmp["isupply_ua"]["report_only_max"], 13.0, places=6)
+
+    def test_a_range_below_the_tap_still_reports_its_upper_limit(self):
+        res = erroramp.measure_point(self.point(), self.op(), self.tables(tail_hi=0.5751), {"dv_cm": 0.01},
+                                     erroramp.allocation_rows())
+        self.assertEqual(res["measurements"]["icmr_includes_tap"], 0.0)
+        self.assertAlmostEqual(res["measurements"]["icmr_hi_v"], 0.5775, places=6)
+        self.assertAlmostEqual(erroramp.compare_allocations([res])["tap_margin_hi_v"], -0.0225, places=6)
+
+    def test_a_truncated_or_gapped_sweep_is_an_error(self):
+        for name, cut in (("icmr", slice(0, 76)), ("icmr", slice(1, None)), ("swing", slice(0, 100)),
+                          ("ac", slice(0, 100))):
+            tables = self.tables()
+            tables[name] = {k: v[cut] for k, v in tables[name].items()}
+            res = erroramp.measure_point(self.point(), self.op(), tables, {"dv_cm": 0.01},
+                                         erroramp.allocation_rows())
+            self.assertEqual(res["status"], "error", (name, cut))
+            self.assertFalse(res["pass"])
+            self.assertIn("does not cover", res["reason"])
 
     def test_without_tables_the_point_fails_on_the_missing_sweeps(self):
         res = erroramp.measure_point(self.point(), self.op(), None, {}, erroramp.allocation_rows(),
@@ -224,7 +256,7 @@ class MeasurePointTest(unittest.TestCase):
         self.assertAlmostEqual(cmp["icmr_hi_v"]["min"], 0.7025, places=4)
         self.assertAlmostEqual(cmp["tap_margin_hi_v"], 0.7025 - 0.6, places=4)
         self.assertIsNone(good["measurements"]["icmr_hi_v"], "the good point's range is open at the sweep end")
-        self.assertEqual({(m["corner_id"], m["check"]) for m in cmp["misses"]}, {(hot.corner_id, "isupply_ua")})
+        self.assertEqual({(m["corner_id"], m["check"]) for m in cmp["misses"]}, {(hot.corner_id, "isupply_graded_ua")})
 
 
 class OffsetMcTest(unittest.TestCase):
@@ -235,6 +267,14 @@ class OffsetMcTest(unittest.TestCase):
         self.assertEqual(units[0][1].name, "tt_mm")
         self.assertEqual(units[300][1].name, "tt")
         self.assertEqual([u[2] for u in units[:300]], [u[2] for u in units[300:]])
+
+    def test_a_cohort_that_did_not_vary_fails(self):
+        flat = [-2e-4] * 300
+        varied = [-2e-4 + 1e-6 * (k - 150) for k in range(300)]
+        self.assertFalse(erroramp.mc_checks(flat, flat, 300)["enabled_distinct"]["pass"])
+        self.assertTrue(all(c["pass"] for c in erroramp.mc_checks(varied, flat, 300).values()))
+        self.assertFalse(erroramp.mc_checks(varied, varied, 300)["control_spread_v"]["pass"])
+        self.assertFalse(erroramp.mc_checks(varied, flat[:-1], 300)["control_n"]["pass"])
 
     def test_statistics_use_the_sample_standard_deviation(self):
         s = erroramp.mc_statistics([-1e-3, 0.0, 1e-3, 3e-3])
@@ -259,6 +299,23 @@ class OffsetMcTest(unittest.TestCase):
         self.assertIn("\n.option rndseed=7\n.temp 27.0\n", text)
         self.assertIn(".lib \"/nonexistent/sky130.lib.spice\" tt_mm", text)
         self.assertIn("error_amp.spice", text)
+
+
+class SelectionAndSnapshotTest(unittest.TestCase):
+    def test_every_selected_corner_has_a_quick_point(self):
+        for name in erroramp.PROCESS_CORNERS:
+            resolved = erroramp.resolve_corners([name])
+            points = erroramp._grid(resolved, erroramp.quick_subset(resolved))
+            self.assertEqual({p.corner.name for p in points}, {name})
+
+    def test_the_deck_includes_the_retained_copy_not_the_live_netlist(self):
+        copy = erroramp.DESIGN_NETLIST
+        with tempfile.TemporaryDirectory() as tmp:
+            retained = Path(tmp) / "design_error_amp.spice"
+            shutil.copyfile(copy, retained)
+            line = erroramp.design_include(None, netlist=retained)[0]
+        self.assertIn(str(retained.resolve()), line)
+        self.assertNotIn(str(copy.resolve()), line)
 
 
 class CommittedNetlistTest(unittest.TestCase):
@@ -295,11 +352,61 @@ class CommittedNetlistTest(unittest.TestCase):
         self.assertIn("drifted", done.stdout)
 
 
-class CommittedRecordTest(unittest.TestCase):
+class LatestRecordTest(unittest.TestCase):
+    """The newest records against their own declared cohort and raw results,
+    with no expectation about the verdict."""
+
+    def latest(self, experiment):
+        root = erroramp.SIM_DIR / experiment
+        record_id = (root / "records/LATEST").read_text().strip()
+        bundle = root / "corners" / record_id
+        report = json.loads((bundle / "klt-sim-report.json").read_text())
+        self.assertEqual(report["environment"]["remote"]["worker_environment"]["pdk_stamp_comparison"]["status"],
+                         "match")
+        text = (root / "records" / f"{record_id}.md").read_text()
+        dut = (bundle / "design_error_amp.spice").read_bytes()
+        self.assertEqual(dut, erroramp.DESIGN_NETLIST.read_bytes(), "the record is not of the committed schematic")
+        self.assertIn(hashlib.sha256(dut).hexdigest()[:16], text)
+        self.assertNotIn("/home/", text)
+        return bundle, report, text
+
+    def test_the_characterization_record_follows_from_its_raw_results(self):
+        bundle, report, text = self.latest("error_amp")
+        points = erroramp._grid(erroramp.resolve_corners(list(erroramp.PROCESS_CORNERS)), None)
+        self.assertEqual({u["id"] for u in report["units"]}, {p.corner_id for p in points})
+        params = json.loads((erroramp.TB_DIR / "tb.json").read_text())["params"]
+        passed = 0
+        for point in points:
+            tables = {}
+            for name in ("ac", "swing", "icmr"):
+                header, *rows = (bundle / f"{name}-{point.corner_id}.txt").read_text().splitlines()
+                columns = zip(*[[float(v) for v in row.split()] for row in rows])
+                tables[name] = dict(zip(header.split(), map(list, columns)))
+            op = parse_measurements((bundle / f"{point.corner_id}.log").read_text())
+            res = erroramp.measure_point(point, op, tables, params, erroramp.allocation_rows())
+            self.assertEqual(res["status"], "ok", (point.corner_id, res["reason"]))
+            passed += res["pass"]
+        self.assertEqual(text.count("| pass |"), passed)
+        self.assertEqual(text.count("| fail |"), len(points) - passed)
+
+    def test_the_offset_record_follows_from_its_declared_cohort(self):
+        bundle, report, text = self.latest("error_amp_offset")
+        samples = json.loads((bundle / "samples.json").read_text())
+        n = int(re.search(r"N = (\d+) requested draws", text).group(1))
+        seed0 = int(re.search(r"seeds (\d+)", text).group(1))
+        self.assertEqual(report["unit_count"], 2 * n)
+        for key, prefix in (("enabled", "mm"), ("control", "ctrl")):
+            raw = [parse_measurements((bundle / f"{prefix}_{s}.log").read_text())["vos_v"]
+                   for s in range(seed0, seed0 + n)]
+            self.assertEqual(raw, samples[key])
+        checks = erroramp.mc_checks(samples["enabled"], samples["control"], n)
+        status = "characterized" if all(c["pass"] for c in checks.values()) else "fail"
+        self.assertIn(f"**Status**: {status}", text)
+
+
+class SupersededRecordTest(unittest.TestCase):
     def test_the_characterization_record_and_its_bundle_are_complete_and_on_the_pins(self):
-        records = sorted((erroramp.SIM_DIR / "error_amp/records").glob("*.md"))
-        if not records:
-            self.skipTest("no committed error_amp record")
+        records = [erroramp.SIM_DIR / "error_amp/records/20261228-184414-2e8455c.md"]
         text = records[-1].read_text()
         bundle = erroramp.SIM_DIR / "error_amp/corners" / records[-1].stem
         report = json.loads((bundle / "klt-sim-report.json").read_text())
@@ -322,9 +429,7 @@ class CommittedRecordTest(unittest.TestCase):
         self.assertNotIn("/home/", (bundle / "tt_27c_1.80v.spice").read_text())
 
     def test_the_offset_record_and_its_bundle_are_complete_and_on_the_pins(self):
-        records = sorted((erroramp.SIM_DIR / "error_amp_offset/records").glob("*.md"))
-        if not records:
-            self.skipTest("no committed error_amp_offset record")
+        records = [erroramp.SIM_DIR / "error_amp_offset/records/20261228-184240-2e8455c.md"]
         text = records[-1].read_text()
         bundle = erroramp.SIM_DIR / "error_amp_offset/corners" / records[-1].stem
         report = json.loads((bundle / "klt-sim-report.json").read_text())

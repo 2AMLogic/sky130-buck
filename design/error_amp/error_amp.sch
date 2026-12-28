@@ -85,8 +85,8 @@ PMOS so that the 0.6 V feedback tap of DR-0001 section 5.1 is inside the
 input range: an NMOS pair cannot reach below about 0.7 V on this PDK.
 Every difference from the pinned sibling netlist is listed in
 design/error_amp/ERROR_AMP.md.} 60 -120 0 0 0.28 0.28 {}
-T {Input pair XM1/XM2: 2 um finger x 120 x 1 = 240 um at L = 1.5 um
-(360 um2 each), sized for the DR-0001 section 5.1 offset allocation
+T {Input pair XM1/XM2: 2 um finger x 240 x 1 = 480 um at L = 1.5 um
+(720 um2 each), sized for the DR-0001 section 5.1 offset allocation
 (3 sigma <= 1.8 mV): the library's Vth mismatch is A/sqrt(WL) per device.} 1200 -60 0 0 0.28 0.28 {}
 T {Mirror load XM3/XM4: 7/10 um. A long channel keeps its Early voltage
 high (its Vds difference with the first-stage output then costs little
@@ -119,10 +119,10 @@ C {sky130_fd_pr/pfet_01v8.sym} 400 200 0 0 {name=XM5 model=pfet_01v8 spiceprefix
 W=10 L=2 nf=2 mult=4
 format="@name @pinlist sky130_fd_pr__@model L=@L W=@W nf=@nf m=@mult"}
 C {sky130_fd_pr/pfet_01v8.sym} 300 400 0 0 {name=XM1 model=pfet_01v8 spiceprefix=X
-W=240 L=1.5 nf=120 mult=1
+W=480 L=1.5 nf=240 mult=1
 format="@name @pinlist sky130_fd_pr__@model L=@L W=@W nf=@nf m=@mult"}
 C {sky130_fd_pr/pfet_01v8.sym} 600 400 0 0 {name=XM2 model=pfet_01v8 spiceprefix=X
-W=240 L=1.5 nf=120 mult=1
+W=480 L=1.5 nf=240 mult=1
 format="@name @pinlist sky130_fd_pr__@model L=@L W=@W nf=@nf m=@mult"}
 C {sky130_fd_pr/nfet_01v8.sym} 300 560 0 0 {name=XM3 model=nfet_01v8 spiceprefix=X
 W=7 L=10 nf=1 mult=1
