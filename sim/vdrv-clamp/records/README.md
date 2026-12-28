@@ -8,16 +8,18 @@ MOSFET and against the rail rows of `vdrv.rail_checks()`; a `fail` status is
 a finding, not a harness fault. The design note is `design/README.md`.
 
 All benches use an ideal 1.20 V `VREF`. Each frozen fragment contains the
-committed DUT netlist verbatim and the stimulus. The replacement pulse runs
-used local ngspice 47 with the pinned sky130A PDK and `sim/spiceinit`.
+committed DUT netlist verbatim and the stimulus. The replacement pulse and
+ramp runs used local ngspice 47 with the pinned sky130A PDK and `sim/spiceinit`.
+The startup record marks the checkout dirty because the concurrent line-step
+run had already reserved its evidence bundle. Both runs used commit `13265b2`.
 
 | Experiment | Record (current) | Grid | Headline |
 |---|---|---|---|
 | `rail-dc` | `records/20261228-171911-b28b43e.md` | 60 | No-load rail equals `VIN` at 3.0 and 3.3 V. **Misses the 5.0 V target at all 15 points at `VIN` 5.5 V**: 5.0025 to 5.0275 V (max `fs`/125 °C). Quiescent current 3.0 to 12.7 µA, over the 2 µA remainder at every point. |
 | `rail-pulse` | [20261228-175253-30f8a38](20261228-175253-30f8a38.md) | 60 | Both charges at 2 MHz. At `VIN` 3.0 V the rail spans 2.702 to 3.000 V. At 5.5 V it spans 2.767 to 5.499991 V, with 2.536 to 2.732 V peak to peak. |
 | `rail-pulse-ls` | [20261228-175324-30f8a38](20261228-175324-30f8a38.md) | 30 | LS alone gives 0.058 to 0.095 V peak to peak at `VIN` 3.0 V and 0.893 to 1.358 V at 5.5 V. |
-| `vin-startup` | `records/20261228-172705-bc64bd2.md` | 60 | 0 to `VIN` at 1 V/µs: the rail peaks at `VIN` and at 5.5 V is still 5.49 V when the window ends. |
-| `vin-step` | `records/20261228-171910-b28b43e.md` | 15 (`VIN` 5.5 V) | 3.0 to 5.5 V at 1 V/µs: peak 5.50 V, still 5.49 V or more 2.5 µs after the ramp. |
+| `vin-startup` | [20261228-200805-13265b2](20261228-200805-13265b2.md) | 60 | 0 to `VIN` at 1 V/µs. All 15 points at 5.5 V exceed the ceiling by 0.453 to 51.120 µV for 0.929 to 1.426 µs. The other 45 points spend zero time above 5.5 V. |
+| `vin-step` | [20261228-200804-13265b2](20261228-200804-13265b2.md) | 15 (`VIN` 5.5 V) | 3.0 to 5.5 V at 1 V/µs. All 15 points exceed the ceiling by 1.082 to 51.123 µV for 1.630 to 2.039 µs. |
 
 Each Summary gives the min, max and mean over the grid. The pulse records
 also include a Points table. The raw ngspice logs and composed decks for
@@ -51,16 +53,20 @@ integrals agreed with their targets within 0.00005 pC. The bench allows
 - `vdrv_loaded_peak_v`: both pulse records miss the 5.0 V target at all
   15 points at `VIN` 5.5 V. The largest peaks are 5.499991 V with both
   charges and 5.493167 V with LS alone. Both meet the separate 5.5 V
-  `vdrv_peak_v` limit (finding 4).
+  limit (finding 4). A local replay of the 90 pulse points reproduced every
+  recorded measurement. The largest signed excess was −8.913 µV with both
+  charges and −6.833 mV with LS alone.
 - `xm_mir2_vds_min`, `xm_eapd_vds_min` in the pulsed records: `EA_OUT` is
   pulled below ground, to −0.042560 V (LS alone) and −0.132446 V (both charges),
   outside the NFET VDS window (finding 5).
 - `xm_in2_vgs_max` = 1.2 V in `vin-startup`: the ideal `VREF` is present
   while `VIN` is still 0 V. This assumes a supply sequence the block does not
   yet define.
-- `vdrv_peak_v` up to 5.50005 V: the rail sits at `VIN` = 5.5 V, above it by
-  at most 51 µV (the `xm_pass_vds_max` rows). `t_above_5v5_s` in the ramp
-  records counts that same excess and is not a separate excursion.
+- `vdrv_excess_v` is the maximum of `VDRV − 5.5 V` over the waveform. The
+  ceiling check fails on any positive value. At [startup, `fs`/125 °C/5.5 V](../corners/20261228-200805-13265b2/fs_125c_5.50v.log)
+  ngspice prints `vdrv_peak_v` as 5.5000000000 V. The signed peak is
+  +0.4528053 µV and `t_above_5v5_s` measures 0.9285 µs above the ceiling.
+  The pass transistor's `xm_pass_vds_max` also reads +0.4528053 µV.
 - The remaining rows of `vin-startup` exceed a 0 V window bound by 2 µV or
   less, at the start of the ramp where every node is at 0 V.
 
@@ -78,6 +84,8 @@ Records are kept; these are not to be read as results for the clamp.
 | `20261228-172322-b28b43e` (`vin-startup`) | `172705-bc64bd2` | Applied the 2.5 V rail floor to a window that starts at `VIN` = 0. |
 | `20261228-172323-b28b43e` (`rail-pulse`) | `175253-30f8a38` | The old current fell with instantaneous `VDRV`, reducing the charge during the pulse. The replacement uses measured turn-on charge and grades each integral and the loaded 5.0 V peak. |
 | `20261228-171909-b28b43e` (`rail-pulse-ls`) | `175324-30f8a38` | Same correction for the LS-only load. |
+| `20261228-172705-bc64bd2` (`vin-startup`) | `200805-13265b2` | Rounding the absolute peak hid a positive excursion at `fs`/125 °C/5.5 V. The new check subtracts 5.5 V before measuring the maximum. |
+| `20261228-171910-b28b43e` (`vin-step`) | `200804-13265b2` | Same signed peak check over the full line step. |
 
 `corners/20261228-163055-72678ab/` is an unfinished `vin-startup` run of the
 swapped bench, marked `INCOMPLETE`; it has no record.

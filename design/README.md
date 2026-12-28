@@ -202,14 +202,14 @@ table's process coverage.
    5.5 V sit above it, from 5.0025 V (cold points of all five corners
    are within 5 mV) to 5.0275 V (`fs`/125 °C). Every point at `VIN` 5.0 V and
    below is at or under 5.0 V. The 5.5 V window is not exceeded in DC.
-3. **A ramp through 5 V leaves the rail at `VIN` for longer than the records
-   measure.** The pass is fully on below 5 V and the rail follows a 1 V/µs
-   ramp to 5.5 V. The series pass can only source current, so at no load only
-   the divider discharges the rail: it falls 6 to 12 mV in the 2.5 µs after
-   the ramp. The time to return to 5.0 V is not measured. The 5.0 V target is
-   missed for that whole time; the §0.6 window is met to within 51 µV. A sink
-   path, a slower slew at the pin or a spec ruling on the transient are the
-   ways out; none is taken here.
+3. **Both ramps exceed the 5.5 V ceiling at all 15 points ending at 5.5 V.**
+   The peak excess reaches 51.120 µV at startup and 51.123 µV on the line
+   step, both at `ss`/−40 °C. The rail remains above 5.5 V for 0.929 to
+   1.426 µs at startup and 1.630 to 2.039 µs on the step. The pass device
+   can only source current, so at no load the divider discharges the rail.
+   At the end of the measurement window, `VDRV` is still 5.488 to 5.494 V
+   at startup and 5.493 to 5.500 V on the step. The return to the 5.0 V
+   target falls outside both windows.
 4. **The 100 pF rail misses the loaded 5.0 V target at every 5.5 V point.**
    With both gate charges the rail spans 2.702 to 3.000 V at `VIN` 3.0 V.
    At 5.5 V it spans 2.767 to 5.499991 V, with 2.536 to 2.732 V peak to
