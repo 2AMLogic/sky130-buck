@@ -282,6 +282,14 @@ def _dut_and_reference() -> list[str]:
     ]
 
 
+def _nodeset() -> str:
+    """The solver's starting guess for the benches whose operating point is at
+    the full VIN: without it ``fs``/-40 C/5.5 V converged to a non-physical
+    solution (FB in kilovolts). A guess only; it does not constrain the answer."""
+    rail = f"min(vdd_val,{VDRV_TARGET_V:g})"
+    return f".nodeset v(vdrv)={{{rail}}} v(xdut.fb)={{{rail}*{VREF_V / VDRV_TARGET_V:g}}}"
+
+
 def _meas(name: str, agg: str, vec: str, t0: float | None = None, t1: float | None = None,
           sign: float = 1.0) -> tuple[list[str], dict[str, str]]:
     """``meas tran`` of one scalar over a window (``FIND`` at ``t0``), and the
@@ -357,6 +365,7 @@ def _pulse_experiment(load: str) -> Testbench:
     stimulus = [
         f"Vvin vin 0 {{vdd_val}}",
         *_dut_and_reference(),
+        _nodeset(),
         "B_hsl vhs_lo 0 V = v(vin) - v(vdrv)",
         *_pulse_load("cg_hs", "hs", td_hs),
         *_pulse_load("cg_ls", "ls", td_ls),
@@ -429,7 +438,7 @@ def _dc_experiment() -> Testbench:
         lines.exprs[name] = expr
     for dev in devices:
         lines.add(*terminal_lines(dev, "op", None, None))
-    stimulus = [f"Vvin vin 0 {{vdd_val}}", *_dut_and_reference()]
+    stimulus = [f"Vvin vin 0 {{vdd_val}}", *_dut_and_reference(), _nodeset()]
     return _tb(
         directory=TESTBENCH_DIR,
         name="vdrv-clamp-rail-dc",
