@@ -112,7 +112,10 @@ STEP_FROM_V = 3.0
 STEP_TO_V = 5.5
 RAMP_TAIL_S = 2.5e-6
 #: Maximum timestep of the ramp benches (the pulse benches use T_EDGE / 10).
-RAMP_STEP_S = 2e-9
+RAMP_STEP_S = 0.5e-9
+#: The companion ramp runs: the same benches at twice the step, so each
+#: threshold comparison has a numerical interval (:func:`crossing_state`).
+RAMP_COARSE_STEP_S = 1e-9
 #: The line-step bench runs at the step's destination only: the VIN axis is
 #: not an axis of that experiment.
 STEP_VIN_V = STEP_TO_V
@@ -186,8 +189,9 @@ def mos_devices(block: str | None = None) -> list[dict]:
     return out
 
 
-#: The bench nodes the DUT's pins connect to (each pin's lower-cased name).
-BENCH_NODES = frozenset({"vin", "vref", "vdrv"})
+#: The DUT's pins (lower-cased). Each connects to the bench node of the same
+#: name, except the die ground ``vgnd``, which the isolated benches tie to 0.
+BENCH_NODES = frozenset({"vin", "vref", "vdrv", "vgnd"})
 
 
 def dut_ports(block: str | None = None) -> tuple[str, ...]:
@@ -207,7 +211,7 @@ def _node(dev: dict, pin: str) -> str:
     """The vector of one device terminal: the DUT's pins are the bench's own
     nodes (not inside ``xdut``); every other DUT node is. Ground is ``0``."""
     node = dev[pin].lower()
-    if node == "0":
+    if node in ("0", "vgnd"):
         return "0"
     return f"v({node})" if node in dut_ports() else f"v(xdut.{node})"
 
@@ -268,6 +272,7 @@ def rail_checks() -> dict[str, dict]:
         "vdrv_loaded_peak_v": {"max": VDRV_TARGET_V, "description": "DEV/VABS design target over all loaded cycles"},
         "vdrv_min_v": {"min": 2.5, "description": "reported floor for the 3.0 V drive (the binding R_on point)"},
         "vdrv_excess_v": {"max": 0.0, "description": "spec 0.6 peak VDRV minus the 5.5 V ceiling"},
+        "vdrv_over_target_v": {"max": 0.0, "description": "DEV/VABS: peak VDRV minus the 5.0 V target"},
         "iq_a": {"max": IQ_BOUND_A - IQ_ALLOCATED_A,
                  "description": "DR-0001 5.2: the unallocated remainder of the 60 uA IQ bound"},
     }
@@ -282,7 +287,7 @@ def _fragment(stimulus: list[str]) -> bytes:
 
 def _dut_and_reference() -> list[str]:
     return [
-        f"Xdut {' '.join(dut_ports())} {DUT_SUBCKT}",
+        f"Xdut {' '.join('0' if p == 'vgnd' else p for p in dut_ports())} {DUT_SUBCKT}",
         f"Vref vref 0 {VREF_V:g}",
     ]
 
@@ -548,7 +553,7 @@ def _dc_experiment() -> Testbench:
     )
 
 
-def _ramp_experiment(mode: str) -> Testbench:
+def _ramp_experiment(mode: str, step: float = RAMP_STEP_S) -> Testbench:
     """VIN start-up (0 -> VIN at 1 V/us) or the line step (3.0 -> 5.5 V at
     1 V/us). Peak rail and the time above 5.0 V and above 5.5 V over the whole
     run; every device terminal over the whole run."""
@@ -588,9 +593,11 @@ def _ramp_experiment(mode: str) -> Testbench:
         )
         name, desc = "vdrv-clamp-vin-step", "VDRV clamp: 3.0 -> 5.5 V line step at 1 V/us"
         netlist = "vdrv_vin_step.spice"
-    lines = _Lines("set wr_singlescale", f"tran {RAMP_STEP_S:g} {t_end:g} 0 {RAMP_STEP_S:g}")
+    lines = _Lines("set wr_singlescale", f"tran {step:g} {t_end:g} 0 {step:g}")
     lines.add(*_meas("vdrv_settled_v", "FIND", "v(vdrv)", t_ramp0 - 0.1e-6))
     lines.rail_peak(0.0, t_end)
+    lines.let("rail_over_target", f"v(vdrv) - {VDRV_TARGET_V:g}")
+    lines.add(*_meas("vdrv_over_target_v", "MAX", "rail_over_target", 0.0, t_end))
     lines.add(*_meas("vdrv_min_v", "MIN", "v(vdrv)", t_ramp0, t_end))
     lines.add(*_meas("vdrv_end_v", "FIND", "v(vdrv)", t_end - 0.05e-6))
     lines.add(*_above("v(vdrv)", VDRV_TARGET_V, "t_above_5v0_s", t_end))
@@ -609,7 +616,7 @@ def _ramp_experiment(mode: str) -> Testbench:
         name=name,
         netlist=TESTBENCH_DIR / netlist,
         description=desc,
-        claim=claim,
+        claim=claim + f" Maximum transient timestep {step * 1e9:g} ns.",
         netlist_provenance="schematic (design/vdrv_clamp.spice, klt netlist of design/vdrv_clamp.sch, copied verbatim into the fragment)",
         nominal_supply_v=buck.NOMINAL_VIN_V,
         supply_tolerance=0.0,
@@ -670,6 +677,8 @@ EXPERIMENTS = {
     "rail-pulse-ls": lambda: _pulse_experiment("ls"),
     "vin-startup": lambda: _ramp_experiment("startup"),
     "vin-step": lambda: _ramp_experiment("step"),
+    "vin-startup-1ns": lambda: _ramp_experiment("startup", RAMP_COARSE_STEP_S),
+    "vin-step-1ns": lambda: _ramp_experiment("step", RAMP_COARSE_STEP_S),
 }
 
 #: The grid each experiment is judged against: the VIN axis it must cover.
@@ -679,6 +688,8 @@ AXIS_VIN = {
     "rail-pulse-ls": (3.0, 5.5),
     "vin-startup": buck.VIN_POINTS_V,
     "vin-step": (STEP_VIN_V,),
+    "vin-startup-1ns": buck.VIN_POINTS_V,
+    "vin-step-1ns": (STEP_VIN_V,),
 }
 
 
@@ -689,6 +700,46 @@ def grid_for(experiment: str, corners=None) -> list[PvtPoint]:
     full = buck.build_pvt_grid([c.name for c in resolved])
     axis = AXIS_VIN[experiment]
     return [p for p in full if any(abs(p.vdd - v) < 1e-9 for v in axis)]
+
+
+def crossing_state(coarse: float, fine: float, limit: float) -> str:
+    """``above`` / ``below`` ``limit``, or ``open`` when the numerical interval
+    spans it. The interval is the two timestep results widened on each side by
+    their difference; equal to the limit counts as below."""
+    spread = abs(fine - coarse)
+    lo, hi = min(coarse, fine) - spread, max(coarse, fine) + spread
+    if lo > limit:
+        return "above"
+    if hi <= limit:
+        return "below"
+    return "open"
+
+
+def _logged(log: Path) -> dict[str, float]:
+    """The ``m_<name> = <value>`` lines of one point log."""
+    found = re.findall(r"^m_(\w+) = (\S+)", log.read_text(errors="replace"), re.M)
+    return {name: float(value) for name, value in found}
+
+
+def crossings(coarse_dir: Path, fine_dir: Path) -> dict[str, dict[str, list[str]]]:
+    """Every limit comparison of the fine run's frozen manifest against its
+    coarse companion: ``{measurement: {state: [corner, ...]}}``."""
+    checks = rail_checks() | terminal_checks(mos_devices())
+    names = json.loads((fine_dir / "frozen" / "tb.json").read_text())["checks"]
+    out: dict[str, dict[str, list[str]]] = {}
+    logs = sorted(fine_dir.glob("*.log"))
+    if not logs:
+        raise ValueError(f"{fine_dir}: no point logs")
+    for log in logs:
+        fine, coarse = _logged(log), _logged(coarse_dir / log.name)
+        for name in names:
+            row = checks[name]
+            # a minimum is the mirrored maximum, so equality stays inside
+            sign, limit = (1.0, row["max"]) if "max" in row else (-1.0, -row["min"])
+            state = crossing_state(sign * coarse[name], sign * fine[name], limit)
+            state = {"above": "outside", "below": "inside"}.get(state, state)
+            out.setdefault(name, {}).setdefault(state, []).append(log.stem)
+    return out
 
 
 def _judge(tb, point, unit: dict, log: str, deck_path: Path, log_path: Path) -> PointResult:

@@ -1,4 +1,5 @@
-"""Hermetic tests for the VDRV-clamp benches (sim/harness/vdrv.py): no PDK
+"""Tests for the VDRV-clamp benches (sim/harness/vdrv.py), hermetic except
+DieGroundTests' operating point, which is skipped without them. No PDK
 and no ngspice needed. They read the committed design netlist, so a schematic
 edit that breaks a bench fails here before any record is attempted."""
 
@@ -6,6 +7,9 @@ from __future__ import annotations
 
 import io
 import json
+import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -67,14 +71,14 @@ class PortOrderTests(unittest.TestCase):
             with self.subTest(slug=slug):
                 body = build().captured_netlist().decode().split(".ends\n", 1)[1]
                 xdut = next(ln for ln in body.splitlines() if ln.startswith("Xdut "))
-                self.assertEqual(xdut.split()[1:-1], ports)
+                self.assertEqual(xdut.split()[1:-1], ["0" if p == "vgnd" else p for p in ports])
                 self.assertIn("\nVvin vin 0 ", "\n" + body)
 
     def test_ports_follow_a_reorder_and_refuse_a_rename(self) -> None:
-        self.assertEqual(vdrv.dut_ports(".subckt vdrv_clamp VIN VDRV VREF\n.ends\n"),
-                         ("vin", "vdrv", "vref"))
+        self.assertEqual(vdrv.dut_ports(".subckt vdrv_clamp VIN VGND VDRV VREF\n.ends\n"),
+                         ("vin", "vgnd", "vdrv", "vref"))
         with self.assertRaises(ValueError):
-            vdrv.dut_ports(".subckt vdrv_clamp VOUT VREF VIN\n.ends\n")
+            vdrv.dut_ports(".subckt vdrv_clamp VOUT VREF VIN VGND\n.ends\n")
 
     def test_mosfet_parse_fails_closed(self) -> None:
         good = "XA d g s b sky130_fd_pr__nfet_g5v0d10v5 L=1\n+ W=2\n"
@@ -417,6 +421,53 @@ class RailChecksTests(unittest.TestCase):
         self.assertEqual(rows["iq_a"]["max"], vdrv.IQ_BOUND_A - vdrv.IQ_ALLOCATED_A)
         self.assertAlmostEqual(rows["iq_a"]["max"], 2e-6)
 
+class DieGroundTests(unittest.TestCase):
+    """The clamp returns go to its own die-ground pin, never to node 0, so a
+    caller's ground bounce does not move the rail against that ground."""
+
+    def test_no_dut_device_touches_global_ground(self) -> None:
+        self.assertIn("vgnd", vdrv.dut_ports())
+        for card in vdrv._cards(vdrv.dut_block()):
+            if card[0][0].lower() == "x":
+                nodes = [t.lower() for t in card[1:] if "=" not in t][:-1]
+                self.assertFalse({"0", "gnd"} & set(nodes), card[0])
+
+    def test_rail_is_unmoved_by_a_die_return_offset(self) -> None:
+        """One tt/27 C operating point with the return at 0 and +50 mV."""
+        try:
+            pdk, _, _ = buck.resolve_environment(False)
+        except (buck.SmokeSkip, buck.SmokeRefused) as exc:
+            self.skipTest(f"no pinned ngspice/PDK: {exc}")
+        ports = " ".join({"vin": "vin", "vref": "vref", "vdrv": "vdrv", "vgnd": "ret"}[p]
+                         for p in vdrv.dut_ports())
+        rails = []
+        for offset in (0.0, 0.05):
+            deck = "\n".join([
+                "die return common mode", f'.lib "{pdk.model_lib}" tt', ".temp 27",
+                vdrv.dut_block().rstrip("\n"),
+                f"Vret ret 0 {offset:g}", "Vvin vin ret 5.5", f"Vref vref ret {vdrv.VREF_V:g}",
+                f"Xdut {ports} {vdrv.DUT_SUBCKT}",
+                ".nodeset v(vdrv)=5 v(xdut.fb)=1.2",
+                ".control", "op", "let rail = v(vdrv) - v(ret)", "print rail", ".endc", ".end", "",
+            ])
+            with tempfile.TemporaryDirectory() as tmp:
+                shutil.copyfile(buck.SPICEINIT_FILE, Path(tmp) / ".spiceinit")
+                (Path(tmp) / "cm.spice").write_text(deck)
+                proc = subprocess.run(["ngspice", "-b", "cm.spice"], cwd=tmp,
+                                      capture_output=True, text=True, timeout=300, check=False)
+            found = re.search(r"^rail = (\S+)", proc.stdout, re.M)
+            self.assertIsNotNone(found, proc.stdout[-2000:] + proc.stderr[-2000:])
+            rails.append(float(found.group(1)))
+        self.assertAlmostEqual(rails[0], rails[1], delta=1e-4)
+
+
+class CrossingTests(unittest.TestCase):
+    def test_states(self) -> None:
+        # the converged tt/-40 C start-up case, and the unconverged one
+        self.assertEqual(vdrv.crossing_state(-5.34588e-6, -5.34591e-6, 0.0), "below")
+        self.assertEqual(vdrv.crossing_state(7.7038e-7, -5.34588e-6, 0.0), "open")
+        self.assertEqual(vdrv.crossing_state(6.5846e-7, 6.5843e-7, 0.0), "above")
+        self.assertEqual(vdrv.crossing_state(0.0, 0.0, 0.0), "below")
 
 if __name__ == "__main__":
     unittest.main()
