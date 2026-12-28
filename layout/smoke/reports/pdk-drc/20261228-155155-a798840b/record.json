@@ -1,0 +1,798 @@
+{
+  "schema_version": 1,
+  "kind": "layout-pdk-drc-thick-oxide",
+  "record_id": "20261228-155155-a798840b",
+  "created_utc": "2026-12-28T15:51:55+00:00",
+  "top": "smoke_devices",
+  "provenance": {
+    "klt": {
+      "version": "0.10.10",
+      "git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
+      "dirty": false,
+      "is_release": true,
+      "git_tag": "v0.10.10",
+      "klayout_version": "0.30.14",
+      "commands": [
+        "layers",
+        "stats",
+        "diff",
+        "economy",
+        "cells",
+        "cell-hash",
+        "clip",
+        "inspect",
+        "components",
+        "cut",
+        "drc",
+        "precheck",
+        "socket-check",
+        "interface-check",
+        "reset-coverage",
+        "power-intent",
+        "lef-abstract",
+        "ring-check",
+        "seam-check",
+        "corner-matrix",
+        "keepout-check",
+        "route",
+        "fill",
+        "array-check",
+        "tap-distance",
+        "layout-metrics",
+        "render",
+        "pdk",
+        "deck",
+        "env-provenance",
+        "evidence",
+        "artifact",
+        "version",
+        "extract",
+        "lvs",
+        "netlist",
+        "synthesize",
+        "arith-gen",
+        "techmap",
+        "equiv",
+        "formal",
+        "erc",
+        "functional-verification",
+        "place-and-route",
+        "wave",
+        "sta",
+        "characterize",
+        "liberty",
+        "eval",
+        "gen",
+        "gen-compose",
+        "layout-plan",
+        "draw",
+        "sim",
+        "sim-merge",
+        "sim-plan",
+        "pex",
+        "size",
+        "report",
+        "signoff",
+        "trajectory",
+        "kb",
+        "mom",
+        "em",
+        "power",
+        "yield",
+        "yield-samples",
+        "yield-csv",
+        "yield-campaign",
+        "yield-sensitivity",
+        "yield-threshold",
+        "design-centering",
+        "mcp"
+      ]
+    },
+    "pins": {
+      "klt_install": "klayout-tools==0.10.10",
+      "klt_required_commands": [
+        "drc",
+        "extract",
+        "lvs",
+        "pdk",
+        "deck",
+        "gen",
+        "gen-compose"
+      ],
+      "klt_last_verified_commit": "a798840becfaaf58afc60767ee10e6721539611d",
+      "klayout_package_min": "klayout>=0.30"
+    },
+    "pdk": {
+      "variant": "sky130A",
+      "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+      "resolved_via": "search root: ~/.ciel",
+      "install_sha256": "655ebdc75356ff8fc848a3238e6216453dfa3bbcbd8caa34ae4f3298156abeb8"
+    },
+    "pdk_decks": {
+      "sky130A.lydrc": {
+        "path": "$PDK_ROOT/sky130A/libs.tech/klayout/drc/sky130A.lydrc",
+        "is_default": true,
+        "globals": [],
+        "sha256": "81cf4f998fc6fb6925ccc8618afba3dc8530058db1d0e31dc1f6ad5299e52372"
+      },
+      "sky130A_mr.drc": {
+        "path": "$PDK_ROOT/sky130A/libs.tech/klayout/drc/sky130A_mr.drc",
+        "is_default": false,
+        "globals": [
+          "beol",
+          "feol",
+          "floating_met",
+          "offgrid",
+          "seal",
+          "sram_exclude",
+          "thr"
+        ],
+        "sha256": "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+      }
+    }
+  },
+  "verdicts": [
+    {
+      "name": "pdk_version",
+      "status": "pass",
+      "detail": "klt pdk find --pdk sky130A reports 'open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7'",
+      "gated": true
+    },
+    {
+      "name": "smoke_layout",
+      "status": "pass",
+      "detail": "smoke_devices.gds is the stream of smoke record 20261225-183020-a798840b (bfff058d11ca), whose curated deck leaves 30 thick-oxide rules untranscribed; planted_hvdifftap14.gds is a lone 0.2 um x 2.0 um diff (65/20) rectangle enclosed in hvi (75/20), below the 0.29 um hvdifftap.14 minimum",
+      "gated": true
+    },
+    {
+      "name": "pdk_decks",
+      "status": "pass",
+      "detail": "klt pdk decks --pdk sky130A: sky130A.lydrc (default, reads no global) and sky130A_mr.drc (reads beol, feol, floating_met, offgrid, seal, sram_exclude, thr) resolved and hashed",
+      "gated": true
+    },
+    {
+      "name": "deck_switches",
+      "status": "pass",
+      "detail": "sky130A.feol.lydrc is sky130A.lydrc with line 46 set to true: FEOL = true, BEOL = true, OFFGRID = true; declares 28 of the 30 thick-oxide rules, has 1 commented out",
+      "gated": true
+    },
+    {
+      "name": "drc_pdk_feol",
+      "status": "pass",
+      "detail": "klt drc drc_pdk_feol.request.json (sky130A.lydrc, FEOL = true on smoke_devices.gds): status 'coverage_unknown', 0 violation(s), thick-oxide rules flagged none",
+      "gated": true
+    },
+    {
+      "name": "drc_pdk_feol_planted",
+      "status": "pass",
+      "detail": "klt drc drc_pdk_feol_planted.request.json (sky130A.lydrc, FEOL = true on planted_hvdifftap14.gds): status 'violations', 1 violation(s), thick-oxide rules flagged ['hvdifftap.14']",
+      "gated": true
+    },
+    {
+      "name": "drc_curated_planted",
+      "status": "pass",
+      "detail": "klt drc drc_curated_planted.request.json (curated sky130 on planted_hvdifftap14.gds): status 'clean_partial', 0 violation(s), thick-oxide rules flagged none",
+      "gated": true
+    },
+    {
+      "name": "drc_pdk_shipped_planted",
+      "status": "pass",
+      "detail": "klt drc drc_pdk_shipped_planted.request.json (sky130A.lydrc as shipped on planted_hvdifftap14.gds): status 'coverage_unknown', 0 violation(s), thick-oxide rules flagged none",
+      "gated": true
+    },
+    {
+      "name": "drc_pdk_mr_planted",
+      "status": "pass",
+      "detail": "klt drc drc_pdk_mr_planted.request.json (sky130A_mr.drc on planted_hvdifftap14.gds): status 'coverage_unknown', 0 violation(s), thick-oxide rules flagged none",
+      "gated": true
+    },
+    {
+      "name": "no_host_paths",
+      "status": "pass",
+      "detail": "no report carries an absolute host path",
+      "gated": true
+    }
+  ],
+  "reports": {
+    "drc_pdk_feol": "drc_pdk_feol.json",
+    "drc_pdk_feol_planted": "drc_pdk_feol_planted.json",
+    "drc_curated_planted": "drc_curated_planted.json",
+    "drc_pdk_shipped_planted": "drc_pdk_shipped_planted.json",
+    "drc_pdk_mr_planted": "drc_pdk_mr_planted.json"
+  },
+  "runs": {
+    "drc_pdk_feol": {
+      "kind": "pdk_feol",
+      "layout": "smoke_devices.gds",
+      "top": "smoke_devices",
+      "deck": "sky130A.feol.lydrc",
+      "switches": "FEOL = true, BEOL = true, OFFGRID = true (constants in the deck as run)",
+      "status": "coverage_unknown",
+      "exit_code": 4,
+      "violation_count": 0,
+      "rule_counts": {},
+      "thick_oxide_declared": [
+        "hv.diff.1",
+        "hv.diff.2",
+        "hv.diff.3a",
+        "hv.nwell.1",
+        "hv.poly.2",
+        "hv.poly.3",
+        "hv.poly.4",
+        "hvdifftap.14",
+        "hvdifftap.14a",
+        "hvdifftap.15a",
+        "hvdifftap.15b",
+        "hvdifftap.16",
+        "hvdifftap.17",
+        "hvdifftap.18",
+        "hvdifftap.19",
+        "hvdifftap.20",
+        "hvdifftap.21",
+        "hvdifftap.22",
+        "hvdifftap.23",
+        "hvdifftap.24",
+        "hvdifftap.25",
+        "hvi.1",
+        "hvi.2",
+        "hvi.4",
+        "hvnwel.9",
+        "hvnwell.8",
+        "hvpoly.13",
+        "hvpoly.14"
+      ],
+      "thick_oxide_caught": [],
+      "klayout_version": "0.30.12",
+      "klayout_version_mismatch": true,
+      "warnings": []
+    },
+    "drc_pdk_feol_planted": {
+      "kind": "pdk_feol",
+      "layout": "planted_hvdifftap14.gds",
+      "top": "planted_hvdifftap14",
+      "deck": "sky130A.feol.lydrc",
+      "switches": "FEOL = true, BEOL = true, OFFGRID = true (constants in the deck as run)",
+      "status": "violations",
+      "exit_code": 3,
+      "violation_count": 1,
+      "rule_counts": {
+        "hvdifftap.14": 1
+      },
+      "thick_oxide_declared": [
+        "hv.diff.1",
+        "hv.diff.2",
+        "hv.diff.3a",
+        "hv.nwell.1",
+        "hv.poly.2",
+        "hv.poly.3",
+        "hv.poly.4",
+        "hvdifftap.14",
+        "hvdifftap.14a",
+        "hvdifftap.15a",
+        "hvdifftap.15b",
+        "hvdifftap.16",
+        "hvdifftap.17",
+        "hvdifftap.18",
+        "hvdifftap.19",
+        "hvdifftap.20",
+        "hvdifftap.21",
+        "hvdifftap.22",
+        "hvdifftap.23",
+        "hvdifftap.24",
+        "hvdifftap.25",
+        "hvi.1",
+        "hvi.2",
+        "hvi.4",
+        "hvnwel.9",
+        "hvnwell.8",
+        "hvpoly.13",
+        "hvpoly.14"
+      ],
+      "thick_oxide_caught": [
+        "hvdifftap.14"
+      ],
+      "klayout_version": "0.30.12",
+      "klayout_version_mismatch": true,
+      "warnings": []
+    },
+    "drc_curated_planted": {
+      "kind": "curated",
+      "layout": "planted_hvdifftap14.gds",
+      "top": "planted_hvdifftap14",
+      "deck": "sky130",
+      "switches": "n/a (curated deck)",
+      "status": "clean_partial",
+      "exit_code": 0,
+      "violation_count": 0,
+      "rule_counts": {},
+      "thick_oxide_declared": [],
+      "thick_oxide_caught": [],
+      "klayout_version": "0.30.14",
+      "klayout_version_mismatch": false,
+      "warnings": []
+    },
+    "drc_pdk_shipped_planted": {
+      "kind": "pdk_shipped",
+      "layout": "planted_hvdifftap14.gds",
+      "top": "planted_hvdifftap14",
+      "deck": "sky130A.lydrc",
+      "switches": "--deck-var feol, beol, offgrid = true, which this deck does not read; klt recorded options {\"beol\": \"true\", \"feol\": \"true\", \"offgrid\": \"true\"}",
+      "status": "coverage_unknown",
+      "exit_code": 4,
+      "violation_count": 0,
+      "rule_counts": {},
+      "thick_oxide_declared": [],
+      "thick_oxide_caught": [],
+      "klayout_version": "0.30.12",
+      "klayout_version_mismatch": true,
+      "warnings": []
+    },
+    "drc_pdk_mr_planted": {
+      "kind": "pdk_mr",
+      "layout": "planted_hvdifftap14.gds",
+      "top": "planted_hvdifftap14",
+      "deck": "sky130A_mr.drc",
+      "switches": "--deck-var feol = true, which selects this deck; klt adds beol and offgrid = true; klt recorded options {\"beol\": \"true\", \"feol\": \"true\", \"offgrid\": \"true\"}",
+      "status": "coverage_unknown",
+      "exit_code": 4,
+      "violation_count": 0,
+      "rule_counts": {},
+      "thick_oxide_declared": [
+        "hvi.1",
+        "hvi.2a"
+      ],
+      "thick_oxide_caught": [],
+      "klayout_version": "0.30.12",
+      "klayout_version_mismatch": true,
+      "warnings": [
+        {
+          "category": "deck_globals_not_supplied",
+          "text": "deck sky130A_mr.drc reads -rd global(s) [seal, thr] and no --deck-var supplied any of them; rule groups gated on them may silently not run (coverage can be reported as unknown, as in issue #1302). Run `klt pdk decks` to see each deck's globals and defaults. Static heuristic scan: a listed global may be harmless."
+        }
+      ]
+    }
+  },
+  "smoke_record": {
+    "record_id": "20261225-183020-a798840b",
+    "layout_sha256": "bfff058d11ca7b738435415454b58acdd17ee02fd4afdcd5eba7f0d69ec25c93"
+  },
+  "curated_deck": {
+    "name": "sky130",
+    "content_hash": "sha256:293a797ec83ffe99843aefb706a2af006bb4a99ebb918687cc7f4ada0c7fa257",
+    "unmodeled_thick_oxide_rules": [
+      "hv.diff.1",
+      "hv.diff.2",
+      "hv.diff.3a",
+      "hv.nwell.1",
+      "hv.poly.2",
+      "hv.poly.3",
+      "hv.poly.4",
+      "hv.poly.6",
+      "hvdifftap.14",
+      "hvdifftap.14a",
+      "hvdifftap.15a",
+      "hvdifftap.15b",
+      "hvdifftap.16",
+      "hvdifftap.17",
+      "hvdifftap.18",
+      "hvdifftap.19",
+      "hvdifftap.20",
+      "hvdifftap.21",
+      "hvdifftap.22",
+      "hvdifftap.23",
+      "hvdifftap.24",
+      "hvdifftap.25",
+      "hvi.1",
+      "hvi.2",
+      "hvi.2a",
+      "hvi.4",
+      "hvnwel.9",
+      "hvnwell.8",
+      "hvpoly.13",
+      "hvpoly.14"
+    ]
+  },
+  "thick_oxide_rules": [
+    "hv.diff.1",
+    "hv.diff.2",
+    "hv.diff.3a",
+    "hv.nwell.1",
+    "hv.poly.2",
+    "hv.poly.3",
+    "hv.poly.4",
+    "hv.poly.6",
+    "hvdifftap.14",
+    "hvdifftap.14a",
+    "hvdifftap.15a",
+    "hvdifftap.15b",
+    "hvdifftap.16",
+    "hvdifftap.17",
+    "hvdifftap.18",
+    "hvdifftap.19",
+    "hvdifftap.20",
+    "hvdifftap.21",
+    "hvdifftap.22",
+    "hvdifftap.23",
+    "hvdifftap.24",
+    "hvdifftap.25",
+    "hvi.1",
+    "hvi.2",
+    "hvi.2a",
+    "hvi.4",
+    "hvnwel.9",
+    "hvnwell.8",
+    "hvpoly.13",
+    "hvpoly.14"
+  ],
+  "planted": {
+    "file": "planted_hvdifftap14.gds",
+    "cell": "planted_hvdifftap14",
+    "rule": "hvdifftap.14",
+    "what": "a lone 0.2 um x 2.0 um diff (65/20) rectangle enclosed in hvi (75/20), below the 0.29 um hvdifftap.14 minimum",
+    "boxes": [
+      [
+        65,
+        20,
+        0.0,
+        0.0,
+        0.2,
+        2.0
+      ],
+      [
+        75,
+        20,
+        -0.4,
+        -0.5,
+        0.6,
+        2.5
+      ]
+    ],
+    "sha256": "cfb24356aca1e73070011be79072a25cd7b2b6bd33f5ba1d94c0f85dec074f3f"
+  },
+  "pdk_deck": {
+    "source": {
+      "name": "sky130A.lydrc",
+      "path": "$PDK_ROOT/sky130A/libs.tech/klayout/drc/sky130A.lydrc",
+      "sha256": "81cf4f998fc6fb6925ccc8618afba3dc8530058db1d0e31dc1f6ad5299e52372"
+    },
+    "derived": {
+      "name": "sky130A.feol.lydrc",
+      "sha256": "efa5c6c99d43d7311219f4ca62e8ae27d726f816aa967941eac5dffe4d0b7f30",
+      "change": {
+        "switch": "FEOL",
+        "line": 46,
+        "from": "FEOL    = false # front-end-of-line checks",
+        "to": "FEOL    = true # front-end-of-line checks",
+        "diff": "--- sky130A.lydrc\n+++ sky130A.feol.lydrc\n@@ -46 +46 @@\n-FEOL    = false # front-end-of-line checks\n+FEOL    = true # front-end-of-line checks\n"
+      }
+    },
+    "switches": {
+      "FEOL": "true",
+      "BEOL": "true",
+      "OFFGRID": "true"
+    },
+    "thick_oxide_rules_declared": {
+      "hv.diff.1": 795,
+      "hv.diff.2": 796,
+      "hv.diff.3a": 797,
+      "hv.nwell.1": 794,
+      "hv.poly.2": 799,
+      "hv.poly.3": 800,
+      "hv.poly.4": 801,
+      "hvdifftap.14": 715,
+      "hvdifftap.14a": 716,
+      "hvdifftap.15a": 717,
+      "hvdifftap.15b": 718,
+      "hvdifftap.16": 719,
+      "hvdifftap.17": 720,
+      "hvdifftap.18": 721,
+      "hvdifftap.19": 722,
+      "hvdifftap.20": 723,
+      "hvdifftap.21": 724,
+      "hvdifftap.22": 726,
+      "hvdifftap.23": 727,
+      "hvdifftap.24": 728,
+      "hvdifftap.25": 729,
+      "hvi.1": 709,
+      "hvi.2": 710,
+      "hvi.4": 711,
+      "hvnwel.9": 713,
+      "hvnwell.8": 712,
+      "hvpoly.13": 730,
+      "hvpoly.14": 731
+    },
+    "thick_oxide_rules_commented_out": {
+      "hv.poly.6": 802
+    },
+    "declared_is_not_faithful": {
+      "rule": "hvpoly.13",
+      "line": 730,
+      "source": "diff.not(poly).edges.and(gate.and(hvi).edges).space(0.35, euclidian).output(\"hvpoly.13\", \"hvpoly.13: min. hvi gate length : 0.5um\")"
+    }
+  },
+  "rule_coverage": {
+    "rows": [
+      {
+        "rule": "hv.diff.1",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 795,
+        "note": null
+      },
+      {
+        "rule": "hv.diff.2",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 796,
+        "note": null
+      },
+      {
+        "rule": "hv.diff.3a",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 797,
+        "note": null
+      },
+      {
+        "rule": "hv.nwell.1",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 794,
+        "note": null
+      },
+      {
+        "rule": "hv.poly.2",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 799,
+        "note": null
+      },
+      {
+        "rule": "hv.poly.3",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 800,
+        "note": null
+      },
+      {
+        "rule": "hv.poly.4",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 801,
+        "note": null
+      },
+      {
+        "rule": "hv.poly.6",
+        "declared_by": [],
+        "sky130A.lydrc_line": null,
+        "note": "commented out in sky130A.lydrc at line 802"
+      },
+      {
+        "rule": "hvdifftap.14",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 715,
+        "note": null
+      },
+      {
+        "rule": "hvdifftap.14a",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 716,
+        "note": null
+      },
+      {
+        "rule": "hvdifftap.15a",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 717,
+        "note": null
+      },
+      {
+        "rule": "hvdifftap.15b",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 718,
+        "note": null
+      },
+      {
+        "rule": "hvdifftap.16",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 719,
+        "note": null
+      },
+      {
+        "rule": "hvdifftap.17",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 720,
+        "note": null
+      },
+      {
+        "rule": "hvdifftap.18",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 721,
+        "note": null
+      },
+      {
+        "rule": "hvdifftap.19",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 722,
+        "note": null
+      },
+      {
+        "rule": "hvdifftap.20",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 723,
+        "note": null
+      },
+      {
+        "rule": "hvdifftap.21",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 724,
+        "note": null
+      },
+      {
+        "rule": "hvdifftap.22",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 726,
+        "note": null
+      },
+      {
+        "rule": "hvdifftap.23",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 727,
+        "note": null
+      },
+      {
+        "rule": "hvdifftap.24",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 728,
+        "note": null
+      },
+      {
+        "rule": "hvdifftap.25",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 729,
+        "note": null
+      },
+      {
+        "rule": "hvi.1",
+        "declared_by": [
+          "pdk_feol",
+          "pdk_mr"
+        ],
+        "sky130A.lydrc_line": 709,
+        "note": null
+      },
+      {
+        "rule": "hvi.2",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 710,
+        "note": null
+      },
+      {
+        "rule": "hvi.2a",
+        "declared_by": [
+          "pdk_mr"
+        ],
+        "sky130A.lydrc_line": null,
+        "note": "not in sky130A.lydrc; only sky130A_mr.drc declares it"
+      },
+      {
+        "rule": "hvi.4",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 711,
+        "note": null
+      },
+      {
+        "rule": "hvnwel.9",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 713,
+        "note": null
+      },
+      {
+        "rule": "hvnwell.8",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 712,
+        "note": null
+      },
+      {
+        "rule": "hvpoly.13",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 730,
+        "note": null
+      },
+      {
+        "rule": "hvpoly.14",
+        "declared_by": [
+          "pdk_feol"
+        ],
+        "sky130A.lydrc_line": 731,
+        "note": null
+      }
+    ],
+    "checked_by_neither": [
+      "hv.poly.6"
+    ],
+    "only_in_sibling": [
+      "hvi.2a"
+    ],
+    "proven_to_execute": [
+      "hvdifftap.14"
+    ]
+  },
+  "inputs": {
+    "drc_curated_planted.request.json": {
+      "sha256": "39c7332914969c3ffbc6adc8b3ed126ded28ac52523c1b457a28fca80b5a5013",
+      "bytes": 194
+    },
+    "drc_pdk_feol.request.json": {
+      "sha256": "624ac0082d7c8e49b690d8b43f42dc356e2eb8e4fca3a2edc6b1e2a92299ac75",
+      "bytes": 235
+    },
+    "drc_pdk_feol_planted.request.json": {
+      "sha256": "406d2385eda31baafd060d5472f2789aca113e795dd0507cacbabbeb223aacf7",
+      "bytes": 247
+    },
+    "drc_pdk_mr_planted.request.json": {
+      "sha256": "9841e10945b6589d0249ce5b7b70de72b970aa0bd7eeadcbf69ce0be65a26936",
+      "bytes": 269
+    },
+    "drc_pdk_shipped_planted.request.json": {
+      "sha256": "f7b5aee3e4d7cb13846eec65d5d85bb02da3521d2207924d9fa71b54d8d0123e",
+      "bytes": 320
+    },
+    "planted_hvdifftap14.gds": {
+      "sha256": "cfb24356aca1e73070011be79072a25cd7b2b6bd33f5ba1d94c0f85dec074f3f",
+      "bytes": 254
+    },
+    "smoke_devices.gds": {
+      "sha256": "bfff058d11ca7b738435415454b58acdd17ee02fd4afdcd5eba7f0d69ec25c93",
+      "bytes": 4492
+    }
+  },
+  "host_path_leaks": [],
+  "record_dir": "layout/smoke/reports/pdk-drc/20261228-155155-a798840b",
+  "status": "pass"
+}

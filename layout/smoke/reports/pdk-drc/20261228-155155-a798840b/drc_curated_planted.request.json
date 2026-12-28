@@ -1,0 +1,9 @@
+{
+  "schema": "klt.drc.request/1",
+  "file": "planted_hvdifftap14.gds",
+  "engine": "curated",
+  "deck": "sky130",
+  "pdk": "sky130A",
+  "top": "planted_hvdifftap14",
+  "portable_paths": true
+}

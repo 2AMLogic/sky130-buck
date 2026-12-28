@@ -144,6 +144,17 @@ sky130A PDK installed. The runner writes a new record under
 python3 layout/smoke/run_smoke.py --klt "uvx --from klayout-tools==0.10.10 klt"
 ```
 
+**Layout PDK-deck DRC.** To regenerate the thick-oxide DRC evidence (the
+PDK's own `sky130A.lydrc` with `FEOL` enabled, on that same layout and on a
+planted violation), run the following; it needs the standalone `klayout`
+application on `PATH` and writes a new record under
+`layout/smoke/reports/pdk-drc/`. See [which deck power-stage layout must
+pass](layout/README.md#the-deck-power-stage-layout-must-pass).
+
+```
+python3 layout/smoke/run_pdk_drc.py --klt "uvx --from klayout-tools==0.10.10 klt"
+```
+
 ## Repo layout
 
 ```
