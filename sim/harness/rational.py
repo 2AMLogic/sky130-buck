@@ -134,6 +134,21 @@ def poly_rem(a: Poly, b: Poly) -> Poly:
     return a
 
 
+def poly_quo(a: Poly, b: Poly) -> Poly:
+    """Quotient of ``a`` by ``b`` over the rationals (exact)."""
+    a, b = poly_to_fractions(a), poly_to_fractions(b)
+    if len(a) < len(b):
+        return [Fraction(0)]
+    out = [Fraction(0)] * (len(a) - len(b) + 1)
+    rem = list(a)
+    for k in range(len(out) - 1, -1, -1):
+        f = rem[k + len(b) - 1] / b[-1]
+        out[k] = f
+        for i, c in enumerate(b):
+            rem[i + k] -= f * c
+    return poly_trim(out)
+
+
 def poly_gcd(a: Poly, b: Poly) -> Poly:
     """Monic gcd over the rationals (``[1]`` when coprime)."""
     a, b = poly_to_fractions(a), poly_to_fractions(b)
@@ -144,17 +159,38 @@ def poly_gcd(a: Poly, b: Poly) -> Poly:
     return poly_scale(a, 1 / a[-1])
 
 
-def sturm_sequence(p: Poly) -> list[Poly]:
+def primitive(p: Poly) -> list[int]:
+    """``p`` times the positive rational that makes its coefficients coprime
+    integers: the same roots and signs, far cheaper to evaluate."""
+    p = poly_to_fractions(p)
+    den = math.lcm(*(c.denominator for c in p))
+    ints = [c.numerator * (den // c.denominator) for c in p]
+    content = math.gcd(*ints) or 1
+    return [c // content for c in ints]
+
+
+def sign_at(p: list[int], x: Fraction) -> int:
+    """Exact sign of an integer polynomial at ``x`` without rational
+    arithmetic: the sign of den^deg * p(num/den), den > 0."""
+    num, den = x.numerator, x.denominator
+    acc, power = 0, 1
+    for c in reversed(p):
+        acc = acc * num + c * power
+        power *= den
+    return _sign(acc)
+
+
+def sturm_sequence(p: Poly) -> list[list[int]]:
     """``[p, p', -rem(p, p'), -rem(...), ...]`` with exact coefficients.
 
     The gcd is *not* divided out: Sturm's theorem still counts the distinct
     real roots of a polynomial with multiple roots, and the sign-change test
     below then tells a simple root (sign change) from a tangency (none).
     """
-    p = poly_to_fractions(p)
-    seq = [p, poly_deriv(p)]
+    p = primitive(p)
+    seq = [p, primitive(poly_deriv(p))]
     while len(seq[-1]) > 1:
-        seq.append(poly_scale(poly_rem(seq[-2], seq[-1]), -1))
+        seq.append(primitive(poly_scale(poly_rem(seq[-2], seq[-1]), -1)))
     return seq
 
 
@@ -167,7 +203,7 @@ def sturm_variations(seq: list[Poly], x: Fraction) -> int | None:
     is itself a root of the leading polynomial (an interval end must not be)."""
     signs = []
     for p in seq:
-        s = _sign(poly_eval(p, x))
+        s = sign_at(p, x)
         if s == 0:
             if p is seq[0]:
                 return None
@@ -272,38 +308,29 @@ def isolate_real_roots(p: Poly, *, rel_tol: float = 1e-12, max_intervals: int = 
             raise ValueError("root isolation exceeded max_intervals")
     roots = []
     dp = poly_deriv(p)
+    # Refine on the square-free part p / gcd(p, p'): it has the same distinct
+    # roots, all simple, so it changes sign at each one. (Bisecting p' is not
+    # safe: a bracket with one root of p may hold several stationary points.)
+    # The last non-zero Sturm element is that gcd up to a constant.
+    last = seq[-1]
+    g = seq[-2] if len(last) == 1 and last[0] == 0 else [Fraction(1)]
+    sf = primitive(poly_quo(p, g) if len(g) > 1 else p)
+    exact_p = seq[0]
     for a, b in singles:
-        fa, fb = poly_eval(p, a), poly_eval(p, b)
-        simple = (fa > 0) != (fb > 0)
-        if simple:
-            lo, hi = a, b
-            flo = fa
-            while float(hi - lo) > rel_tol * float(max(abs(lo), abs(hi), 1e-300)) and hi > lo:
-                m = (lo + hi) / 2
-                fm = poly_eval(p, m)
-                if fm == 0:
-                    lo = hi = m
-                    break
-                if (fm > 0) == (flo > 0):
-                    lo, flo = m, fm
-                else:
-                    hi = m
-            value = (lo + hi) / 2
-        else:
-            # Tangency: the root is the critical point inside the bracket.
-            lo, hi = a, b
-            dlo = poly_eval(dp, lo)
-            while float(hi - lo) > rel_tol * float(max(abs(lo), abs(hi), 1e-300)) and hi > lo:
-                m = (lo + hi) / 2
-                dm = poly_eval(dp, m)
-                if dm == 0:
-                    lo = hi = m
-                    break
-                if (dm > 0) == (dlo > 0):
-                    lo, dlo = m, dm
-                else:
-                    hi = m
-            value = (lo + hi) / 2
+        simple = (sign_at(exact_p, a) > 0) != (sign_at(exact_p, b) > 0)
+        lo, hi = a, b
+        flo = sign_at(sf, lo)
+        while float(hi - lo) > rel_tol * float(max(abs(lo), abs(hi), 1e-300)) and hi > lo:
+            m = (lo + hi) / 2
+            fm = sign_at(sf, m)
+            if fm == 0:
+                lo = hi = m
+                break
+            if (fm > 0) == (flo > 0):
+                lo, flo = m, fm
+            else:
+                hi = m
+        value = (lo + hi) / 2
         slope = float(abs(poly_eval(dp, value))) if simple else float(abs(poly_eval(poly_deriv(dp), value)))
         roots.append(Root(a, b, simple, value, slope))
     roots.sort(key=lambda r: r.value)
@@ -353,77 +380,71 @@ def routh_rhp_count(p: Poly) -> int:
     return sum(1 for a, b in zip(firsts, firsts[1:]) if (a > 0) != (b > 0))
 
 
-def poly_roots(p: Poly, iters: int = 400) -> list[complex]:
-    """Durand-Kerner roots of ``p`` in floating point (reported numbers only;
-    no decision reads them). The polynomial is made monic and the variable
-    scaled by rho, the geometric mean of its root magnitudes, so the scaled
-    coefficients span few decades (the bench's characteristic polynomial
-    ranges over 1e112 in s). Several starting radii are tried and a Newton
-    polish follows; roots that still fail their residual come back nan."""
+def _newton_polygon_starts(p: list[float]) -> list[complex]:
+    """Initial root estimates on the circles given by the upper convex hull of
+    (k, log|c_k|), so root magnitudes decades apart each get their own start."""
+    hull: list[tuple[int, float]] = []
+    for k, c in enumerate(p):
+        if c == 0.0:
+            continue
+        y = math.log(abs(c))
+        while len(hull) > 1:
+            (x1, y1), (x2, y2) = hull[-2], hull[-1]
+            if (y2 - y1) * (k - x1) <= (y - y1) * (x2 - x1):
+                hull.pop()
+            else:
+                break
+        hull.append((k, y))
+    zeros: list[complex] = []
+    for (k1, y1), (k2, y2) in zip(hull, hull[1:]):
+        m = k2 - k1
+        radius = math.exp((y1 - y2) / m)
+        zeros += [radius * cmath.exp(1j * (2 * math.pi * j / m + 0.4 + k1)) for j in range(m)]
+    return zeros
+
+
+def poly_roots(p: Poly, iters: int = 500) -> list[complex]:
+    """Aberth-Ehrlich roots of ``p`` in floating point (reported locations
+    only; the stability decision is the Routh test). A root whose backward
+    error stays above 1e-9 comes back nan, i.e. unresolved."""
     p = [float(c) for c in poly_trim(p)]
-    while len(p) > 1 and p[-1] == 0.0:
-        p.pop()
     n = len(p) - 1
     if n <= 0:
         return []
-    lead = p[-1]
-    q0 = [c / lead for c in p]
-    rho = (abs(q0[0]) / abs(q0[-1])) ** (1.0 / n) if q0[0] != 0.0 else 1.0
-    rho = min(max(rho, 1e-120), 1e120)
-    q = [c * rho**k for k, c in enumerate(q0)]
-    scale = max(1.0, max(abs(c) for c in q))
-    q = [c / scale for c in q]
-    dq = poly_deriv(q)
-    best = None
-    for start in (0.4, 0.8, 0.2, 1.5):
-        zeros = [start * cmath.exp(2j * math.pi * k / n + 0.37j * k) for k in range(n)]
-        ok = True
-        for _ in range(iters):
-            new = []
-            for k in range(n):
-                denom = 1.0 + 0j
-                for j in range(n):
-                    if j != k:
-                        denom *= zeros[k] - zeros[j]
-                if denom == 0:
-                    denom = 1e-30
-                new.append(zeros[k] - poly_eval(q, zeros[k]) / denom)
-            delta = max(abs(a - b) for a, b in zip(new, zeros))
-            zeros = new
-            if not all(math.isfinite(abs(z)) for z in zeros):
-                ok = False
-                break
-            if delta < 1e-15 * max(1.0, max(abs(z) for z in zeros)):
-                break
-        if not ok:
-            continue
+    zero_roots = 0
+    while p[zero_roots] == 0.0:
+        zero_roots += 1
+    p = p[zero_roots:]
+    n = len(p) - 1
+    if n == 0:
+        return [0j] * zero_roots
+    zeros = _newton_polygon_starts(p)
+    dp = poly_deriv(p)
+    for _ in range(iters):
+        moved = 0.0
         for k in range(n):
             z = zeros[k]
-            for _ in range(60):
-                d = poly_eval(dq, z)
-                if d == 0:
-                    break
-                step = poly_eval(q, z) / d
-                z -= step
-                if abs(step) < 1e-16 * max(1.0, abs(z)):
-                    break
-            zeros[k] = z
-        res = max(abs(poly_eval(q, z)) for z in zeros)
-        # collapsed iterates (two estimates on one root) hide the others
-        dup = min(abs(zeros[i] - zeros[j]) for i in range(n) for j in range(i + 1, n)) if n > 1 else 1.0
-        key = res + (0.0 if dup > 1e-9 else 1.0)
-        if best is None or key < best[0]:
-            best = (key, zeros)
-        if key < 1e-14:
+            val = poly_eval(p, z)
+            if val == 0:
+                continue
+            d = poly_eval(dp, z)
+            if d == 0:
+                zeros[k] = z * (1 + 1e-6) + 1e-6
+                moved = 1.0
+                continue
+            ratio = val / d
+            repel = sum(1.0 / (z - zeros[j]) for j in range(n) if j != k and z != zeros[j])
+            step = ratio / (1.0 - ratio * repel)
+            zeros[k] = z - step
+            moved = max(moved, abs(step) / max(abs(z), 1e-300))
+        if moved < 1e-15:
             break
-    if best is None:
-        return [complex(math.nan, math.nan)] * n
-    res, zeros = best
-    if res > 1e-8:
-        zeros = [z if abs(poly_eval(q, z)) < 1e-8 else complex(math.nan, math.nan) for z in zeros]
-    if n > 1 and min(abs(zeros[i] - zeros[j]) for i in range(n) for j in range(i + 1, n)) <= 1e-9:
-        zeros = [complex(math.nan, math.nan)] * n
-    return [z * rho for z in zeros]
+    out = []
+    for z in zeros:
+        scale = poly_eval_abs(p, z)
+        ok = math.isfinite(abs(z)) and scale > 0 and abs(poly_eval(p, z)) <= 1e-9 * scale
+        out.append(z if ok else complex(math.nan, math.nan))
+    return [0j] * zero_roots + out
 
 
 def poly_from_roots(roots) -> Poly:

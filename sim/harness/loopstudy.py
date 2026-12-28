@@ -34,16 +34,17 @@ with zero input current), the VDDC network (the ideal amplifier draws no
 supply current, so it dangles), switch on-resistance, dead time and the PWM
 sample-and-hold (the switched bench cross-checks the last one).
 
-Injection (spec 0.4, error summing junction): the voltage loop is cut between
+Injection (spec 0.4, error summing junction; the default ``cut="junction"``):
+the voltage loop is cut between
 the FB pad and the compensator's input network. The injected perturbation eps
 is the FB-pad voltage applied to the compensator; the returned perturbation
 is the FB-pad voltage the loop (compensator -> modulator -> plant -> divider
 -> FB wire) brings back, and L = -returned / injected in that polarity. The
 loop-output node keeps a copy of the input network's load (R1 || (R3 + 1/sC3)
-to VREF) so both sides of the cut see the closed-loop loading. With the ideal
-amplifier reclosing is imposing injected = returned, so 1 + L = 0 is the
-characteristic equation and det(M_closed) = D(s) + N(s) identically (verified
-per run at two off-circle points).
+to VREF) so both sides of the cut see the closed-loop loading. Reclosing is
+imposing injected = returned, so 1 + L = 0 gives the characteristic equation
+(times the copied network's own stable factor). The internal poles are computed
+from the reclosed circuit's determinant, not from D + N.
 
 The ideal amplifier is a nullor (v(fbn) = v(vref), output current unknown);
 the ngspice deck stands in a flat 10^6 VCVS for it, and the deck's loop gain
@@ -55,7 +56,7 @@ from __future__ import annotations
 
 import cmath
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal, getcontext
 from fractions import Fraction
 
@@ -63,7 +64,15 @@ from . import rational as R
 
 TWO_PI = 2.0 * math.pi
 #: significant digits of the exact (decimal) evaluation path
-PREC = 40
+PREC = 70
+#: interpolated coefficients below this fraction of the largest scaled one are
+#: rounding noise. It must stay far below (radius / |s_max|)^degree: real
+#: high-order terms carry the response at GHz contacts.
+NOISE_FLOOR = 1e-55
+#: agreement required between the extracted polynomials and direct solves, and
+#: of each reported contact with a direct solve at its frequency
+MODEL_REL_TOL = 1e-9
+CONTACT_REL_TOL = 1e-6
 
 #: Spec 0.2 divider: R_top from VOUT to FB by setpoint (0.600 V at FB).
 RTOP_BY_VOUT = {1.0: 400e3, 1.8: 1.2e6, 2.5: 1.9e6}
@@ -438,7 +447,7 @@ def lu_solve(m: list[list[complex]], b: list[complex], *, exact: bool = False):
     """Solve m x = b (dense, partial pivoting, row/column equilibration) and
     return ``(x, det(m))`` or ``(None, 0)`` for a singular matrix.
 
-    ``exact`` runs the elimination in 40-digit decimal arithmetic (pivots
+    ``exact`` runs the elimination in PREC-digit decimal arithmetic (pivots
     chosen on float magnitudes) and returns floats; otherwise plain complex
     floats. Equilibration matters: the bench mixes 600 kohm divider
     resistors with milliohm ESRs, and the raw matrix is ill conditioned.
@@ -540,6 +549,10 @@ def lu_solve(m: list[list[complex]], b: list[complex], *, exact: bool = False):
 # The averaged bench
 # ---------------------------------------------------------------------------
 
+#: frequencies at which the extracted L(s) is checked against direct solves
+VERIFY_HZ = (1.0, 1e3, 4e4, 1.5e5, 1e6, 3e7, 1e9, 7e9, 1e11)
+
+
 class AveragedBuck:
     NODES = ("vpin", "vin_d", "sw_d", "sw", "out", "m_cout", "m_cin", "gnd_d",
              "fbb", "fbd", "fbi", "x", "xd", "fbn", "z", "vref", "vc", "vcm")
@@ -547,14 +560,12 @@ class AveragedBuck:
     STATES = 18
 
     def __init__(self, fixture: Fixture, op: OperatingPoint, comp: Compensator, amp: Amplifier = IDEAL_AMP,
-                 cut: str = "vc") -> None:
-        """``cut``: "vc" (default) breaks the loop at the compensator output /
-        modulator input, the unilateral cut nearest the error summing junction
-        at which the FB pad keeps the compensator's input load and
-        1 + L = 0 is exactly the reclosed characteristic equation; "junction"
-        breaks it between the FB pad and the compensator's input network with
-        a copy of that load on the loop-output side (reported as a
-        cross-check: its 1 + L = 0 carries the copied network's extra state)."""
+                 cut: str = "junction") -> None:
+        """``cut``: "junction" (default, spec 0.4) breaks the loop at the error
+        summing junction, between the FB pad and the compensator's input
+        network, with a copy of that network's load on the loop-output side
+        (so 1 + L = 0 carries the copied network's extra state); "vc" breaks it
+        at the modulator input, a diagnostic cross-check only."""
         if cut not in ("vc", "junction"):
             raise ValueError("cut must be 'vc' or 'junction'")
         self.cut = cut
@@ -751,7 +762,7 @@ class AveragedBuck:
     def _interp(self, values: list, nodes: list, tol: float) -> list[float]:
         """Coefficients (lowest degree first) of the polynomial through
         ``values`` at the circle ``nodes`` (DFT formula). The exact path sums
-        in decimal arithmetic. Trailing scaled coefficients below 1e-22 of
+        in decimal arithmetic. Trailing scaled coefficients below NOISE_FLOOR of
         the largest are dropped; the residual imaginary part is checked on
         the scaled coefficients."""
         m = len(values)
@@ -787,7 +798,7 @@ class AveragedBuck:
             scaled.append(acc)
         mag = [(abs(c[0]) + abs(c[1])) if exact else abs(c) for c in scaled]
         scale = max(mag, default=0.0)
-        while len(scaled) > 1 and float(mag[-1]) <= 1e-22 * float(scale):
+        while len(scaled) > 1 and float(mag[-1]) <= NOISE_FLOOR * float(scale):
             scaled.pop()
             mag.pop()
         imag = max(((abs(c[1]) if exact else abs(c.imag)) for c in scaled), default=0.0)
@@ -807,62 +818,77 @@ class AveragedBuck:
     def rational(self, *, exact: bool = True, points: int | None = None) -> "RationalModel":
         """L(s) = -returned/injected = N(s)/D(s) and the reclosed polynomial.
 
-        The broken circuit's determinant and the returned FB-pad perturbation
-        are evaluated at
-        ``points`` (= 32, a power of two above the 18 energy-storage
-        elements) exact points of the circle |s| = 2 pi 5 MHz -- near the
-        geometric mean of the pole frequencies, so the scaled coefficients
-        span the fewest decades -- and interpolated. The reclosed polynomial
-        is D + N (reclosing is imposing injected = returned, so
-        det(M_closed) = D + N exactly for the ideal amplifier) and is verified
-        against the reclosed circuit's own determinant at two off-circle
-        points; ``verify`` is the worst relative discrepancy.
+        The determinants of the broken and reclosed circuits, and the returned
+        perturbation, are evaluated at ``points`` (= 32, a power of two above
+        the 18 energy-storage elements) exact points of the circle
+        |s| = 2 pi 5 MHz and interpolated. ``verify`` is the worst relative
+        disagreement between N/D and a direct solve over ``VERIFY_HZ``.
         """
         self.operating_point()
-        lin = self.lin
-        net_b = self._build(closed=False, lin=lin, vsource=0.0, inj_ac=1.0)
+        net_b = self._build(closed=False, lin=self.lin, vsource=0.0, inj_ac=1.0)
+        net_c = self._build(closed=True, lin=self.lin, vsource=0.0, inj_ac=0.0)
         m = points or 32
         radius = TWO_PI * 5e6
-        checks = ((TWO_PI * 1.3e5 * 0.37, 0.0), (TWO_PI * 7.7e6 * 0.6, TWO_PI * 7.7e6 * 0.8))
         if exact:
             nodes = circle_nodes(m, radius)
-            num, den = [], []
+            num, den, closed = [], [], []
             for s in nodes:
                 det, ret, inj = self._evaluate(net_b, s, exact=True)
                 num.append(_dmul(_ddiv((-ret[0], -ret[1]), inj), det))    # L = -returned/injected
                 den.append(det)
-            n_poly = self._interp(num, nodes, 1e-12)
-            d_raw = self._interp(den, nodes, 1e-12)
-            verify = 0.0
-            for re, im in checks:
-                s = (Decimal(repr(re)), Decimal(repr(im)))
-                det, ret, inj = self._evaluate(net_b, s, exact=True)
-                direct = self._evaluate_closed(s, exact=True)
-                via = _dsub(det, _dmul(_ddiv(ret, inj), det))
-                # the reclosed matrix drops the injection branch, which flips
-                # the determinant's overall sign: compare magnitudes
-                mag = abs(float(direct[0])) + abs(float(direct[1]))
-                vmag = abs(float(via[0])) + abs(float(via[1]))
-                verify = max(verify, abs(vmag - mag) / mag)
+                closed.append(self._evaluate(net_c, s, exact=True)[0])
+            tol = 1e-12
         else:
             nodes = [radius * cmath.exp(2j * math.pi * k / m) for k in range(m)]
-            num, den = [], []
+            num, den, closed = [], [], []
             for s in nodes:
                 det, ret, inj = self._evaluate(net_b, s, exact=False)
                 num.append(-ret / inj * det)
                 den.append(det)
-            n_poly = self._interp(num, nodes, 1e-6)
-            d_raw = self._interp(den, nodes, 1e-6)
-            verify = 0.0
-            for re, im in checks:
-                s = complex(re, im)
-                det, ret, inj = self._evaluate(net_b, s, exact=False)
-                direct = self._evaluate_closed(s, exact=False)
-                via = det * (1.0 - ret / inj)
-                verify = max(verify, abs(abs(via) - abs(direct)) / abs(direct))
-        d_poly = d_raw
-        c_poly = R.poly_add(d_poly, n_poly)
-        return RationalModel(n_poly, d_poly, c_poly, self.amp, points=m, radius=radius, verify=verify)
+                closed.append(self._evaluate(net_c, s, exact=False)[0])
+            tol = 1e-6
+        n_poly = self._interp(num, nodes, tol)
+        d_poly = self._interp(den, nodes, tol)
+        # internal poles come from the reclosed circuit's own determinant, not
+        # from D + N, so states that cancel in the return ratio are retained
+        c_poly = self._interp(closed, nodes, tol)
+        model = RationalModel(n_poly, d_poly, c_poly, self.amp, points=m, radius=radius)
+        model.verify = max(abs(model.value(2j * math.pi * f) - d) / max(abs(d), 1e-30)
+                           for f, d in ((f, self.direct_loop(TWO_PI * f)) for f in VERIFY_HZ))
+        return model
+
+    def direct_loop(self, omega: float) -> complex:
+        """L(j omega) from a high-precision solve of the broken circuit."""
+        self.operating_point()
+        net = self._build(closed=False, lin=self.lin, vsource=0.0, inj_ac=1.0)
+        _, ret, inj = self._evaluate(net, (Decimal(0), Decimal(repr(omega))), exact=True)
+        re, im = _ddiv(ret, inj)
+        return complex(-float(re), -float(im))
+
+    def analyze(self, model: "RationalModel | None" = None) -> "LoopAnalysis":
+        """Contacts of the extracted model, each one checked against (and its
+        margin re-evaluated by) a direct solve of the circuit. Coverage is
+        complete only if the model and every finite contact are supported."""
+        model = model or self.rational()
+        an = model.analyze()
+        if not model.verify <= MODEL_REL_TOL:
+            an.unresolved.append("model disagrees with direct solves (relative %g)" % model.verify)
+        for contacts in (an.unity, an.negative_real):
+            for c in list(contacts):
+                if not (0.0 < c.omega < math.inf):
+                    continue
+                lv = self.direct_loop(c.omega)
+                if c.kind == "unity":
+                    ok = abs(abs(lv) - 1.0) <= CONTACT_REL_TOL
+                    c.pm_deg = _pm_deg(lv)
+                else:
+                    ok = lv.real < 0 and abs(lv.imag) <= CONTACT_REL_TOL * abs(lv)
+                    c.gm_db = -20.0 * math.log10(abs(lv)) if abs(lv) > 0 else math.inf
+                c.magnitude = abs(lv)
+                if not ok:
+                    contacts.remove(c)
+                    an.unresolved.append("unsupported %s contact at %g Hz" % (c.kind, c.hz))
+        return an
 
     def evaluate_loop(self, s: complex) -> complex:
         """L(s) evaluated directly from the Bode circuit (no interpolation)."""
@@ -917,18 +943,41 @@ class LoopAnalysis:
     deg_n: int
     deg_d: int
     degree_check: bool
+    #: reasons the frequency search or a contact is incomplete (empty = complete)
+    unresolved: list[str] = field(default_factory=list)
+
+    def grade(self, *, fc_band: tuple[float, float], pm_min: float, gm_min: float) -> dict:
+        """Spec 0.4 individual grades: True pass, False proven failure (even
+        with an incomplete search), None ungraded."""
+        complete = not self.unresolved
+
+        def decide(values: list, ok, empty: bool):
+            if any(not ok(v) for v in values):
+                return False
+            if not complete:
+                return None
+            return True if values else empty
+
+        return {
+            "crossover_band": decide([c.hz for c in self.unity],
+                                     lambda f: fc_band[0] <= f <= fc_band[1], False),
+            "phase_margin": decide([c.pm_deg for c in self.unity], lambda p: p >= pm_min, False),
+            "gain_margin": decide([c.gm_db for c in self.negative_real], lambda g: g >= gm_min, True),
+            "stable_poles": {"stable": True, "unstable": False, "marginal": False}.get(self.stable),
+        }
 
     def summary(self) -> dict:
         unity_hz = [c.hz for c in self.unity]
         pms = [c.pm_deg for c in self.unity if c.pm_deg is not None]
         gms = [c.gm_db for c in self.negative_real if c.gm_db is not None]
+        no_contact = math.inf if not self.unresolved else None
         return {
             "n_unity": len(self.unity), "n_negative_real": len(self.negative_real),
             "n_positive_real": self.positive_real_count,
             "fc_min_hz": min(unity_hz) if unity_hz else None,
             "fc_max_hz": max(unity_hz) if unity_hz else None,
             "pm_min_deg": min(pms) if pms else None,
-            "gm_min_db": min(gms) if gms else (math.inf if not self.dc_limit.get("negative_real") and not self.inf_limit.get("negative_real") else None),
+            "gm_min_db": min(gms) if gms else no_contact,
             "stable": self.stable, "max_pole_re": self.max_pole_re,
         }
 
@@ -942,11 +991,12 @@ def analyze(n_poly: list, d_poly: list, closed_poly: list, amp: Amplifier, *, co
     """Spec 0.4 contact list, limits and the reclosed pole test."""
     n = R.poly_trim([float(c) for c in n_poly])
     d = R.poly_trim([float(c) for c in d_poly])
-    ne_n, no_n = _even_odd(n)
-    ne_d, no_d = _even_odd(d)
+    # exact arithmetic for the contact polynomials: |N|^2 - |D|^2 cancels
+    ne_n, no_n = _even_odd(R.poly_to_fractions(n))
+    ne_d, no_d = _even_odd(R.poly_to_fractions(d))
     # |N(jw)|^2 - |D(jw)|^2 as a polynomial in x = w^2
-    p_u = R.poly_sub(R.poly_add(R.poly_mul(ne_n, ne_n), R.poly_mul([0.0, 1.0], R.poly_mul(no_n, no_n))),
-                     R.poly_add(R.poly_mul(ne_d, ne_d), R.poly_mul([0.0, 1.0], R.poly_mul(no_d, no_d))))
+    p_u = R.poly_sub(R.poly_add(R.poly_mul(ne_n, ne_n), R.poly_mul([0, 1], R.poly_mul(no_n, no_n))),
+                     R.poly_add(R.poly_mul(ne_d, ne_d), R.poly_mul([0, 1], R.poly_mul(no_d, no_d))))
     # Im(N conj(D)) / w
     q = R.poly_sub(R.poly_mul(no_n, ne_d), R.poly_mul(ne_n, no_d))
     re_nd = lambda x: R.poly_eval(ne_n, x) * R.poly_eval(ne_d, x) + x * R.poly_eval(no_n, x) * R.poly_eval(no_d, x)
@@ -971,7 +1021,7 @@ def analyze(n_poly: list, d_poly: list, closed_poly: list, amp: Amplifier, *, co
         lv = l_at(omega)
         gm = -20.0 * math.log10(abs(lv)) if abs(lv) > 0 else math.inf
         unc = R.root_uncertainty(q, root, coeff_rel) / (2.0 * omega)
-        if re_nd(x) < 0:
+        if re_nd(root.value) < 0:
             neg.append(Contact("negative-real", omega, omega / TWO_PI, "", None, gm, abs(lv), unc / TWO_PI))
         else:
             pos += 1
@@ -1009,13 +1059,14 @@ def analyze(n_poly: list, d_poly: list, closed_poly: list, amp: Amplifier, *, co
     try:
         rhp = R.routh_rhp_count(cf)
         stable = "stable" if rhp == 0 else "unstable"
-    except ValueError as exc:
-        stable = "marginal"
-        rhp = None
+    except ValueError:
+        # degenerate table: neither proven stable nor classified
+        stable = "unresolved"
     roots = R.poly_roots(closed_poly)
-    max_re = max(r.real for r in roots) if roots else -math.inf
+    found = [r.real for r in roots if math.isfinite(r.real)]
+    max_re = max(found) if len(found) == len(roots) and found else math.nan
     dcf = R.poly_deriv(closed_poly)
-    unc = 0.0
+    unc = 0.0 if len(found) == len(roots) else math.nan
     for r in roots:
         slope = abs(R.poly_eval(dcf, r))
         if slope > 0:
