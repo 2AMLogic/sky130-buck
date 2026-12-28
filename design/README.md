@@ -187,27 +187,30 @@ and `fs` points are reported as rail voltages without an `R_on` translation.
 
 ### Findings for a later decision record
 
-1. **Quiescent current is unallocated.** The clamp draws 3 to 10 µA from
+1. **Quiescent current is unallocated.** The clamp draws 3.0 to 12.7 µA from
    `VIN` at no load (record `rail-dc`), against a DR-0001 §5.2 table that has
    no line for it and already allocates 58 µA of the 60 µA `IQ` bound. With
-   the clamp the total is 61 to 68 µA, over the bound by 1 to 8 µA.
-2. **A 1 V/µs ramp through 5 V overshoots the 5.0 V target.** The pass is
-   fully on below 5 V and the amplifier slews its gate at `I_tail / C_gate`,
-   about 2 V/µs, so `VDRV` follows `VIN` to its peak and then recovers; the
-   records give the peak and the time above 5.0 V and 5.5 V at each point.
-   The §0.6 window (5.5 V) is respected; the 5.0 V design target is not,
-   transiently. A slower slew at the pin, a spec ruling on the transient, or
-   a two-stage pass are the ways out; none is taken here.
-3. **The rail is not stiff enough at 2 MHz from an on-die capacitor that
-   fits `AREA`.** In regulation the pass is a current source: the gate
-   charge of each edge comes from `XC_VDRV`, so the ripple is
-   `Q_pulse / C`. 100 pF gives the ripple the `rail-pulse` records show; a
-   50 mV ripple on the LS charge alone needs about 1.3 nF (0.65 mm², the
-   whole `AREA` budget), and on both charges about 6 nF. Spec §0.2 lists no
-   external `VDRV` capacitor. Either an external capacitor (a new pin and
-   fixture part) or a gate-drive scheme that does not draw the charge from
-   the rail is needed.
-4. **Light-load loop damping.** With no switching load the pass's
-   transconductance is that of the 1 µA divider current, and the records
-   show the loop ringing after the ramp and under the pulsed load. The
-   compensation that would fix it needs the rail capacitor of finding 3.
+   the clamp the total is 61.0 to 70.7 µA, over the bound by 1.0 to 10.7 µA.
+2. **The 5.0 V target is missed in DC at `VIN` 5.5 V.** All 15 points at
+   5.5 V sit above it, from 5.0025 V (cold points of all five corners
+   are within 5 mV) to 5.0275 V (`fs`/125 °C). Every point at `VIN` 5.0 V and
+   below is at or under 5.0 V. The 5.5 V window is not exceeded in DC.
+3. **A ramp through 5 V leaves the rail at `VIN` for longer than the records
+   measure.** The pass is fully on below 5 V and the rail follows a 1 V/µs
+   ramp to 5.5 V. The series pass can only source current, so at no load only
+   the divider discharges the rail: it falls 6 to 12 mV in the 2.5 µs after
+   the ramp. The time to return to 5.0 V is not measured. The 5.0 V target is
+   missed for that whole time; the §0.6 window is met to within 51 µV. A sink
+   path, a slower slew at the pin or a spec ruling on the transient are the
+   ways out; none is taken here.
+4. **The rail is not stiff at 2 MHz from 100 pF.** With both gate charges the
+   rail is 2.65 to 3.00 V at `VIN` 3.0 V and swings 2.3 to 2.5 V peak to peak
+   at 5.5 V, reaching 3.01 V at the low end and 5.50 V at the high end. The LS
+   charge alone swings it 1.0 to 1.06 V at 5.5 V. A 50 mV ripple on the LS
+   charge alone needs about 1.3 nF (0.65 mm², the whole `AREA` budget) by
+   `Q / C`. Spec §0.2 lists no external `VDRV` capacitor. Either an external
+   capacitor or a gate-drive scheme that does not draw the charge from the
+   rail is needed.
+5. **The amplifier output is pulled below ground under the pulsed load**, to
+   -0.15 V with both charges and -0.05 V with the LS charge, outside the §0.6
+   NFET VDS window of `M_MIR2` and `M_EAPD`.
