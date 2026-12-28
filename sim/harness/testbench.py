@@ -112,7 +112,7 @@ from .corners import (
     DEFAULT_SUPPLY_TOLERANCE,
     DEFAULT_TEMPERATURES_C,
 )
-from .strict_json import no_duplicate_keys
+from .strict_json import no_duplicate_keys, reject_constant
 
 MANIFEST_NAME = "tb.json"
 
@@ -562,10 +562,6 @@ def _finite_number(value, where: str, path: Path) -> float:
     return number
 
 
-def _reject_constant(name: str):
-    raise ValueError(f"non-finite JSON constant {name} is not allowed")
-
-
 def _pvt_axes(manifest: dict, path: Path) -> tuple[float, float, tuple[float, ...]]:
     nominal = _finite_number(
         manifest.get("nominal_supply_v", DEFAULT_NOMINAL_SUPPLY_V), "'nominal_supply_v'", path
@@ -751,7 +747,7 @@ def load(directory: str | Path, extra_keys: tuple[str, ...] = ()) -> Testbench:
     try:
         manifest = json.loads(
             manifest_bytes.decode("utf-8"),
-            parse_constant=_reject_constant,
+            parse_constant=reject_constant,
             object_pairs_hook=no_duplicate_keys,
         )
     except ValueError as exc:
