@@ -23,8 +23,8 @@ nine the spec's statistical matrix names.
 From `sim/`:
 
 ```
-python3 -m harness.cli erroramp-offset            # N = 300 from seed 1, on the fleet; writes a record
-python3 -m harness.cli erroramp-offset --n 400 --seed 1
+python3 -m harness.cli erroramp-offset --n 300 --seed 1   # the committed record's cohort, on the fleet
+python3 -m harness.cli erroramp-offset                    # the default cohort, N = 400 from seed 1
 ```
 
 The cell is a grid of 2N decks and runs on the fleet only (a `klt sim`
@@ -32,7 +32,8 @@ The cell is a grid of 2N decks and runs on the fleet only (a `klt sim`
 engine are checked against `sim/toolchain.json` before the record is
 written). `--n` below 300 is refused: spec §0.5 asks N ≥ 300 per cell.
 Exit status is the record's verdict: `0` when the cohort is complete, the
-control shows no spread and 3σ is within the allocation; `1` otherwise.
+enabled draws differ, the control shows no spread and 3σ is within the
+allocation; `1` otherwise.
 
 ## Method
 
@@ -59,31 +60,26 @@ control shows no spread and 3σ is within the allocation; `1` otherwise.
 
 ## Reading the record (`records/LATEST`)
 
+Record `20261228-200334-9175576` (480/1.5 µm input pair):
+
 | Quantity | Enabled (`tt_mm`) | Control (`tt`, same seeds) |
 |---|---|---|
 | N completed | 300 | 300 |
-| Mean | −0.200 mV | −0.216 mV |
-| s (N − 1) | 0.576 mV | 0 |
-| 3s | **1.727 mV** | 0 |
-| |mean| + 3s | 1.927 mV | 0.216 mV |
-| Min / max | −2.19 / +1.39 mV | −0.216 mV |
+| Mean | −0.201 mV | −0.216 mV |
+| s (N − 1) | 0.475 mV | 0 |
+| 3s | **1.427 mV** | 0 |
+| \|mean\| + 3s | 1.628 mV | 0.216 mV |
+| Min / max | −1.67 / +1.29 mV | −0.216 mV |
 
-- **3σ = 1.727 mV against 1.8 mV**: within the allocation by 4 %, which is
-  the same size as the standard error of s itself at N = 300 (about 4 %).
-  The allocation is met at this cell, not met with margin.
-- **|mean| + 3σ = 1.927 mV, above the allocation.** The spread alone fits;
-  the topology's systematic offset (−0.2 mV, the control's value) points
-  the same way and does not leave room for it. Trimming or auto-zeroing
-  the systematic term is not in the design; the record states the figure
-  the closed loop would see.
-- **The control has zero spread** to the printed precision: every one of
-  the 300 mismatch-off draws reads the characterization bench's nominal
-  offset, −0.216 mV, so the enabled cohort's spread is the mismatch and
-  nothing else.
-- The pair's area buys this: 2 × 360 µm² of `pfet_01v8` gives a
-  Vth-pair σ of √2 × 5.856 / √360 ≈ 0.44 mV by the model's own
-  coefficient; the measured 0.58 mV also carries the NMOS mirror's
-  mismatch, attenuated by its `gm` ratio but not negligible, and the
-  second stage's. Halving the pair's σ would take four times the area;
-  the mirror's share could be reduced with a longer channel at the cost
-  of its pole.
+- **3σ = 1.427 mV against 1.8 mV**: within the allocation by 21 %; the
+  standard error of s at N = 300 is about 4 %.
+- **|mean| + 3σ = 1.628 mV**, also inside it, including the topology's
+  systematic offset (the control's value).
+- **The control has zero spread** to the printed precision, and the 300
+  enabled draws are all distinct.
+- The pair's own Vth σ by the model's coefficient is √2 × 5.856 / √720 ≈
+  0.31 mV. The measured 0.475 mV also carries the NMOS mirror's and the
+  second stage's mismatch, so a larger pair now buys less than before.
+
+It supersedes `20261228-184240-2e8455c` (240/1.5 µm pair, 3σ = 1.727 mV,
+|mean| + 3σ = 1.927 mV) because the schematic changed.

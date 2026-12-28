@@ -70,7 +70,7 @@ same reason.
 
 | Device | Role | Model | Finger × nf × m | L | Area |
 |---|---|---|---|---|---|
-| `XM1`, `XM2` | input pair (PMOS) | `sky130_fd_pr__pfet_01v8` | 2 µm × 120 × 1 = 240 µm | 1.5 µm | 360 µm² each |
+| `XM1`, `XM2` | input pair (PMOS) | `sky130_fd_pr__pfet_01v8` | 2 µm × 240 × 1 = 480 µm | 1.5 µm | 720 µm² each |
 | `XM3`, `XM4` | mirror load (NMOS) | `sky130_fd_pr__nfet_01v8` | 7 µm × 1 × 1 | 10 µm | 70 µm² each |
 | `XM5` | tail (PMOS, ×4) | `sky130_fd_pr__pfet_01v8` | 5 µm × 2 × 4 | 2 µm | 80 µm² |
 | `XPB1` | bias diode (PMOS, ×1) | `sky130_fd_pr__pfet_01v8` | 5 µm × 2 × 1 | 2 µm | 20 µm² |
@@ -81,5 +81,5 @@ same reason.
 
 The pair's area is the DR-0001 §5.1 offset allocation bought with silicon:
 the library's Vth mismatch is `A/√(WL)` per device. Its characterization,
-the ranges it reaches and the alternatives sized and not committed are in
+the ranges it reaches, the costs of this size and the alternatives not committed are in
 [`sim/error_amp/README.md`](../sim/error_amp/README.md).
