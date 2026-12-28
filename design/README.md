@@ -104,7 +104,7 @@ transistors, resistors and a reference.
 ### Circuit
 
 ```
- VIN --> XM_PASS --> VDRV ----> XR_FA --> FB --> XR_FB --> 0
+ VIN --> XM_PASS --> VDRV ----> XR_FA --> FB --> XR_FB --> VGND
          ^                |                   |
          |             XC_VDRV             (to OTA '+')
       EA_OUT                |
@@ -113,6 +113,15 @@ transistors, resistors and a reference.
     Bias: R_BIAS, M_BIASN1 (diode), M_BIASN2 (x2), M_BIASP1 (diode)
 ```
 
+- **Die ground.** The clamp has four pins: `VDRV VREF VIN VGND`. The
+  divider foot, the capacitor, the NFET sources and bodies and the resistor
+  substrate terminals all go to `VGND`, never to SPICE node 0, so a caller
+  connects them to the die ground behind its bond wires and `VREF` is
+  referred to the same node. The isolated benches tie `VGND` to 0. With
+  the earlier three-pin netlist, a +50 mV die return moved `VDRV` minus that
+  return from 5.009997 to 5.167984 V (`tt`/27 °C, `VIN` 5.5 V, review of
+  PR #33). `sim/tests/test_vdrv.py` repeats the two operating points on this
+  netlist and requires agreement within 0.1 mV.
 - **Which rail drives each switch.** The **low-side** gate driver is an
   inverter between ground and `VDRV`. Its gate swings 0 to `VDRV` and
   draws the LS turn-on charge from the clamp each cycle. The **high-side**
@@ -154,7 +163,7 @@ transistors, resistors and a reference.
 
 ### Records (`sim/vdrv-clamp/records/`)
 
-All five are append-only, run with `python3 -m harness.cli vdrv <experiment>`
+All are append-only, run with `python3 -m harness.cli vdrv <experiment>`
 over the block's C-full grid (`tt,ff,ss,fs,sf` × −40/27/125 °C × `VIN`
 3.0/3.3/5.0/5.5 V) unless the record says fewer:
 
@@ -175,7 +184,7 @@ measurements because the switch-node excursion depends on `VIN`.
 
 ### Added on-resistance at VIN 3.0 V
 
-At `VIN` 3.0 V the [both-charge sweep](../sim/vdrv-clamp/records/20261228-175253-30f8a38.md#points)
+At `VIN` 3.0 V the [both-charge sweep](../sim/vdrv-clamp/records/20261228-205044-576b50f.md#points)
 reaches its minimum of **2.702275 V** at `ss`/125 °C. Both switches see
 the same drive magnitude. The 0.297725 V drop spans 0.59545 of the interval
 from 3.0 to 2.5 V in the DR-0001 appendix. For each switch, interpolate
@@ -202,7 +211,9 @@ table's process coverage.
    5.5 V sit above it, from 5.0025 V (cold points of all five corners
    are within 5 mV) to 5.0275 V (`fs`/125 °C). Every point at `VIN` 5.0 V and
    below is at or under 5.0 V. The 5.5 V window is not exceeded in DC.
-3. **Both ramps exceed the 5.5 V ceiling at all 15 points ending at 5.5 V.**
+3. **(Numerically open: 2 ns records of the DUT before `VGND`; see the
+   [record index](../sim/vdrv-clamp/records/README.md#ramp-crossings-are-not-yet-resolved).)
+   Both ramps exceed the 5.5 V ceiling at all 15 points ending at 5.5 V.**
    The peak excess reaches 51.120 µV at startup and 51.123 µV on the line
    step, both at `ss`/−40 °C. The rail remains above 5.5 V for 0.929 to
    1.426 µs at startup and 1.630 to 2.039 µs on the step. The pass device

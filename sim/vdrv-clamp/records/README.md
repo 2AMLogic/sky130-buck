@@ -15,15 +15,28 @@ run had already reserved its evidence bundle. Both runs used commit `13265b2`.
 
 | Experiment | Record (current) | Grid | Headline |
 |---|---|---|---|
-| `rail-dc` | `records/20261228-171911-b28b43e.md` | 60 | No-load rail equals `VIN` at 3.0 and 3.3 V. **Misses the 5.0 V target at all 15 points at `VIN` 5.5 V**: 5.0025 to 5.0275 V (max `fs`/125 °C). Quiescent current 3.0 to 12.7 µA, over the 2 µA remainder at every point. |
-| `rail-pulse` | [20261228-175253-30f8a38](20261228-175253-30f8a38.md) | 60 | Both charges at 2 MHz. At `VIN` 3.0 V the rail spans 2.702 to 3.000 V. At 5.5 V it spans 2.767 to 5.499991 V, with 2.536 to 2.732 V peak to peak. |
-| `rail-pulse-ls` | [20261228-175324-30f8a38](20261228-175324-30f8a38.md) | 30 | LS alone gives 0.058 to 0.095 V peak to peak at `VIN` 3.0 V and 0.893 to 1.358 V at 5.5 V. |
+| `rail-dc` | `records/20261228-204827-9a9fc9a.md` | 60 | No-load rail equals `VIN` at 3.0 and 3.3 V. **Misses the 5.0 V target at all 15 points at `VIN` 5.5 V**: 5.0025 to 5.0275 V (max `fs`/125 °C). Quiescent current 3.0 to 12.7 µA, over the 2 µA remainder at every point. |
+| `rail-pulse` | [20261228-205044-576b50f](20261228-205044-576b50f.md) | 60 | Both charges at 2 MHz. At `VIN` 3.0 V the rail spans 2.702 to 3.000 V. At 5.5 V it spans 2.767 to 5.499991 V, with 2.536 to 2.732 V peak to peak. |
+| `rail-pulse-ls` | [20261228-205306-7216e2b](20261228-205306-7216e2b.md) | 30 | LS alone gives 0.058 to 0.095 V peak to peak at `VIN` 3.0 V and 0.893 to 1.358 V at 5.5 V. |
 | `vin-startup` | [20261228-200805-13265b2](20261228-200805-13265b2.md) | 60 | 0 to `VIN` at 1 V/µs. All 15 points at 5.5 V exceed the ceiling by 0.453 to 51.120 µV for 0.929 to 1.426 µs. The other 45 points spend zero time above 5.5 V. |
 | `vin-step` | [20261228-200804-13265b2](20261228-200804-13265b2.md) | 15 (`VIN` 5.5 V) | 3.0 to 5.5 V at 1 V/µs. All 15 points exceed the ceiling by 1.082 to 51.123 µV for 1.630 to 2.039 µs. |
 
 Each Summary gives the min, max and mean over the grid. The pulse records
 also include a Points table. The raw ngspice logs and composed decks for
 all records are under `corners/<record-id>/`.
+
+## Ramp crossings are not yet resolved
+
+The `vin-startup` and `vin-step` rows above are 2 ns records of the earlier
+DUT without the die-ground pin. **Do not read their durations or µV excesses
+as resolved**: at startup, `tt`/-40 °C, `VIN` 5.0 V, the 2 ns run shows
+1.55 ns above 5.0 V, while 1 ns and 0.5 ns replays show none (review of PR
+#33). The bench now runs the ramps at 0.5 ns, with 1 ns companions
+([startup](20261228-205512-33cc3e3.md), [step](20261228-205746-f70a373.md),
+both of the current DUT) and `vdrv.crossings()` to mark a comparison `open`
+when the two steps span its limit. The 0.5 ns runs were refused by the
+batch fleet (`batch_no_capacity`), so there is no 0.5 ns record yet and
+every ramp threshold comparison is **open**.
 
 ## Pulse load and charge checks
 
@@ -33,7 +46,7 @@ over the two turn-on windows for each switch and uses the larger magnitude.
 The original drive was `min(VIN, 5 V)`. At 5.0 and 5.5 V the bench uses the
 respective `VIN` rows even though both use a 5.0 V drive. The fixed charges
 model the nominal gate swings throughout the run, including when the rail
-droops. At `tt`/27 °C and 5.5 V, the [log](../corners/20261228-175253-30f8a38/tt_27c_5.50v.log)
+droops. At `tt`/27 °C and 5.5 V, the [log](../corners/20261228-205044-576b50f/tt_27c_5.50v.log)
 shows 251.854 pC HS and 78.329 pC LS, including the HS pulse at 3 µs.
 
 The load starts at 1 µs for HS and 1.25 µs for LS, with six cycles at
@@ -86,6 +99,9 @@ Records are kept; these are not to be read as results for the clamp.
 | `20261228-171909-b28b43e` (`rail-pulse-ls`) | `175324-30f8a38` | Same correction for the LS-only load. |
 | `20261228-172705-bc64bd2` (`vin-startup`) | `200805-13265b2` | Rounding the absolute peak hid a positive excursion at `fs`/125 °C/5.5 V. The new check subtracts 5.5 V before measuring the maximum. |
 | `20261228-171910-b28b43e` (`vin-step`) | `200804-13265b2` | Same signed peak check over the full line step. |
+| `20261228-171911-b28b43e` (`rail-dc`) | `204827-9a9fc9a` | DUT without a die-ground pin (returns on node 0). Every measurement is unchanged with `VGND` tied to 0. |
+| `20261228-175253-30f8a38` (`rail-pulse`) | `205044-576b50f` | Same DUT change; every measurement unchanged. |
+| `20261228-175324-30f8a38` (`rail-pulse-ls`) | `205306-7216e2b` | Same DUT change; every measurement unchanged. |
 
 `corners/20261228-163055-72678ab/` is an unfinished `vin-startup` run of the
 swapped bench, marked `INCOMPLETE`; it has no record.
