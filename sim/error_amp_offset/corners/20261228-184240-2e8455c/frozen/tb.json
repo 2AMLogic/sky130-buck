@@ -1,0 +1,48 @@
+{
+  "name": "erroramp-offset",
+  "netlist": "offset.spice",
+  "description": "Error-amplifier input-referred offset at 0.6 V common mode, one draw per deck: the tt_mm section with .option rndseed per draw, and the same seeds at tt with mismatch off",
+  "claim": "Local-mismatch offset of design/error_amp at one cell of spec 0.5 (tt_mm, 27 C, 1.80 V, 0.6 V common mode), N >= 300 draws from seed 1 with a same-seed mismatch-off control, compared with the DR-0001 section 5.1 allocation (3 sigma <= 1.8 mV). Design-stage evidence on the pinned combined library; it does not grade VACC, IQ or LOOP.",
+  "netlist_provenance": "schematic",
+  "nominal_supply_v": 1.8,
+  "supply_tolerance": 0.0,
+  "temperatures_c": [
+    27.0
+  ],
+  "corners": [
+    "tt_mm"
+  ],
+  "analyses": [
+    "op"
+  ],
+  "measure": {
+    "vos_v": "v(out) - v(inp)",
+    "vout_v": "v(out)",
+    "idd_a": "-i(vdd)",
+    "ibias_a": "i(vbsense)",
+    "vinp_v": "v(inp)",
+    "vinn_v": "v(inn)",
+    "vtail_v": "v(xdut.tail)",
+    "vd1_v": "v(xdut.d1)",
+    "vd2_v": "v(xdut.d2)"
+  },
+  "params": {
+    "vcm": 0.6,
+    "c_gnd": 1.0,
+    "r_fb": 1000000000.0,
+    "i_bias": 1e-06,
+    "rz_ohm": 14000000.0,
+    "c1_f": 1e-11,
+    "c2_f": 5e-13
+  },
+  "checks": {},
+  "options": [
+    "reltol=1e-5",
+    "vntol=1e-7",
+    "abstol=1e-13"
+  ],
+  "evidence": {
+    "record_kind": "characterization",
+    "data_provenance": "simulated: ngspice on the open_pdks sky130A combined library pinned by sim/pdk.json, design/error_amp/error_amp.spice as derived from the xschem schematic; one operating point per draw, the offset read at the unity-gain-feedback buffer, per-instance local mismatch from the tt_mm section with a per-deck rndseed"
+  }
+}

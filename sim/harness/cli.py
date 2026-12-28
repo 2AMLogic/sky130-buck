@@ -61,6 +61,7 @@ from pathlib import Path
 
 from . import HARNESS_VERSION
 from . import buck as buck_mod
+from . import erroramp as erroramp_mod
 from . import powerstage as powerstage_mod
 from . import toolchain as toolchain_mod
 from .corners import (
@@ -554,6 +555,47 @@ def cmd_selftest(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_erroramp(args: argparse.Namespace) -> int:
+    """Characterize the design/ error amplifier (sim/error_amp/) and write its record.
+
+    ``--backend batch`` (default) runs every point's deck on the fleet through
+    ``klt sim``; ``local`` is the harness's own ngspice, for a single-point
+    probe. ``--quick`` runs the three axis-extreme points and writes nothing.
+    """
+    if args.corners is not None:
+        try:
+            corners = parse_corner_list(args.corners)
+        except CornerSelectionError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+    else:
+        corners = list(erroramp_mod.PROCESS_CORNERS)
+    return erroramp_mod.run_erroramp(
+        backend=args.backend,
+        quick=args.quick,
+        corners=corners,
+        workdir=args.workdir or None,
+        allow_toolchain_drift=args.allow_toolchain_drift,
+        require_pdk=args.require_pdk,
+        capacity_wait_s=args.wait_for_capacity,
+    )
+
+
+def cmd_erroramp_offset(args: argparse.Namespace) -> int:
+    """Run the error-amplifier offset mismatch cell (sim/error_amp_offset/) and
+    write its record: N >= 300 draws of ``tt_mm`` at 27 C / 1.80 V with 0.6 V
+    common mode, and the same seeds with mismatch off, on the fleet."""
+    return erroramp_mod.run_offset_mc(
+        backend=args.backend,
+        n=args.n,
+        seed0=args.seed,
+        workdir=args.workdir or None,
+        allow_toolchain_drift=args.allow_toolchain_drift,
+        require_pdk=args.require_pdk,
+        capacity_wait_s=args.wait_for_capacity,
+    )
+
+
 def cmd_powerstage(args: argparse.Namespace) -> int:
     """Characterize the design/ half bridge (sim/powerstage/) and write its record.
 
@@ -687,6 +729,40 @@ def build_parser() -> argparse.ArgumentParser:
     p_ps.add_argument("--require-pdk", action="store_true",
                       help="exit 1 instead of skipping when the pinned PDK or ngspice is not installed")
     p_ps.set_defaults(func=cmd_powerstage)
+
+    p_ea = sub.add_parser("erroramp", help="characterize the design/ error amplifier "
+                                              "(sim/error_amp/) and write its record")
+    p_ea.add_argument("--backend", choices=("batch", "local"), default="batch",
+                      help="batch: klt sim on the fleet (default); local: the harness's own ngspice")
+    p_ea.add_argument("--quick", action="store_true",
+                      help="run the three axis-extreme points and write no record")
+    p_ea.add_argument("--corners", default=None, help="comma-separated corner or corner-set names "
+                                                       "(default: tt,ff,ss,fs,sf)")
+    p_ea.add_argument("--workdir", default="", help="parent directory for this run's scratch workspace "
+                                                     "(default: sim/error_amp/_build/)")
+    p_ea.add_argument("--wait-for-capacity", type=_int_at_least(0), default=600,
+                      help="seconds to wait for fleet capacity on a batch submit (default 600)")
+    p_ea.add_argument("--allow-toolchain-drift", action="store_true")
+    p_ea.add_argument("--require-pdk", action="store_true",
+                      help="exit 1 instead of skipping when the pinned PDK or ngspice is not installed")
+    p_ea.set_defaults(func=cmd_erroramp)
+
+    p_eo = sub.add_parser("erroramp-offset", help="run the error-amplifier offset mismatch cell "
+                                                     "(sim/error_amp_offset/) and write its record")
+    p_eo.add_argument("--backend", choices=("batch",), default="batch",
+                      help="klt sim on the fleet (the only backend: a grid of 2N decks)")
+    p_eo.add_argument("--n", type=_int_at_least(300), default=erroramp_mod.MC_N,
+                      help="draws per cohort (default: %(default)s; spec 0.5 needs N >= 300)")
+    p_eo.add_argument("--seed", type=_int_at_least(1), default=erroramp_mod.MC_SEED0,
+                      help="first seed; draws use seed, seed+1, ... (default: %(default)s)")
+    p_eo.add_argument("--workdir", default="", help="parent directory for this run's scratch workspace "
+                                                     "(default: sim/error_amp_offset/_build/)")
+    p_eo.add_argument("--wait-for-capacity", type=_int_at_least(0), default=600,
+                      help="seconds to wait for fleet capacity on a batch submit (default 600)")
+    p_eo.add_argument("--allow-toolchain-drift", action="store_true")
+    p_eo.add_argument("--require-pdk", action="store_true",
+                      help="exit 1 instead of skipping when the pinned PDK or ngspice is not installed")
+    p_eo.set_defaults(func=cmd_erroramp_offset)
 
     p_smoke = sub.add_parser("smoke", help="run the ideal-switch smoke bench (sim/common/) "
                                            "and grade its waveform; skips without the PDK")
