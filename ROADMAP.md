@@ -22,8 +22,9 @@ and the append-only records under `sim/<slug>/records/`; the spec of record is
   nothing is taped out, nothing is measured ([README §Status](README.md#status)).
 - **No ratified spec on `main`.** The README target table is marked DRAFT and
   [`spec/`](spec/README.md) is empty until #1 closes.
-- **No T1 item is evidenced.** `signoff/block-manifest.json` has an empty
-  `evidence` map, so the grader's honest result is `unmet` on every item
+- **One T1 item is evidenced: item 10 (repo hygiene).**
+  `signoff/block-manifest.json` cites its attestation, and the committed report
+  grades every other item `unmet`
   ([signoff/README.md](signoff/README.md)).
 - **Done on `main`:**
   - Signoff manifest, CI workflow and repo-hygiene checks (#2, PR #5).
@@ -37,9 +38,8 @@ and the append-only records under `sim/<slug>/records/`; the spec of record is
   nothing in it is a spec limit ([sim/README.md](sim/README.md)).
 - `design/`, `layout/` (beyond its toolchain pin) and `measurements/` are empty.
 
-The T1 tracker (#4) still lists items 9 and 10 as "in intake" at #3 and #2.
-Both issues have since closed, but no manifest pointer claims either item, so
-the grader still renders them `unmet`.
+Item 9 (testbenches shipped) stays `unmet`: the only bench is the ideal-switch
+smoke, which claims no spec row. The T1 tracker is #4.
 
 ## Now
 
