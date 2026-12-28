@@ -1,0 +1,10 @@
+{
+  "schema": "klt.drc.request/1",
+  "file": "smoke_devices.gds",
+  "engine": "klayout",
+  "top": "smoke_devices",
+  "timeout_s": 900,
+  "min_klayout_version": "0.30.12",
+  "portable_paths": true,
+  "deck_file": "sky130A.feol.lydrc"
+}

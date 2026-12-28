@@ -12,6 +12,8 @@ toolchain, pinned and proven on the two 5 V devices the power stage must use.
 | `toolchain_pin.py` | The one shared check every layout/ runner imports before it does anything (`require_pinned()`), and a CLI: `python3 layout/toolchain_pin.py [--json]`. |
 | `smoke/run_smoke.py` | The device-recognition smoke: draws one `sky130_fd_pr__nfet_g5v0d10v5` and one `pfet_g5v0d10v5` with `klt gen`, composes them, and runs `klt drc` / `extract` / `lvs` with three planted LVS corruptions as negative controls. The DRC gate takes zero violations with either `clean` or a `clean_partial` whose unchecked rule families are all named in `DISCLOSED_UNCHECKED`. |
 | `smoke/reports/<record-id>/` | Append-only evidence: one directory per run, `findings.md` and `record.json` beside every raw report, the stream, the references and the request documents. `smoke/reports/LATEST` names the newest. |
+| `smoke/run_pdk_drc.py` | The thick-oxide check the curated deck cannot give: runs the PDK's own `sky130A.lydrc` with `FEOL`, `BEOL` and `OFFGRID` all on, on the smoke layout of the record `smoke/reports/LATEST` names and on a planted `hvdifftap.14` violation, beside the curated deck and the two PDK routes that miss it. The gate takes zero violations on the layout with every thick-oxide rule id the deck declares present in the report, and the planted violation caught. `coverage_unknown` is recorded as itself. |
+| `smoke/reports/pdk-drc/<record-id>/` | Append-only evidence for that runner, the same shape; `smoke/reports/pdk-drc/LATEST` names the newest. |
 | `tests/` | Hermetic `unittest`: the pin against a stand-in `klt`, and the committed record re-derived from its raw reports. No `klt`, no PDK; CI runs them. |
 
 ## The pin
@@ -41,8 +43,13 @@ build, leave it in place and pass the pinned release to any runner:
 ```
 python3 layout/toolchain_pin.py --klt "uvx --from klayout-tools==0.10.10 klt"
 python3 layout/smoke/run_smoke.py --klt "uvx --from klayout-tools==0.10.10 klt"
+python3 layout/smoke/run_pdk_drc.py --klt "uvx --from klayout-tools==0.10.10 klt"
 python3 -m unittest discover -s layout/tests -p 'test_*.py'    # hermetic
 ```
+
+`run_pdk_drc.py` also needs the standalone `klayout` application on `PATH`
+(the pip `klayout` module is a separate install); it refuses one older than
+0.30.12 and records the version that ran.
 
 Each run writes a new record and never changes an earlier one. A run that
 replaces an earlier record as the current evidence names it and says why, as
@@ -50,6 +57,7 @@ the evidence under `sim/` does:
 
 ```
 python3 layout/smoke/run_smoke.py --supersedes <record-id> --because "why"
+python3 layout/smoke/run_pdk_drc.py --supersedes <record-id> --because "why"
 ```
 
 The tests need no `klt`: they re-derive every verdict of the newest record
@@ -74,6 +82,8 @@ The record under `smoke/reports/LATEST` is the evidence; in short, on klt
   `device_parameter_coverage` lists `AS`, `AD`, `PS` and `PD` as
   `not_compared` (`"reason": "secondary"`).
 - **`klt drc` is `clean_partial`, and that is not a sign-off.** See below.
+  The PDK deck that does check the 5 V devices' rules is measured in
+  [the last section](#the-deck-power-stage-layout-must-pass).
 
 ### Which DRC rules cover the 5 V devices, and which do not
 
@@ -139,14 +149,73 @@ domain. `coverage.voltage_domain_warnings[0].description`:
 
 So `clean_partial` establishes that the rules the deck did apply found no
 violation. It does not establish that these devices meet their own design
-rules. No DRC result from `klt` covers them yet: the gap was reported as
+rules. The gap was reported as
 [klayout-tools#10032](https://github.com/2AMLogic/klayout-tools/issues/10032)
 and this build discloses it, which is what `clean_partial` and
 `coverage.skipped` are. The same entry points at the PDK's own decks
 (`klt drc --engine klayout --pdk sky130A --deck-var feol=true`) as the route
-that runs those rules; this repo has not run them.
+that runs those rules. Measured, that route does not: it selects
+`sky130A_mr.drc`, which does not contain them. The route that does run them,
+and what it leaves unchecked, is the next section.
 
 The smoke's `drc` gate passes on this record only because the `hvi` family is
 listed in `run_smoke.DISCLOSED_UNCHECKED`. Any other unchecked family, any
 other skip reason, or any violation fails it, so a new gap has to be read
 and written here before it can pass.
+
+### The deck power-stage layout must pass
+
+Power-stage layout work (#24) must pass the PDK's own `sky130A.lydrc` with
+its `FEOL` block enabled, in addition to the curated deck. The record under
+`smoke/reports/pdk-drc/LATEST` is the evidence for everything in this
+section, taken on klt `0.10.10` (`a798840becfa`), the standalone klayout
+0.30.12 application (klt was tested against 0.30.14 and says so) and
+open_pdks `f6eeac7dad`.
+
+**Which deck, exactly.** `sky130A.lydrc` (sha256 `81cf4f99…`) is the deck
+`--pdk sky130A` resolves by default. It sets `FEOL = false`, `BEOL = true`
+and `OFFGRID = true` as Ruby constants and reads no script global (`klt pdk
+decks` lists none), so no `--deck-var` reaches it: run as shipped with
+`--deck-var feol=true beol=true offgrid=true` passed, it declared none of
+the 30 and missed the planted violation. The deck to run is a copy with line
+46 changed from `FEOL    = false` to `FEOL    = true` (sha256 `efa5c6c9…`).
+`run_pdk_drc.py` derives that copy, records both hashes and the one-line
+diff, and never edits the install.
+
+**What it measured.** On the smoke layout that deck answered
+`coverage_unknown` with 0 violations and declared 28 of the 30. A planted
+0.2 µm `diff` (65/20) inside `hvi` (75/20), below the 0.29 µm `hvdifftap.14`
+minimum, was flagged exactly once by that deck and by nothing else:
+
+| Deck on the planted file | Switches | Status | Violations |
+|---|---|---|---|
+| `sky130A.lydrc`, `FEOL = true` | `FEOL`, `BEOL`, `OFFGRID` constants, all true | `violations` | 1 (`hvdifftap.14`) |
+| curated `sky130` (`klt drc --deck sky130`) | n/a | `clean_partial` | 0 |
+| `sky130A.lydrc` as shipped | `--deck-var feol=true beol=true offgrid=true`, not read | `coverage_unknown` | 0 |
+| `sky130A_mr.drc` (`--pdk sky130A --deck-var feol=true`) | `feol=true` selects it; klt adds `beol`, `offgrid` | `coverage_unknown` | 0 |
+
+`sky130A_mr.drc` reads `$feol`, which is why `--deck-var feol=true` under
+`--pdk` selects it, but it is a different runset: of the 30 it declares only
+`hvi.1` and `hvi.2a`, and none of the thick-oxide diffusion, poly or well
+rules. The curated deck's own `coverage.skipped` text still suggests that
+route for these rules ([klayout-tools#11721](https://github.com/2AMLogic/klayout-tools/issues/11721)).
+
+**What that leaves unchecked.**
+
+- `hv.poly.6` is commented out in `sky130A.lydrc` (line 802) and absent from
+  `sky130A_mr.drc`: no deck here checks it.
+- `hvi.2a` exists only in `sky130A_mr.drc`. `sky130A.lydrc`'s `hvi.2` applies
+  the same 0.7 µm spacing under a different id.
+- Only `hvdifftap.14` is proven to execute, by the planted violation. A
+  declared id is not a faithful rule: `hvpoly.13` (`sky130A.lydrc` line 730)
+  tests a 0.35 µm space while its message says a 0.5 µm gate length.
+- The layout's result is `coverage_unknown`, not `clean`: klt cannot measure
+  which rules an external deck executed. `--expect-rule-categories-file`
+  with a manifest from `--list-rule-categories` would relabel it `clean`
+  without adding execution proof, so the label is kept as measured.
+
+**For #24.** Pass both decks with zero violations: the curated deck (`clean`
+or a disclosed `clean_partial`) and `sky130A.lydrc` with `FEOL = true`. Keep
+the planted `hvdifftap.14` fixture as the negative control on every run.
+Check `hv.poly.6` and `hvi.2a` against the DRM by hand, and read every other
+`hv*` id as declared, not as proven faithful.

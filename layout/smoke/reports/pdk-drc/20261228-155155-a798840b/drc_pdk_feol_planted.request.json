@@ -1,0 +1,10 @@
+{
+  "schema": "klt.drc.request/1",
+  "file": "planted_hvdifftap14.gds",
+  "engine": "klayout",
+  "top": "planted_hvdifftap14",
+  "timeout_s": 900,
+  "min_klayout_version": "0.30.12",
+  "portable_paths": true,
+  "deck_file": "sky130A.feol.lydrc"
+}
