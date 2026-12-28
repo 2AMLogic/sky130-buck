@@ -518,6 +518,9 @@ def _ramp_experiment(mode: str) -> Testbench:
     for dev in devices:
         lines.add(*terminal_lines(dev, "tran", None, None))
     stimulus = [pwl, *_dut_and_reference(), "B_hsl vhs_lo 0 V = v(vin) - v(vdrv)"]
+    checks = _checks_for(lines, devices)
+    if mode == "startup":
+        del checks["vdrv_min_v"]  # the window starts at VIN = 0: no floor applies
     return _tb(
         directory=TESTBENCH_DIR,
         name=name,
@@ -532,7 +535,7 @@ def _ramp_experiment(mode: str) -> Testbench:
         analyses=tuple(lines.all()),
         measure=dict(lines.exprs),
         params=params,
-        checks=_checks_for(lines, devices),
+        checks=checks,
         options=(),
         netlist_bytes=_fragment(stimulus),
     )

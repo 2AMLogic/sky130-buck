@@ -188,6 +188,10 @@ class GridTests(unittest.TestCase):
 
 
 class RailChecksTests(unittest.TestCase):
+    def test_no_rail_floor_on_a_ramp_from_zero(self) -> None:
+        self.assertNotIn("vdrv_min_v", vdrv.EXPERIMENTS["vin-startup"]().checks)
+        self.assertIn("vdrv_min_v", vdrv.EXPERIMENTS["vin-step"]().checks)
+
     def test_bounds_are_the_spec_and_dr_numbers(self) -> None:
         rows = vdrv.rail_checks()
         self.assertEqual(rows["vdrv_dc_v"], {"max": 5.0, "description": rows["vdrv_dc_v"]["description"]})
