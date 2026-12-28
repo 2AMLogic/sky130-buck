@@ -58,6 +58,11 @@ corners and all three temperatures at each of those voltages. To record a
 smaller grid with `--corners`, supply `--subset-reason` with the reason for
 the reduced coverage.
 
+## Loop study
+
+`loop-study/` holds the averaged type-III compensation study (issue #26). See
+[`loop-study/README.md`](loop-study/README.md) for how to rerun it.
+
 ## Corner wiring
 
 The process corners are the five `.lib` sections `tt`, `ff`, `ss`, `fs`, `sf`
