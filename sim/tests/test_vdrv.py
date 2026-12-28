@@ -46,6 +46,35 @@ class DutTests(unittest.TestCase):
         self.assertEqual(vdrv.dut_sha256(), hashlib.sha256(vdrv.dut_block().encode()).hexdigest())
 
 
+class PortOrderTests(unittest.TestCase):
+    """The bench must bind each DUT pin to the node of the same name: a
+    positional swap forces the supply onto the clamp's output."""
+
+    def test_instance_order_is_the_subckt_order(self) -> None:
+        header = next(ln for ln in vdrv.dut_block().splitlines()
+                      if ln.startswith(f".subckt {vdrv.DUT_SUBCKT} "))
+        ports = [p.lower() for p in header.split()[2:]]
+        for slug, build in vdrv.EXPERIMENTS.items():
+            with self.subTest(slug=slug):
+                body = build().captured_netlist().decode().split(".ends\n", 1)[1]
+                xdut = next(ln for ln in body.splitlines() if ln.startswith("Xdut "))
+                self.assertEqual(xdut.split()[1:-1], ports)
+                self.assertIn("\nVvin vin 0 ", "\n" + body)
+
+    def test_ports_follow_a_reorder_and_refuse_a_rename(self) -> None:
+        self.assertEqual(vdrv.dut_ports(".subckt vdrv_clamp VIN VDRV VREF\n.ends\n"),
+                         ("vin", "vdrv", "vref"))
+        with self.assertRaises(ValueError):
+            vdrv.dut_ports(".subckt vdrv_clamp VOUT VREF VIN\n.ends\n")
+
+    def test_mosfet_parse_fails_closed(self) -> None:
+        good = "XA d g s b sky130_fd_pr__nfet_g5v0d10v5 L=1\n+ W=2\n"
+        self.assertEqual([d["name"] for d in vdrv.mos_devices(good)], ["xa"])
+        for bad in ("XB d g s b sky130_fd_pr__nfet_01v8 L=1\n", "M1 d g s b model L=1\n"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                vdrv.mos_devices(good + bad)
+
+
 class FragmentTests(unittest.TestCase):
     def test_fragment_is_the_dut_verbatim_then_stimulus(self) -> None:
         dut = vdrv.dut_block().rstrip("\n")

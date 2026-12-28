@@ -39,11 +39,15 @@ from __future__ import annotations
 import datetime as _dt
 import hashlib
 import json
+import math
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 from . import buck
+from . import powerstage
 from . import toolchain as toolchain_mod
 from .corners import PvtPoint, resolve_corners
 from .pdk import Pdk
@@ -56,7 +60,7 @@ from .report import (
     write_netlist_snapshot,
     write_record,
 )
-from .runner import run_grid
+from .runner import PointResult, compose_deck, parse_measurements, run_grid, absolute_path
 from .testbench import Testbench, freeze, validate_netlist
 
 REPO_DIR = Path(__file__).resolve().parent.parent.parent
@@ -118,10 +122,8 @@ DEVICE_WINDOWS = {
 TERMINALS = ("vds", "vgd", "vgs", "vbs")
 TERMINAL_NODES = {"vds": ("d", "s"), "vgd": ("g", "d"), "vgs": ("g", "s"), "vbs": ("b", "s")}
 
-_MOS_RE = re.compile(
-    r"^(XM_(\w+))\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+sky130_fd_pr__(n|p)fet_g5v0d10v5\b",
-    re.MULTILINE,
-)
+#: The only MOSFET flavour the block may use: 5 V-rated sky130_fd_pr devices.
+_MOS_MODEL_RE = re.compile(r"^sky130_fd_pr__(n|p)fet_g5v0d10v5$")
 
 
 def dut_sha256() -> str:
@@ -137,31 +139,73 @@ def dut_block() -> str:
     return DUT_PATH.read_text(encoding="utf-8")
 
 
+def _cards(block: str) -> list[list[str]]:
+    """The netlist's logical lines (``+`` continuations joined), tokenised;
+    comment lines are dropped."""
+    cards: list[list[str]] = []
+    for line in block.splitlines():
+        line = line.strip()
+        if not line or line.startswith("*"):
+            continue
+        if line.startswith("+") and cards:
+            cards[-1] += line[1:].split()
+        else:
+            cards.append(line.split())
+    return cards
+
+
 def mos_devices(block: str | None = None) -> list[dict]:
     """Every MOSFET instance of the DUT netlist in netlist order:
     ``{name, d, g, s, b, kind}`` with ``kind`` ``nfet`` / ``pfet`` and the
-    name lower-cased (the measurement prefix)."""
+    name lower-cased (the measurement prefix).
+
+    Fails closed: any ``X`` instance whose model names a FET, and any raw
+    ``M`` card, must be a ``*_g5v0d10v5`` device, so none goes ungraded."""
     out = []
-    for m in _MOS_RE.finditer(block if block is not None else dut_block()):
-        out.append(
-            {"name": m.group(1).lower(), "d": m.group(3), "g": m.group(4),
-             "s": m.group(5), "b": m.group(6), "kind": m.group(7) + "fet"}
-        )
+    for card in _cards(block if block is not None else dut_block()):
+        kind = card[0][0].lower()
+        if kind == "m":
+            raise ValueError(f"raw MOSFET card {card[0]} is not gradable")
+        if kind != "x":
+            continue
+        positional = [t for t in card[1:] if "=" not in t]
+        model = positional[-1]
+        if "fet" not in model.lower():
+            continue
+        match = _MOS_MODEL_RE.match(model)
+        if not match or len(positional) != 5:
+            raise ValueError(f"{card[0]}: {model} is not a 4-terminal *_g5v0d10v5 MOSFET")
+        out.append({"name": card[0].lower(), **dict(zip("dgsb", positional)),
+                    "kind": match.group(1) + "fet"})
     if not out:
         raise ValueError("the DUT netlist declares no *_g5v0d10v5 MOSFET")
     return out
 
 
-#: The DUT's pins are the bench's own nodes (not inside ``xdut``); every
-#: other DUT node is. Ground is the literal ``0``.
-DUT_PORTS = {"vin": "vin", "vref": "vref", "vdrv": "vdrv"}
+#: The bench nodes the DUT's pins connect to (each pin's lower-cased name).
+BENCH_NODES = frozenset({"vin", "vref", "vdrv"})
+
+
+def dut_ports(block: str | None = None) -> tuple[str, ...]:
+    """The DUT's pins, lower-cased, in the order of its ``.subckt`` line. The
+    instantiation and the node mapping both come from here, so a pin reorder
+    in the schematic cannot desync the bench; a rename is refused."""
+    for card in _cards(block if block is not None else dut_block()):
+        if card[0].lower() == ".subckt" and card[1] == DUT_SUBCKT:
+            ports = tuple(t.lower() for t in card[2:] if "=" not in t)
+            if len(ports) != len(BENCH_NODES) or set(ports) != BENCH_NODES:
+                raise ValueError(f"{DUT_SUBCKT} pins {ports} are not {sorted(BENCH_NODES)}")
+            return ports
+    raise ValueError(f"the DUT netlist declares no .subckt {DUT_SUBCKT}")
 
 
 def _node(dev: dict, pin: str) -> str:
+    """The vector of one device terminal: the DUT's pins are the bench's own
+    nodes (not inside ``xdut``); every other DUT node is. Ground is ``0``."""
     node = dev[pin].lower()
     if node == "0":
         return "0"
-    return f"v({DUT_PORTS.get(node, 'xdut.' + node)})"
+    return f"v({node})" if node in dut_ports() else f"v(xdut.{node})"
 
 
 def terminal_lines(
@@ -233,7 +277,7 @@ def _fragment(stimulus: list[str]) -> bytes:
 
 def _dut_and_reference() -> list[str]:
     return [
-        f"Xdut vin vref vdrv {DUT_SUBCKT}",
+        f"Xdut {' '.join(dut_ports())} {DUT_SUBCKT}",
         f"Vref vref 0 {VREF_V:g}",
     ]
 
@@ -314,8 +358,6 @@ def _pulse_experiment(load: str) -> Testbench:
         f"Vvin vin 0 {{vdd_val}}",
         *_dut_and_reference(),
         "B_hsl vhs_lo 0 V = v(vin) - v(vdrv)",
-        f".param td_hs={td_hs:g} td_ls={td_ls:g} fsw={FSW_HZ:g} tedge={T_EDGE_S:g}",
-        f".param cg_hs={C_GATE_HS_F if both else 0.0:g} cg_ls={C_GATE_LS_F:g}",
         *_pulse_load("cg_hs", "hs", td_hs),
         *_pulse_load("cg_ls", "ls", td_ls),
     ]
@@ -546,6 +588,75 @@ def grid_for(experiment: str, corners=None) -> list[PvtPoint]:
     return [p for p in full if any(abs(p.vdd - v) < 1e-9 for v in axis)]
 
 
+def _judge(tb, point, unit: dict, log: str, deck_path: Path, log_path: Path) -> PointResult:
+    """One fleet unit as a point result, held to the local runner's bar: a
+    clean exit, every measurement present and finite."""
+    measurements = parse_measurements(log)
+    missing = [n for n in tb.measure if n not in measurements]
+    nonfinite = [n for n, v in measurements.items() if not math.isfinite(v)]
+    status, message = "ok", ""
+    if unit["status"] != "pass" or missing or nonfinite:
+        status = "failed"
+        message = (f"klt sim unit {unit['status']} exit {unit.get('exit_code')}; "
+                   f"missing {missing}; nonfinite {nonfinite}")
+    return PointResult(
+        point=point, status=status, measurements=measurements, missing=missing,
+        seconds=unit.get("duration_s") or 0.0, deck=deck_path.name, log=log_path.name,
+        deck_path=deck_path, log_path=log_path, message=message,
+    )
+
+
+def submit_batch(tb, pdk: Pdk, points, bundle: Path, workspace: Path,
+                 capacity_wait_s: int) -> tuple[list[PointResult], dict]:
+    """The grid on the Spot fleet: one composed deck per point in a ``klt sim``
+    ``decks`` request. Logs, decks and the report land in ``bundle``."""
+    deck_dir = workspace / "decks"
+    deck_dir.mkdir(parents=True, exist_ok=True)
+    fragment = tb.include_path.name
+    shutil.copyfile(tb.include_path, deck_dir / fragment)
+    names = {str(absolute_path(tb.include_path)): fragment}
+    texts, decks = {}, []
+    for point in points:
+        text = powerstage._batch_deck(compose_deck(tb, pdk, point, num_threads=1), pdk, names)
+        texts[point.corner_id] = text
+        (deck_dir / f"{point.corner_id}.spice").write_text(text)
+        decks.append({"id": point.corner_id, "deck": f"decks/{point.corner_id}.spice",
+                      "timeout_s": 600})
+    request_path = workspace / "vdrv.request.json"
+    request_path.write_text(json.dumps({
+        "backend": "batch",
+        "models": {"pdk": pdk.variant},
+        "decks": decks,
+        "options": {"ngspice_init": list(powerstage.NGSPICE_INIT), "require_pdk_match": True},
+        "batch": {"capacity_wait_s": int(capacity_wait_s)},
+    }, indent=2) + "\n")
+    outdir = workspace / "klt-sim"
+    proc = subprocess.run(
+        ["klt", "sim", str(request_path), "--backend", "batch", "--format", "json",
+         "--wait-for-capacity", str(capacity_wait_s), "-o", str(outdir),
+         "--report-out", str(bundle / "klt-sim-report.json")],
+        capture_output=True, text=True, check=False)
+    if proc.returncode not in (0, 3, 4):
+        raise RuntimeError(f"klt sim exited {proc.returncode}:\n{(proc.stdout + proc.stderr)[-4000:]}")
+    report = json.loads(proc.stdout)
+    units = {u["id"]: u for u in report.get("units", [])}
+    results = []
+    for point in points:
+        unit = units.get(point.corner_id, {"status": "absent"})
+        log = ""
+        for stream in ("stdout", "stderr"):
+            if unit.get(stream):
+                source = outdir / point.corner_id / Path(unit[stream]).name
+                if source.is_file():
+                    log += source.read_text(errors="replace") + "\n"
+        log_path = bundle / f"{point.corner_id}.log"
+        log_path.write_text(log)
+        deck_path = bundle / f"{point.corner_id}.spice"
+        deck_path.write_text(texts[point.corner_id])
+        results.append(_judge(tb, point, unit, log, deck_path, log_path))
+    return results, report
+
+
 def run_experiment(
     experiment: str,
     *,
@@ -554,6 +665,9 @@ def run_experiment(
     no_write: bool = False,
     workdir: str | Path | None = None,
     allow_toolchain_drift: bool = False,
+    backend: str = "batch",
+    capacity_wait_s: int = 600,
+    supersedes: str = "",
     out=None,
 ) -> int:
     """Run one experiment over its grid and write its append-only record.
@@ -595,6 +709,9 @@ def run_experiment(
         print(f"error: {pdk.model_lib} declares no .lib section(s) {', '.join(missing)}", file=sys.stderr)
         return 1
 
+    if supersedes and not (EXPERIMENT_DIR / "records" / f"{supersedes}.md").is_file():
+        print(f"error: --supersedes {supersedes!r} names no record", file=sys.stderr)
+        return 2
     EXPERIMENT_DIR.mkdir(parents=True, exist_ok=True)
     started = _dt.datetime.now(_dt.timezone.utc)
     git = git_provenance(REPO_DIR)
@@ -612,13 +729,26 @@ def run_experiment(
     record_id, bundle = reserve_record_id(REPO_DIR, EXPERIMENT_DIR, started, git)
     try:
         freeze(tb, bundle / "frozen")
-        results = run_grid(tb, pdk, points, workspace, jobs=jobs, num_threads=1, log_dir=bundle)
+        if backend == "local":
+            results = run_grid(tb, pdk, points, workspace, jobs=jobs, num_threads=1, log_dir=bundle)
+        else:
+            results, report = submit_batch(tb, pdk, points, bundle, workspace, capacity_wait_s)
+            drifts = powerstage.batch_toolchain(report, toolchain_mod.load_pins(powerstage.SIM_DIR))
+            if drifts and not allow_toolchain_drift:
+                mark_incomplete(bundle, "fleet toolchain drift: " + toolchain_mod.format_drifts(drifts))
+                print(toolchain_mod.format_drifts(drifts), file=sys.stderr)
+                return 3
+            remote = (report.get("environment") or {}).get("remote") or {}
+            tb.evidence.extra["fleet_job"] = (
+                f"klt sim decks job {remote.get('job_id')} on {remote.get('instance_type')}; "
+                "report klt-sim-report.json in the bundle")
         _print(results, tb, points, out)
         wall = (_dt.datetime.now(_dt.timezone.utc) - started).total_seconds()
         record = build_record(
             tb, pdk, points, results, ngspice, REPO_DIR, record_id,
             started.isoformat(), wall, claim=tb.claim, git=git, toolchain=toolchain,
             evidence_dir=bundle, required_supplies=AXIS_VIN[experiment],
+            supersedes=supersedes,
         )
         record["evidence"]["extra"]["dut_sha256"] = dut_sha256()
         write_netlist_snapshot(tb, EXPERIMENT_DIR, record_id)

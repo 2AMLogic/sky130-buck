@@ -1,13 +1,71 @@
 # design
 
-Schematic sources for the sky130 buck, drawn in xschem and netlisted with
-`klt netlist`. Nothing here is evidence: the records under `sim/` are.
+Schematics (xschem) of the buck, with the SPICE netlist derived from each
+one. `half_bridge/` is the power stage DR-0001 §1 chose: a PMOS high-side
+switch and an NMOS low-side switch, both 5 V-rated `sky130_fd_pr` devices.
+Nothing here is laid out, and nothing here claims a spec row: the
+characterization of this netlist ([`sim/powerstage/`](../sim/powerstage/README.md))
+is measurement, and `RON`, `VABS` and `DEV` stay proposed.
 
-| File | What it is |
+| Path | What it is |
 |---|---|
+| `half_bridge/half_bridge.sch` | The half bridge: `XHS` (`sky130_fd_pr__pfet_g5v0d10v5`) and `XLS` (`sky130_fd_pr__nfet_g5v0d10v5`), ports `VIN SW HG LG VGND`. |
+| `half_bridge/half_bridge.spice` | The netlist derived from it, as an includable `.subckt` (the artifact every simulation runs). Generated; never edited by hand. |
 | `vdrv_clamp.sch` | The VDRV clamp (issue #25): the VIN-derived gate-drive rail, `VDRV <= 5.0 V` for `VIN` 3.0 to 5.5 V. |
 | `vdrv_clamp.sym` | Its hierarchical symbol (`VIN`, `VREF` in; `VDRV` out), for the testbenches and later the top level. |
 | `vdrv_clamp.spice` | The netlist `klt netlist` derives from the schematic, committed so a record can pin it. |
+| `xschemrc` | Project rc file: puts the PDK's `libs.tech/xschem` on the symbol search path through `$PDK_ROOT`/`$PDK`, which `klt netlist --pdk` exports. |
+
+## Regenerate the netlist
+
+```
+klt netlist design/half_bridge/half_bridge.sch -o design/half_bridge/half_bridge.spice \
+    --block --pdk sky130A --rcfile design/xschemrc --relative-paths --canonical-wrap
+```
+
+`klt netlist` owns the headless xschem run and bounds it (a raw `xschem`
+can hang; see the repository instructions). `--block` emits the `.subckt`
+form without the trailing `.end`; `--relative-paths` makes the path comments
+checkout-independent; `--canonical-wrap` makes the line wrapping
+host-independent. The same command with `--check` regenerates into a
+temporary directory and compares: exit `0` is `match`, exit `3` is
+`drifted`. That is the staleness gate, and `sim/tests/test_powerstage.py`
+runs it both ways: the committed netlist matches its schematic from any
+directory, and a copy of the schematic with one multiplier changed reports
+`drifted` with the changed card in the diff. Re-run the command without
+`--check` after any schematic change, and commit both.
+
+## Sizing
+
+| Switch | Instance | Finger width | Fingers (`nf`) | Multiplier (`m`) | Total width | `L` |
+|---|---|---|---|---|---|---|
+| HS | `XHS` | 10 µm (`W` = 100 µm / `nf` = 10) | 10 | 300 | 10 µm × 10 × 300 = **30 mm** | 0.5 µm |
+| LS | `XLS` | 10 µm (`W` = 100 µm / `nf` = 10) | 10 | 100 | 10 µm × 10 × 100 = **10 mm** | 0.5 µm |
+
+Total width is finger width × finger count × multiplier. The finger width is
+the appendix screen's 10 µm, the middle of the model's binned range at this
+`L` (0.42–20 µm); a 20 µm finger reads 1.8 % higher on-resistance in the same
+bin family. Source and bulk are tied on each switch (HS on `VIN`, LS on
+`VGND`), as the screen assumes.
+
+## Instance parameters
+
+Each transistor carries its own `format` so the netlist card is
+`L`, `W`, `nf` and `m` only. The PDK symbol's default format also writes
+`ad`/`as`/`pd`/`ps`/`nrd`/`nrs`/`sa`/`sb`/`sd`; the last set and the first
+four are left to the pinned combined library's defaults here, which is the
+geometry DR-0001's appendix screened and scaled (`nrd`/`nrs` add a series
+resistance that otherwise dominates the channel: 11.06 against 2.17 kΩ·µm for
+the NMOS). Extracted source and drain areas and perimeters belong in the
+post-layout netlist, with the extraction flow that produces them, not in
+the schematic. `sim/tests/test_powerstage.py` refuses a card that carries any
+of them.
+
+The ground port is `VGND`, not `GND`: ngspice folds a node named `gnd` onto
+the global ground inside a subcircuit, which would bypass the bench's
+current-sense source in the LS source path.
+
+## VDRV clamp (issue #25): design note
 
 Regenerate the netlist and check the committed one against the schematic:
 
@@ -22,8 +80,6 @@ klt netlist --block --relative-paths --symbol-path <PDK>/libs.tech/xschem \
 `--block` form emits an includable `.subckt` (no trailing `.end`), which
 `sim/harness/vdrv.py` copies verbatim into every VDRV testbench fragment, so
 the fragment a record freezes and snapshots *is* the DUT plus its stimulus.
-
-## VDRV clamp (issue #25): design note
 
 ### What it must do
 

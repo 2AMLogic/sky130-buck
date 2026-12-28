@@ -1,0 +1,75 @@
+* sky130-buck power-stage characterization bench (circuit fragment).
+*
+* Characterizes the design/ half bridge (design/half_bridge/half_bridge.spice,
+* included ahead of this fragment by harness/powerstage.py) on the pinned
+* combined library: both switches' on-resistance at |VDS| = vds_meas, the
+* gate charge of every commutation, and the terminal stress of every
+* simulated device. NOT a spec claim and NOT the converter: no clamp, no
+* driver, no dead-time control, no external LC.
+*
+* Gate stimulus, independent of the VDRV clamp design (issue #25): the bench
+* applies vdrv = min(VIN, vdrv_max) from ideal sources. The HS gate swings
+* between VIN and VIN - vdrv, the LS gate between 0 and vdrv, so the power
+* gate swing never exceeds vdrv_max = 5.0 V even at VIN = 5.5 V.
+*
+* Voltage domains (CLAUDE.md): vdd_val is VIN, swept per PVT point by the
+* harness; every device is a 5 V-rated sky130_fd_pr power FET in the
+* included netlist, with source-tied bulk. The half bridge's ground port is
+* VGND (tied to a vss_* sense source here), not a port named GND, because
+* ngspice maps a node named gnd onto the global ground inside subcircuits,
+* which silently bypasses the sense source.
+*
+* Three instances of the same half_bridge:
+*
+*   Xdc_hs  HS on (VSG = vdrv), LS off, SW forced to VIN - vds_meas.
+*   Xdc_ls  LS on (VGS = vdrv), HS off, SW forced to +vds_meas.
+*           Static biases, read at the operating point: the on-current is
+*           the source-side rail current i(Vvin_dc_hs) / i(Vvss_dc_ls).
+*
+*   Xsw     the switching half bridge driving Iload, an ideal current sink
+*           at SW that stands for the inductor's constant current through a
+*           commutation. Gate drives are trapezoids with t_edge ramps and
+*           t_gap between one edge ending and the next starting. The
+*           screening geometry gives the model junctions zero area, so there
+*           is no body diode to freewheel in the dead time: Dfw, an ideal
+*           diode across the LS, stands in for it and keeps SW at a diode
+*           drop below the rail while both gates are off. Vvss_sw carries
+*           only the LS source and bulk current: the gate driver and the load
+*           return to the global ground, not through it.
+*           plant_v (0 in a record run) lifts the LS gate while the LS is
+*           on: the circuit-level negative control for the stress check.
+
+.param vdrv={min(vdd_val,vdrv_max)}
+
+* Static HS-on instance: |VDS| = vds_meas with the switch on, LS off.
+Vvin_dc_hs vin_dc_hs 0 {vdd_val}
+Vgh_dc_hs gh_dc_hs vin_dc_hs {-vdrv}
+Vgl_dc_hs gl_dc_hs 0 0
+Vvss_dc_hs vss_dc_hs 0 0
+Vsw_dc_hs sw_dc_hs 0 {vdd_val-vds_meas}
+Xdc_hs vin_dc_hs sw_dc_hs gh_dc_hs gl_dc_hs vss_dc_hs half_bridge
+
+* Static LS-on instance: |VDS| = vds_meas with the switch on, HS off.
+Vvin_dc_ls vin_dc_ls 0 {vdd_val}
+Vgh_dc_ls gh_dc_ls vin_dc_ls 0
+Vgl_dc_ls gl_dc_ls 0 {vdrv}
+Vvss_dc_ls vss_dc_ls 0 0
+Vsw_dc_ls sw_dc_ls 0 {vds_meas}
+Xdc_ls vin_dc_ls sw_dc_ls gh_dc_ls gl_dc_ls vss_dc_ls half_bridge
+
+* Switching instance.
+Vvin_sw vin_sw 0 {vdd_val}
+Vvss_sw vss_sw 0 0
+Vgh gh vin_sw PWL(0 0
++ {t_hs_on} 0 {t_hs_on+t_edge} {-vdrv} {t_hs_off} {-vdrv} {t_hs_off+t_edge} 0
++ {t_hs_on+tper} 0 {t_hs_on+tper+t_edge} {-vdrv}
++ {t_hs_off+tper} {-vdrv} {t_hs_off+tper+t_edge} 0 {t_stop} 0)
+Vgl gl 0 PWL(0 0
++ {t_ls_on} 0 {t_ls_on+t_edge} {vdrv+plant_v}
++ {t_ls_off} {vdrv+plant_v} {t_ls_off+t_edge} 0
++ {t_ls_on+tper} 0 {t_ls_on+tper+t_edge} {vdrv+plant_v}
++ {t_ls_off+tper} {vdrv+plant_v} {t_ls_off+tper+t_edge} 0 {t_stop} 0)
+Iload sw 0 {i_load}
+Dfw 0 sw dfw
+.model dfw d(is=1e-12 n=1 rs=0.01)
+Xsw vin_sw sw gh gl vss_sw half_bridge
