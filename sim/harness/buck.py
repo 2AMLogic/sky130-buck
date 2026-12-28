@@ -36,6 +36,7 @@ sim/spiceinit, the --require-pdk skip semantics of sim/selftest.sh) and
 from __future__ import annotations
 
 import datetime as _dt
+import functools
 import json
 import math
 import shutil
@@ -60,7 +61,7 @@ from .runner import (
     ngspice_version,
     run_point,
 )
-from .strict_json import no_duplicate_keys
+from .strict_json import no_duplicate_keys, reject_constant
 from .testbench import (
     Testbench,
     directive_kind,
@@ -268,10 +269,6 @@ def _finite(value: object) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def _reject_constant(name: str):
-    raise LimitsError(f"non-finite JSON constant {name} is not allowed")
-
-
 def _check_rows(section: object, source: str) -> dict[str, dict[str, float]]:
     """``{check: {min?, max?}}``: every bound a finite number, every row with
     at least one bound and ``min <= max``."""
@@ -351,7 +348,11 @@ def load_limits(path: str | Path | None = None) -> dict:
     except OSError as exc:
         raise LimitsError(f"{path} cannot be read: {exc}") from exc
     try:
-        raw = json.loads(text, parse_constant=_reject_constant, object_pairs_hook=no_duplicate_keys)
+        raw = json.loads(
+            text,
+            parse_constant=functools.partial(reject_constant, error_type=LimitsError),
+            object_pairs_hook=no_duplicate_keys,
+        )
     except LimitsError:
         raise
     except ValueError as exc:

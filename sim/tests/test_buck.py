@@ -30,6 +30,7 @@ from harness import buck, buckmeas, cli
 from harness.corners import CornerSelectionError
 from harness.pdk import Pdk, PdkConfigError, PdkNotFound
 from harness.runner import NgspiceMissing, PointResult, compose_deck
+from harness.testbench import load as load_testbench
 from harness.testbench import validate_netlist
 
 FIVE = ("tt", "ff", "ss", "fs", "sf")
@@ -340,6 +341,31 @@ class LimitsTest(unittest.TestCase):
     def test_device_without_configured_limits_cannot_pass(self):
         with self.assertRaises(buck.LimitsError):
             buck.terminal_rows("sky130_fd_pr__nfet_01v8", "core", buck.load_limits())
+
+    def test_non_finite_constants_are_refused_with_the_bare_message(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for constant in ("NaN", "Infinity", "-Infinity"):
+                with self.subTest(constant=constant):
+                    raw = '{"smoke_ideal_buck": {"a": {"max": %s}}}' % constant
+                    with self.assertRaises(buck.LimitsError) as caught:
+                        buck.load_limits(self.write(Path(tmp), raw))
+                    self.assertEqual(
+                        str(caught.exception),
+                        f"non-finite JSON constant {constant} is not allowed",
+                    )
+
+    def test_non_finite_constants_in_a_manifest_are_refused_by_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp).resolve() / "tb.json"
+            for constant in ("NaN", "Infinity", "-Infinity"):
+                with self.subTest(constant=constant):
+                    manifest.write_text('{"params": {"a": %s}}' % constant)
+                    with self.assertRaises(ValueError) as caught:
+                        load_testbench(manifest)
+                    self.assertEqual(
+                        str(caught.exception),
+                        f"{manifest}: non-finite JSON constant {constant} is not allowed",
+                    )
 
     def test_broken_limits_files_are_refused_by_name(self):
         bad = {

@@ -1,0 +1,20 @@
+** klt-netlist-inputs: {"pdk_variant": "sky130A", "rcfile": "xschemrc", "xschem_version": "3.4.7"}
+** sch_path: design/error_amp/error_amp.sch
+.subckt error_amp VDD VSS INP INN OUT IBIAS
+*.iopin VDD
+*.iopin VSS
+*.ipin INP
+*.ipin INN
+*.iopin OUT
+*.ipin IBIAS
+XPB1 IBIAS IBIAS VDD VDD sky130_fd_pr__pfet_01v8 L=2 W=10 nf=2 m=1
+XM5 tail IBIAS VDD VDD sky130_fd_pr__pfet_01v8 L=2 W=10 nf=2 m=4
+XM1 d1 INN tail VDD sky130_fd_pr__pfet_01v8 L=1.5 W=240 nf=120 m=1
+XM2 d2 INP tail VDD sky130_fd_pr__pfet_01v8 L=1.5 W=240 nf=120 m=1
+XM3 d1 d1 VSS VSS sky130_fd_pr__nfet_01v8 L=10 W=7 nf=1 m=1
+XM4 d2 d1 VSS VSS sky130_fd_pr__nfet_01v8 L=10 W=7 nf=1 m=1
+XRz cz d2 VSS sky130_fd_pr__res_high_po_1p41 L=20 m=1
+XCc OUT cz sky130_fd_pr__cap_mim_m3_1 W=50 L=50 MF=1 m=1
+XM6 OUT d2 VSS VSS sky130_fd_pr__nfet_01v8 L=1 W=10 nf=2 m=1
+XP7 OUT IBIAS VDD VDD sky130_fd_pr__pfet_01v8 L=2 W=10 nf=2 m=4
+.ends

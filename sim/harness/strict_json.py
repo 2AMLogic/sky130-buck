@@ -12,6 +12,10 @@ spelling -- ``"max"`` and ``"\\u006dax"`` decode to the same key and collide
 like any other duplicate. Programmatically supplied dictionaries cannot
 represent repeated keys and need no such check; this hook exists for the
 file-decoding boundary (``tb.json``, ``toolchain.json``).
+
+:func:`reject_constant` is the shared ``parse_constant`` hook for loaders
+that also refuse the non-standard ``NaN`` / ``Infinity`` / ``-Infinity``
+constants (``tb.json``, ``limits.json``).
 """
 
 from __future__ import annotations
@@ -29,3 +33,12 @@ def no_duplicate_keys(pairs: list[tuple[str, object]]) -> dict:
             raise ValueError(f"duplicate JSON object key {key!r}")
         obj[key] = value
     return obj
+
+
+def reject_constant(name: str, *, error_type: type[Exception] = ValueError):
+    """``json.loads`` ``parse_constant`` hook refusing a non-finite constant.
+
+    ``error_type`` lets a loader raise its own public error type directly,
+    bypassing its handler for decoder errors.
+    """
+    raise error_type(f"non-finite JSON constant {name} is not allowed")
