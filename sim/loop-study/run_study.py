@@ -93,6 +93,7 @@ def json_safe(value):
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--typical", action="store_true", help="all-typical fixture, 24 operating points")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--out", default=str(HERE / "records"))
     ap.add_argument("--zero", type=float, default=None, help="negative control: displace fz1 to this Hz")
@@ -103,7 +104,9 @@ def main(argv=None) -> int:
     if a.zero:
         comp = comp.with_zero_moved(a.zero)
     fxs = L.fixtures()
-    if a.quick:
+    if a.typical:
+        jobs = [(op, f, comp, amps) for op in L.operating_points() for f in fxs if f.kind == "typical"]
+    elif a.quick:
         fxs = [f for f in fxs if f.kind in ("typical", "ext")]
         jobs = [(op, fxs[-1], comp, amps) for op in L.operating_points()]
         jobs += [(L.OperatingPoint(1.8, 3.3, 0.25), f, comp, amps) for f in fxs if f.kind == "ext"]
@@ -127,7 +130,7 @@ def main(argv=None) -> int:
         "compensator": comp.describe(),
         "amplifier": {"ideal": "nullor"} if a.ideal_only else {"ideal": "nullor", "deck": "flat 1e6 VCVS"},
         "modulator": {"vramp_v": comp.vramp, "km": "vin_d / vramp"},
-        "quick": a.quick, "case_count": len(results), "seconds": round(time.time() - started, 1),
+        "quick": a.quick, "typical_only": a.typical, "case_count": len(results), "seconds": round(time.time() - started, 1),
         "targets": {"fc_band_hz": FC_BAND, "pm_min_deg": PM_MIN, "gm_min_db": GM_MIN},
         "injection": INJECTION,
         "summary": {"cases": verdicts, "grades": tally,
