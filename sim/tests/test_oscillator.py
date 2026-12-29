@@ -78,6 +78,35 @@ class TerminalTest(unittest.TestCase):
         self.assertEqual(osc.terminals({}, self.DEVICES)["missing"], 2)
 
 
+class QualificationTest(unittest.TestCase):
+    def test_a_lead_within_twice_the_step_change_is_unresolved(self):
+        self.assertFalse(osc.selection_resolved({"margin_hz": 170.0, "step_delta_hz": 160.0}))
+        self.assertTrue(osc.selection_resolved({"margin_hz": 2630.0, "step_delta_hz": 260.0}))
+        self.assertFalse(osc.selection_resolved({"margin_hz": 2630.0, "step_delta_hz": None}))
+
+    def test_a_gap_near_the_limit_is_provisional_on_either_side(self):
+        bound = osc.gap_bound_hz({"a": {"step_delta_hz": 260.0}, "b": {"step_delta_hz": 690.0}})
+        self.assertEqual(bound, 1380.0)
+        self.assertTrue(osc.gap_provisional(39606.0, bound))
+        self.assertTrue(osc.gap_provisional(40853.0, bound))
+        self.assertFalse(osc.gap_provisional(41884.0, bound))
+        self.assertTrue(osc.gap_provisional(41884.0, None))
+
+    def test_the_largest_gap_is_taken_between_frequency_neighbours(self):
+        self.assertEqual(osc.largest_gap_codes({0: 1.0, 1: 5.0, 2: 2.0}), (2, 1))
+
+    def test_an_extremum_is_conditional_only_if_no_resolved_section_reaches_it(self):
+        rows = [{"section": "ss", "x": 3.2}, {"section": "fs", "x": 3.2001}, {"section": "fs", "x": 4.13}]
+        self.assertTrue(osc.extremum_is_conditional(rows, "x", 4.13, {"fs"}))
+        self.assertFalse(osc.extremum_is_conditional(rows, "x", 3.2001, {"fs"}))
+
+    def test_reverse_excursions_are_counted_by_pair_and_case_kind(self):
+        results = [{"case": {"kind": "grid"}, "terminals": {"reverse": [{"pair": "vds"}, {"pair": "vgs"}]}},
+                   {"case": {"kind": "code"}, "terminals": {"reverse": [{"pair": "vbs"}]}}]
+        self.assertEqual(osc.reverse_counts(results, osc.TERMINAL_KINDS), {"vds": 1, "vgs": 1, "vbs": 0})
+        self.assertEqual(osc.reverse_counts(results, ("code", "fault")), {"vds": 0, "vgs": 0, "vbs": 1})
+
+
 class DesignTest(unittest.TestCase):
     def test_vin_reaches_only_the_ramp_resistor(self):
         cards = [l for l in osc.DESIGN_NETLIST.read_text().splitlines()

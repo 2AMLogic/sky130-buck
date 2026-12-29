@@ -10,6 +10,10 @@ stay Proposed and no spec row is graded.
   [`corners/20261229-194825-5cefab0/`](corners/20261229-194825-5cefab0/).
   C-full, typical R and C, 268 decks in two fleet jobs. The command exits 1:
   15 extra `VDDC` = 1.89 V cases fail the terminal assertion (below).
+  The record text was re-rendered during review, before merge, from the
+  unchanged `results.json` to qualify the `fs` points, the trim-gap decisions,
+  the reverse-excursion counts and the ramp crossing times. No simulation was
+  rerun and the bundle is unchanged.
 
 ## Summary of record `20261229-194825-5cefab0`
 
@@ -20,33 +24,44 @@ The record holds the per-point values; this is a reading of it.
 
 | Section | Endpoints (MHz) | Largest gap (kHz) | Misses | Selected code |
 |---|---|---|---|---|
-| tt | 1.3929 .. 2.6079 | 40.45 | gap > 40 kHz | 15 |
+| tt | 1.3929 .. 2.6079 | 40.45 | gap > 40 kHz (provisional) | 15 |
 | ss | 1.4333 .. 2.6797 | 41.88 | low end > 1.40 MHz; gap | 14 |
-| ff | 1.3537 .. 2.5315 | 39.61 | high end < 2.60 MHz | 17 |
-| sf | 1.3940 .. 2.6105 | 40.47 | gap | 15 |
-| fs | 1.3925 .. 2.6046 | 40.85 | gap | 16 (**unresolved** against 15) |
+| ff | 1.3537 .. 2.5315 | 39.61 | high end < 2.60 MHz (gap within limit, provisional) | 17 |
+| sf | 1.3940 .. 2.6105 | 40.47 | gap (provisional) | 15 |
+| fs | 1.3925 .. 2.6046 | 40.85 | gap (provisional) | 16 (**unresolved** against 15) |
+
+Gap decisions within 1.38 kHz of 40 kHz (`tt`, `ff`, `sf`, `fs`) are
+provisional. That figure is twice the largest 250 ps to 50 ps frequency change
+of any section, an estimate and not a proven bound: the largest gap is between
+codes 27 and 28 on all five sections, and only the calibration code and its
+neighbours were refined.
 
 The `fs` choice is unresolved: code 16 leads code 15 by 0.17 kHz, less than
 twice the time-step change (0.32 kHz). The grid used code 16.
 
-**Frequency over C-full** (60 points, percent of 2.0 MHz, no misses, none
-unresolved):
+**Frequency over C-full** (60 points, percent of 2.0 MHz, no misses). The 12
+`fs` points are conditional on code 16: at calibration, code 16 reads +0.94 %
+and code 15 -0.94 %, and code 15 was not run over the grid. Extrema that those
+points supply are marked.
 
 | Term | Range | Allocation |
 |---|---|---|
-| trim error at calibration | -0.88 .. +0.94 | ±2 |
+| trim error at calibration | -0.88 .. +0.94 (upper: `fs` code 16) | ±2 |
 | temperature drift | -5.85 .. +3.20 | ±8 |
 | VIN pushing | below 0.01 | ±4 |
-| total | -6.43 .. +4.13 | ±15 |
+| total | -6.43 .. +4.13 (upper: `fs` code 16) | ±15 |
 
 **Ramp, against the loop study's 0.1 V/V.** Swing / VIN is 0.0953 to 0.1050;
 the 10-90 % slope times the period, over VIN, is 0.1008 to 0.1116 (up to 12 %
 above the model). Linearity error is 0.89 to 1.00 % of swing. For the PWM
 comparator:
 
-- Reset to below 5 % of peak takes 3.2 to 4.5 ns, but the ramp stays below that
-  level until 50 to 64 ns after the `CLK` edge, about 10 to 13 % of the period.
-  Duty cycles that end inside that interval see no usable ramp.
+- Reset to below 5 % of peak takes 3.2 to 4.5 ns, and the ramp crosses that
+  level again 50 to 64 ns after the `CLK` edge. These are waveform crossings of
+  a chosen level, not a minimum duty: the ramp already rises below it (nominal
+  excerpt: about 4 mV at 40 ns, 15 mV at 55 ns, the crossing at about 58 ns).
+  The fixture is a capacitive load with no comparator threshold, offset or
+  blanking, so the usable minimum duty is not established here.
 - The ramp goes slightly negative, down to -4.8 mV.
 - `CLK` pulses are 6.1 to 10.5 ns wide and reach -0.10 V at the lowest sample.
 
@@ -60,8 +75,11 @@ has no enable. Not graded.
 **Terminals.** No rated-polarity excursion on the 60 grid points or the
 refinement runs. At `VDDC` = 1.89 V, 1.8 V logic devices exceed the 1.95 V
 window by up to 93 mV (`XC2P` `VDS`) in all 15 cases; 1.89 V is the extra
-sensitivity set, not part of C-full. Reverse-polarity and forward-body
-excursions occur and are listed in the record; `VABS` stays open for them.
+sensitivity set, not part of C-full. Over the grid, `VDDC` and refinement cases
+there are 8539 reverse-polarity excursions (4348 `VDS`, 4191 `VGS`) and no
+`VBS` window excursion; the worst 1.8 V PMOS forward body is -0.086 V against
+-0.10 V. `VABS` stays open for them. The 250 ps trim sweep and faults are not
+graded and are not in these counts; the record states theirs separately.
 
 **Faults.** Both scratch-netlist faults trip their named assertions.
 

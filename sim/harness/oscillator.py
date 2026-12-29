@@ -532,9 +532,51 @@ def error_budget(grid: list[dict]) -> list[dict]:
     return rows
 
 
+def selection_resolved(x: dict) -> bool:
+    """True when the selected code's lead over the runner-up exceeds twice the
+    section's largest time-step change."""
+    unc = x.get("step_delta_hz")
+    return unc is not None and x["margin_hz"] > 2 * unc
+
+
+def gap_bound_hz(selection: dict) -> float | None:
+    """Estimated numerical uncertainty of a sorted-code gap: twice the largest
+    time-step change seen in any section, a gap being a difference of two
+    frequencies. The codes around the largest gap need not have been refined."""
+    deltas = [x["step_delta_hz"] for x in selection.values() if x.get("step_delta_hz") is not None]
+    return 2 * max(deltas) if deltas else None
+
+
+def gap_provisional(max_gap_hz: float, bound_hz: float | None) -> bool:
+    return bound_hz is None or abs(max_gap_hz - GAP_MAX_HZ) <= bound_hz
+
+
+def largest_gap_codes(f_hz: dict[int, float]) -> tuple[int, int]:
+    """The two codes, adjacent in frequency, that bound the largest gap."""
+    order = sorted(f_hz, key=f_hz.get)
+    return max(zip(order, order[1:]), key=lambda p: f_hz[p[1]] - f_hz[p[0]])
+
+
+def extremum_is_conditional(rows: list[dict], key: str, extreme: float, conditional: set[str]) -> bool:
+    """True when only conditional sections reach ``extreme`` at printed precision."""
+    return all(r["section"] in conditional for r in rows if _pct(r[key]) == _pct(extreme))
+
+
+def reverse_counts(results: list[dict], kinds: tuple[str, ...]) -> dict[str, int]:
+    """Excursions beyond the zero side of a window, per terminal pair."""
+    out = {"vds": 0, "vgs": 0, "vbs": 0}
+    for r in results:
+        if r["case"]["kind"] in kinds:
+            for e in r.get("terminals", {}).get("reverse", []):
+                out[e["pair"]] += 1
+    return out
+
+
 def render(data: dict) -> str:
     sel, grid = data["selection"], [r for r in data["results"] if r["case"]["kind"] == "grid"]
     budget = error_budget(grid)
+    conditional = {s for s in SECTIONS if not selection_resolved(sel[s])}
+    bound = gap_bound_hz(sel)
     L = [f"# Oscillator and PWM ramp characterization {data['record_id']}", "",
          "Design-stage evidence (issue #42). `FSW` and `TRIM-F` stay **Proposed**; no row is graded here.", "",
          "## Provenance", "",
@@ -560,10 +602,18 @@ def render(data: dict) -> str:
     yn = lambda b: "yes" if b else "**MISS**"  # noqa: E731
     for s in SECTIONS:
         x = sel[s]
+        prov = " (provisional)" if gap_provisional(x["max_gap_hz"], bound) else ""
         L.append(f"| {s} | {x['f_min_hz'] / 1e6:.4f} | {x['f_max_hz'] / 1e6:.4f} | {x['distinct']} | "
                  f"{x['max_gap_hz'] / 1e3:.2f} | {x['min_gap_hz'] / 1e3:.2f} | {yn(x['monotonic'])} | "
                  f"{yn(x['f_min_hz'] <= SPAN_LO_HZ)} | {yn(x['f_max_hz'] >= SPAN_HI_HZ)} | "
-                 f"{yn(x['max_gap_hz'] <= GAP_MAX_HZ)} | {x['selected']} |")
+                 f"{yn(x['max_gap_hz'] <= GAP_MAX_HZ)}{prov} | {x['selected']} |")
+    L += ["", "A gap decision is **provisional** when the gap is within "
+          f"{'n/a' if bound is None else f'{bound / 1e3:.2f}'} kHz of 40 kHz: twice the largest time-step "
+          "change of any section, a gap being a difference of two frequencies. This is an estimate, not a "
+          "proven bound: the refinement runs cover only the calibration code and its neighbours. Codes "
+          "bounding the largest gap: "
+          + ", ".join(f"{s} {'-'.join(map(str, largest_gap_codes(sel[s]['f_hz'])))}" for s in SECTIONS) + "."]
+
     L += ["", "Selection check (the winner's lead over the runner-up against twice the largest 250 ps to "
           "50 ps frequency change of that section):", "",
           "| Section | selected | runner-up | lead (kHz) | 2 x step change (kHz) | selection |",
@@ -572,7 +622,7 @@ def render(data: dict) -> str:
         x = sel[s]
         unc = x.get("step_delta_hz")
         state = "unresolved (no refinement)" if unc is None else (
-            "resolved" if x["margin_hz"] > 2 * unc else "**UNRESOLVED**")
+            "resolved" if selection_resolved(x) else "**UNRESOLVED**")
         L.append(f"| {s} | {x['selected']} | {x['runner_up']} | {x['margin_hz'] / 1e3:.2f} | "
                  f"{'n/a' if unc is None else f'{2 * unc / 1e3:.2f}'} | {state} |")
     L += ["", "All codes (MHz):", "", "| code | " + " | ".join(SECTIONS) + " |", "|---" * 6 + "|"]
@@ -591,12 +641,23 @@ def render(data: dict) -> str:
                               ("total_pct", "total", "total")):
         vals = [r[key] for r in ok]
         miss = sum(abs(v) > ALLOC_PCT[alloc] for v in vals)
-        L.append(f"| {label} | {_pct(min(vals))} | {_pct(max(vals))} | ±{ALLOC_PCT[alloc]:g} | {miss} |")
-    L += ["", f"Unresolved points: {len(budget) - len(ok)} of {len(budget)}.", "",
+        lo, hi = (_pct(v) + (" (conditional)" if extremum_is_conditional(ok, key, v, conditional) else "")
+                  for v in (min(vals), max(vals)))
+        L.append(f"| {label} | {lo} | {hi} | ±{ALLOC_PCT[alloc]:g} | {miss} |")
+    L += ["", f"Points with no frequency result: {len(budget) - len(ok)} of {len(budget)}."]
+    n_cond = sum(r["section"] in conditional for r in budget)
+    if n_cond:
+        which = ", ".join(f"`{s}` code {sel[s]['selected']} (over {sel[s]['runner_up']})"
+                          for s in SECTIONS if s in conditional)
+        L.append(f"Points conditional on an unresolved code selection: {n_cond} of {len(budget)}: {which}. "
+                 "Their values, the extrema marked (conditional) and their share of the miss counts hold "
+                 "for that code only; the other code was not run over the grid.")
+    L += ["",
           "| Section | T (degC) | VIN (V) | code | f (MHz) | total % | cal % | temp % | supply % |",
           "|---|---|---|---|---|---|---|---|---|"]
     for r in budget:
-        head = f"| {r['section']} | {r['temp']:g} | {r['vin']:g} | {sel[r['section']]['selected']} | {_mhz(r['f_hz'])} | "
+        code = f"{sel[r['section']]['selected']}{' (conditional)' if r['section'] in conditional else ''}"
+        head = f"| {r['section']} | {r['temp']:g} | {r['vin']:g} | {code} | {_mhz(r['f_hz'])} | "
         L.append(head + ("unresolved | | | |" if r.get("unresolved") else
                          f"{_pct(r['total_pct'])} | {_pct(r['cal_pct'])} | {_pct(r['temp_pct'])} | "
                          f"{r['supply_pct']:+.3f} |"))
@@ -606,7 +667,9 @@ def render(data: dict) -> str:
           "slope gain = (10-90 % slope) x period / VIN, the figure to compare with the loop study's 0.1 V/V. "
           f"Linearity: largest departure from the line through the 10 % and 90 % points of the period, as a "
           f"share of swing. Reset: CLK rising 0.9 V to RAMP below {RESET_LEVEL:.0%} of its peak; low-until: "
-          "CLK rising to RAMP back above that level.", "",
+          "CLK rising to RAMP back above that level. Both are crossings of that chosen level on the waveform, "
+          "with a capacitive load: RAMP already rises below it, and no comparator threshold, offset or blanking "
+          "is modelled, so low-until is not a measured unusable interval or minimum duty.", "",
           "| Section | T | VIN | swing (mV) | swing/VIN | slope gain | lin err % | ramp min (mV) | reset (ns) | "
           "low until (ns) | CLK width (ns) | startup (us) | failed checks |", "|---" * 13 + "|"]
     for r in grid:
@@ -645,9 +708,19 @@ def render(data: dict) -> str:
              for e in r.get("terminals", {}).get("over", [])]
     revs = [(r["case"]["id"], e) for r in data["results"] if r["case"]["kind"] in TERMINAL_KINDS
             for e in r.get("terminals", {}).get("reverse", [])]
+    graded = reverse_counts(data["results"], TERMINAL_KINDS)
+    coarse = reverse_counts(data["results"], ("code", "fault"))
+    body = min((r["terminals"]["rows"][d["name"]]["vbs"][0] for r in data["results"]
+                if r["case"]["kind"] in TERMINAL_KINDS and "terminals" in r for d in data["devices"]
+                if d["model"] == "pfet_01v8" and "vbs" in r["terminals"]["rows"][d["name"]]), default=None)
     L += [f"- Rated-polarity overvoltage excursions: **{len(overs)}**.",
-          f"- Reverse-polarity / forward-body excursions: **{len(revs)}** (case, device, pair). "
-          "`VABS` stays open for them.", ""]
+          f"- Reverse-polarity excursions: **{graded['vds'] + graded['vgs']}** (case, device, pair): "
+          f"{graded['vds']} VDS and {graded['vgs']} VGS. `VABS` stays open for them.",
+          f"- VBS window (forward-body) excursions: **{graded['vbs']}**."
+          + ("" if body is None else f" Worst 1.8 V PMOS forward body {body:.5f} V against the "
+             f"{WINDOWS['pfet_01v8']['vbs'][0]:.2f} V limit."),
+          f"- Not graded, trim sweep and faults (250 ps), not in the counts above: {coarse['vds']} VDS, "
+          f"{coarse['vgs']} VGS and {coarse['vbs']} VBS excursions.", ""]
     if revs:
         L += ["| Device | pair | count | largest excess (V) | case |", "|---|---|---|---|---|"]
         worst: dict = {}
