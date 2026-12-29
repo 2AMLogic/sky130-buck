@@ -12,7 +12,9 @@ stay Proposed and no spec row is graded.
   15 extra `VDDC` = 1.89 V cases fail the terminal assertion (below).
   During review the record was re-rendered from the archived `results.json`
   to clarify trim selection, frequency coverage, trim-gap decisions, terminal
-  polarity and ramp crossing times.
+  polarity and ramp crossing times. The fault-case terminal readings use the
+  connected gates in the faulted netlists. The original fleet decks and logs
+  are archived in the bundle.
 
 ## Summary of record `20261229-194825-5cefab0`
 
@@ -38,7 +40,7 @@ neighbours were refined.
 The `fs` choice is unresolved: code 16 leads code 15 by 0.17 kHz, less than
 twice the time-step change (0.32 kHz). The grid used code 16.
 
-**Frequency over C-full.** All 60 points have a measured frequency and a full
+**Frequency over C-full.** All 60 points have a settled frequency and a full
 error decomposition. All terms are within allocation as a percent of 2.0 MHz. The 12
 `fs` points are conditional on code 16: at calibration, code 16 reads +0.94 %
 and code 15 -0.94 %, and code 15 was not run over the grid. Extrema that those

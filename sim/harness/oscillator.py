@@ -70,6 +70,7 @@ T_STEP_S = 0.1e-9
 #: The trim sweep and faults measure frequency and function only, so they run
 #: at a coarser step and their terminal extremes are not graded.
 T_STEP_SWEEP_S = 0.25e-9
+T_STEP_REFINE_S = 0.05e-9
 #: Grid the four waveform vectors are interpolated to before they are written.
 T_PRINT_S = 0.5e-9
 T_WINDOW_S = 6e-6
@@ -86,6 +87,7 @@ WINDOWS = {
     "nfet_01v8": {"vds": (0.0, 1.95), "vgs": (0.0, 1.95), "vbs": (-1.95, 0.30)},
     "pfet_01v8": {"vds": (-1.95, 0.0), "vgs": (-1.95, 0.0), "vbs": (-0.10, 1.95)},
 }
+TERMINAL_PINS = {"vds": "d", "vgs": "g", "vbs": "b"}
 #: Devices whose terminals touch the VIN domain.
 VIN_DEVICES = ("XMRR",)
 
@@ -141,17 +143,23 @@ def terminal_commands(devices: list[dict]) -> list[str]:
     lines = []
     for i, dev in enumerate(devices):
         nodes = {k: _node(dev[k]) for k in "dgsb"}
-        for pair, (a, b) in {"vds": ("d", "s"), "vgs": ("g", "s"), "vbs": ("b", "s")}.items():
-            if nodes[a] == nodes[b]:
+        for pair, pin in TERMINAL_PINS.items():
+            if nodes[pin] == nodes["s"]:
                 continue  # tied terminals: identically zero
             tag = f"t{i}_{pair}"
-            lines += [f"let w = {_diff(nodes[a], nodes[b])}", f"let m_{tag}_min = vecmin(w)",
+            lines += [f"let w = {_diff(nodes[pin], nodes['s'])}", f"let m_{tag}_min = vecmin(w)",
                       f"let m_{tag}_max = vecmax(w)", f"print m_{tag}_min m_{tag}_max"]
     return lines
 
 
-def compose(case: dict, netlist_name: str, devices: list[dict], lib: str) -> str:
+def case_netlist_name(case: dict) -> str:
+    return f"oscillator_{case['fault']}.spice" if case["fault"] else "oscillator.spice"
+
+
+def compose(case: dict, netlists: dict[str, str], lib: str) -> str:
     """One cold-start transient deck."""
+    netlist_name = case_netlist_name(case)
+    devices = mos_devices(netlists[netlist_name])
     code, vin, vddc = case["code"], case["vin"], case["vddc"]
     ramp = f"{T_RAMP_S:g}"
     bits = [f"VB{i} b{i} 0 PWL(0 0 {ramp} {vddc * ((code >> i) & 1):g})" for i in range(5)]
@@ -195,12 +203,17 @@ def code_cases(nominal_code: int = 16) -> list[dict]:
     return cases
 
 
+def refinement_codes(selected: int) -> range:
+    """The selected code and its available numeric neighbours."""
+    return range(max(selected - 1, CODES[0]), min(selected + 1, CODES[-1]) + 1)
+
+
 def grid_cases(selected: dict[str, int]) -> list[dict]:
     cases = [case("grid", s, t, v, selected[s]) for s in SECTIONS for t in TEMPERATURES_C for v in VIN_V]
     cases += [case("vddc", s, t, 3.3, selected[s], vddc=d)
               for s in SECTIONS for t in TEMPERATURES_C for d in (1.71, 1.89)]
-    cases += [case("refine", s, 27.0, 3.3, k, step=0.05e-9)
-              for s in SECTIONS for k in sorted({max(selected[s] - 1, 0), selected[s], min(selected[s] + 1, 31)})]
+    cases += [case("refine", s, 27.0, 3.3, k, step=T_STEP_REFINE_S)
+              for s in SECTIONS for k in refinement_codes(selected[s])]
     cases.append(case("refine", "tt", 27.0, 3.3, selected["tt"], step=0.025e-9))
     return cases
 
@@ -343,8 +356,7 @@ def terminals(measurements: dict[str, float], devices: list[dict]) -> dict:
     for i, dev in enumerate(devices):
         row = {}
         for pair, (lo, hi) in WINDOWS[dev["model"]].items():
-            d_node, s_node = _node(dev[{"vds": "d", "vgs": "g", "vbs": "b"}[pair]]), _node(dev["s"])
-            if d_node == s_node:
+            if _node(dev[TERMINAL_PINS[pair]]) == _node(dev["s"]):
                 row[pair] = [0.0, 0.0]
                 continue
             mn, mx = measurements.get(f"t{i}_{pair}_min"), measurements.get(f"t{i}_{pair}_max")
@@ -363,16 +375,23 @@ def terminals(measurements: dict[str, float], devices: list[dict]) -> dict:
     return {"rows": rows, "over": over, "reverse": reverse, "missing": missing}
 
 
+def settled_frequency(result: dict) -> float | None:
+    """Frequency eligible for comparisons. The raw estimate stays in the result."""
+    if result["status"] == "pass" and result["checks"].get("settled"):
+        return result["f_hz"]
+    return None
+
+
 def select_codes(codes: list[dict]) -> dict:
     """Per section: the trim figures and the code closest to 2.0 MHz (lowest
     numeric code on an exact tie)."""
     out = {}
     for s in SECTIONS:
-        f = {r["case"]["code"]: r.get("f_hz") for r in codes if r["case"]["section"] == s}
+        f = {r["case"]["code"]: settled_frequency(r) for r in codes if r["case"]["section"] == s}
         missing = [k for k in CODES if f.get(k) is None]
         have = {k: v for k, v in f.items() if v is not None}
         if not have:
-            raise BenchError(f"no code of section {s} oscillated")
+            raise BenchError(f"no code of section {s} has a settled frequency")
         ordered = sorted(have.values())
         gaps = [b - a for a, b in zip(ordered, ordered[1:])]
         distance = {k: abs(freq - F_TARGET_HZ) for k, freq in have.items()}
@@ -392,28 +411,23 @@ def select_codes(codes: list[dict]) -> dict:
 
 # ------------------------------------------------------------- execution ---
 
-def submit(cases: list[dict], netlists: dict[str, str], devices: list[dict], workspace: Path,
+def submit(cases: list[dict], netlists: dict[str, str], workspace: Path,
            name: str, capacity_wait_s: int) -> tuple[dict[str, dict], dict]:
     """One ``klt sim`` decks job; returns raw unit results and the report."""
     deck_dir = workspace / name / "decks"
     deck_dir.mkdir(parents=True, exist_ok=True)
-    wanted = {f"{c['id']}.spice": compose(c, f"oscillator{'_' + c['fault'] if c['fault'] else ''}.spice", devices,
-                                          "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice")
-              for c in cases} | netlists
+    lib = "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+    wanted = netlists | {f"{c['id']}.spice": compose(c, netlists, lib) for c in cases}
     collected = workspace / name / "report.json"
     if collected.is_file() and "units" in json.loads(collected.read_text()):
         # --resume: reuse a finished job only if every input is byte-identical.
         if any(not (deck_dir / f).is_file() or (deck_dir / f).read_text() != t for f, t in wanted.items()):
             raise BenchError(f"cannot resume {name}: its decks differ from this run's")
         return _collect(json.loads(collected.read_text()), deck_dir, workspace / name / "out")
-    for fname, text in netlists.items():
+    for fname, text in wanted.items():
         (deck_dir / fname).write_text(text)
-    lib = "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
-    decks = []
-    for c in cases:
-        fname = f"oscillator{'_' + c['fault'] if c['fault'] else ''}.spice"
-        (deck_dir / f"{c['id']}.spice").write_text(compose(c, fname, devices, lib))
-        decks.append({"id": c["id"], "deck": f"decks/{c['id']}.spice", "outputs": ["wave.txt"], "timeout_s": 900})
+    decks = [{"id": c["id"], "deck": f"decks/{c['id']}.spice", "outputs": ["wave.txt"], "timeout_s": 900}
+             for c in cases]
     request = {
         "backend": "batch", "models": {"pdk": "sky130A"}, "decks": decks,
         "options": {"ngspice_init": list(NGSPICE_INIT), "require_pdk_match": True},
@@ -446,7 +460,7 @@ def _collect(report: dict, deck_dir: Path, outdir: Path) -> tuple[dict[str, dict
     return units, report
 
 
-def run_local(cases: list[dict], netlists: dict[str, str], devices: list[dict], workspace: Path,
+def run_local(cases: list[dict], netlists: dict[str, str], workspace: Path,
               pdk) -> dict[str, dict]:
     units = {}
     for c in cases:
@@ -455,9 +469,8 @@ def run_local(cases: list[dict], netlists: dict[str, str], devices: list[dict], 
         for fname, text in netlists.items():
             (d / fname).write_text(text)
         shutil.copyfile(SIM_DIR / "spiceinit", d / ".spiceinit")
-        fname = f"oscillator{'_' + c['fault'] if c['fault'] else ''}.spice"
         deck = d / f"{c['id']}.spice"
-        deck.write_text(compose(c, fname, devices, str(pdk.model_lib.resolve())))
+        deck.write_text(compose(c, netlists, str(pdk.model_lib.resolve())))
         proc = subprocess.run(["ngspice", "-b", deck.name], cwd=d, capture_output=True, text=True,
                               timeout=1800, check=False)
         units[c["id"]] = {"status": "pass" if proc.returncode == 0 else "failed",
@@ -468,7 +481,12 @@ def run_local(cases: list[dict], netlists: dict[str, str], devices: list[dict], 
 _MEAS_RE = re.compile(r"^\s*m_(t\d+_v[dgb]s_(?:min|max))\s*=\s*(\S+)", re.MULTILINE)
 
 
-def reduce_units(cases: list[dict], units: dict[str, dict], devices: list[dict]) -> list[dict]:
+def terminal_results(log: str, netlist: str) -> dict:
+    meas = {k: float(v) for k, v in _MEAS_RE.findall(log)}
+    return terminals(meas, mos_devices(netlist))
+
+
+def reduce_units(cases: list[dict], units: dict[str, dict], netlists: dict[str, str]) -> list[dict]:
     results = []
     for c in cases:
         unit = units.get(c["id"])
@@ -478,8 +496,7 @@ def reduce_units(cases: list[dict], units: dict[str, dict], devices: list[dict])
             if unit["status"] == "pass":
                 try:
                     res.update(measure(read_wave(unit["wave"]), c["vin"]))
-                    meas = {k: float(v) for k, v in _MEAS_RE.findall(unit["log"])}
-                    res["terminals"] = terminals(meas, devices)
+                    res["terminals"] = terminal_results(unit["log"], netlists[case_netlist_name(c)])
                     if c["kind"] not in ("code", "fault"):
                         res["checks"]["terminal_overvoltage"] = (not res["terminals"]["over"]
                                                                  and not res["terminals"]["missing"])
@@ -528,12 +545,18 @@ def error_budget(grid: list[dict]) -> list[dict]:
             return None
         return 100 * (value - reference) / F_TARGET_HZ
 
-    f = {(r["case"]["section"], r["case"]["temp"], r["case"]["vin"]): r["f_hz"] for r in grid}
+    def point(result: dict) -> tuple[str, float, float]:
+        c = result["case"]
+        return c["section"], c["temp"], c["vin"]
+
+    f = {point(r): settled_frequency(r) for r in grid}
     rows = []
-    for (s, t, v), value in f.items():
+    for r in grid:
+        s, t, v = point(r)
+        value = f[s, t, v]
         cal, ref_t = f.get((s, 27.0, 3.3)), f.get((s, t, 3.3))
         rows.append({
-            "section": s, "temp": t, "vin": v, "f_hz": value,
+            "section": s, "temp": t, "vin": v, "f_hz": value, "raw_f_hz": r["f_hz"],
             "total_pct": delta_pct(value, F_TARGET_HZ),
             "cal_pct": delta_pct(cal, F_TARGET_HZ),
             "temp_pct": delta_pct(ref_t, cal),
@@ -542,8 +565,23 @@ def error_budget(grid: list[dict]) -> list[dict]:
     return rows
 
 
+def refine_selection(selection: dict, results: list[dict]) -> dict:
+    """Compare settled frequencies at both steps for every scheduled refinement code."""
+    fine = {(r["case"]["section"], r["case"]["code"]): settled_frequency(r) for r in results
+            if r["case"]["kind"] == "refine" and r["case"]["step"] == T_STEP_REFINE_S}
+    out = {}
+    for s, summary in selection.items():
+        # Archived JSON has string keys for code frequencies.
+        coarse = {int(k): v for k, v in summary["f_hz"].items()}
+        expected = refinement_codes(summary["selected"])
+        missing = [k for k in expected if coarse.get(k) is None or fine.get((s, k)) is None]
+        delta = None if missing else max(abs(fine[s, k] - coarse[k]) for k in expected)
+        out[s] = {**summary, "f_hz": coarse, "missing_refinement": missing, "step_delta_hz": delta}
+    return out
+
+
 def selection_resolved(x: dict) -> bool:
-    """Require a full sweep and a lead greater than twice the section's step change."""
+    """Require a full sweep and a lead greater than twice the section's complete step estimate."""
     unc = x.get("step_delta_hz")
     return not x["missing"] and unc is not None and x["margin_hz"] > 2 * unc
 
@@ -552,8 +590,8 @@ def gap_bound_hz(selection: dict) -> float | None:
     """Estimated numerical uncertainty of a sorted-code gap: twice the largest
     time-step change seen in any section, a gap being a difference of two
     frequencies. The codes around the largest gap need not have been refined."""
-    deltas = [x["step_delta_hz"] for x in selection.values() if x.get("step_delta_hz") is not None]
-    return 2 * max(deltas) if deltas else None
+    deltas = [x.get("step_delta_hz") for x in selection.values()]
+    return 2 * max(deltas) if deltas and None not in deltas else None
 
 
 def gap_provisional(max_gap_hz: float, bound_hz: float | None) -> bool:
@@ -578,9 +616,8 @@ def excursion_counts(results: list[dict], kinds: tuple[str, ...], polarity: str)
 
 
 def render(data: dict) -> str:
-    sel, grid = data["selection"], [r for r in data["results"] if r["case"]["kind"] == "grid"]
-    # JSON object keys become strings when replaying an archived bundle.
-    frequencies = {s: {int(k): v for k, v in x["f_hz"].items()} for s, x in sel.items()}
+    sel = refine_selection(data["selection"], data["results"])
+    grid = [r for r in data["results"] if r["case"]["kind"] == "grid"]
     budget = error_budget(grid)
     conditional = {s for s in SECTIONS if not selection_resolved(sel[s])}
     bound = gap_bound_hz(sel)
@@ -610,8 +647,8 @@ def render(data: dict) -> str:
     gap_pairs = []
     for s in SECTIONS:
         x = sel[s]
-        if len(frequencies[s]) >= 2:
-            a, b = largest_gap_codes(frequencies[s])
+        if len(x["f_hz"]) >= 2:
+            a, b = largest_gap_codes(x["f_hz"])
             gap_pairs.append(f"{s} {a}-{b}")
         low_reached = x["f_min_hz"] <= SPAN_LO_HZ
         high_reached = x["f_max_hz"] >= SPAN_HI_HZ
@@ -627,7 +664,7 @@ def render(data: dict) -> str:
         L.append(f"| {s} | {_mhz(x['f_min_hz'])} | {_mhz(x['f_max_hz'])} | {x['distinct']} | "
                  f"{_khz(x['max_gap_hz'])} | {_khz(x['min_gap_hz'])} | {' | '.join(checks)} | {x['selected']} |")
     if any(x["missing"] for x in sel.values()):
-        L += ["", "For incomplete sweeps, frequencies, gaps and rankings cover only the measured codes."]
+        L += ["", "For incomplete sweeps, frequencies, gaps and rankings cover only codes with settled results."]
     if bound is None:
         L += ["", "All gap decisions are provisional because the step-change estimate is unavailable."]
     else:
@@ -637,8 +674,9 @@ def render(data: dict) -> str:
     if gap_pairs:
         L.append("The largest measured gaps span code pairs " + ", ".join(gap_pairs) + ".")
 
-    L += ["", "Resolving a selection requires all 32 code frequencies. The lead among measured codes must "
-          "exceed twice the section's largest frequency change from 250 ps to 50 ps.", "",
+    L += ["", "Resolving a selection requires settled frequencies for all 32 trim codes and a settled "
+          "250 ps to 50 ps comparison for the selected code and each available neighbour. The lead "
+          "must exceed twice the largest of those changes in the section.", "",
           "| Section | selected | measured runner-up | lead (kHz) | 2 x step change (kHz) | selection |",
           "|---|---|---|---|---|---|"]
     for s in SECTIONS:
@@ -646,20 +684,20 @@ def render(data: dict) -> str:
         unc = x.get("step_delta_hz")
         state = "**UNRESOLVED**" if s in conditional else "resolved"
         if x["missing"]:
-            state += " (missing trim codes " + ", ".join(map(str, x["missing"])) + ")"
-        elif unc is None:
-            state += " (no refinement)"
+            state += " (unavailable trim codes " + ", ".join(map(str, x["missing"])) + ")"
+        if x["missing_refinement"]:
+            state += " (incomplete 250/50 ps comparisons for codes " + ", ".join(map(str, x["missing_refinement"])) + ")"
         runner_up = x["runner_up"] if x["runner_up"] is not None else "n/a"
         L.append(f"| {s} | {x['selected']} | {runner_up} | {_khz(x['margin_hz'])} | "
                  f"{_khz(None if unc is None else 2 * unc)} | {state} |")
     L += ["", "All codes (MHz):", "", "| code | " + " | ".join(SECTIONS) + " |", "|---" * 6 + "|"]
     for k in CODES:
-        L.append(f"| {k} | " + " | ".join(_mhz(frequencies[s].get(k)) for s in SECTIONS) + " |")
+        L.append(f"| {k} | " + " | ".join(_mhz(sel[s]["f_hz"].get(k)) for s in SECTIONS) + " |")
 
     L += ["", "## Frequency over C-full at the selected code", "",
           "Percent of 2.0 MHz. total = f - 2 MHz; calibration = f(section, 27, 3.3) - 2 MHz; temperature = "
           "f(section, T, 3.3) - f(section, 27, 3.3); supply = f(section, T, VIN) - f(section, T, 3.3). "
-          "VDDC is held at 1.8 V, so the supply term covers VIN only.", "",
+          "VDDC is held at 1.8 V, so the supply term covers VIN only. Comparisons use settled frequencies.", "",
           "| Term | worst low | worst high | DR-0001 §5.3 allocation | points evaluated | misses |",
           "|---|---|---|---|---|---|"]
     terms = (("cal_pct", "quantisation", "trim error at calibration"),
@@ -676,13 +714,17 @@ def render(data: dict) -> str:
         else:
             lo = hi = miss = "n/a"
         L.append(f"| {label} | {lo} | {hi} | ±{ALLOC_PCT[alloc]:g} | {len(vals)} | {miss} |")
-    missing_freq = sum(r["f_hz"] is None for r in budget)
+    missing_freq = sum(r["raw_f_hz"] is None for r in budget)
+    excluded_freq = sum(r["f_hz"] is None and r["raw_f_hz"] is not None for r in budget)
     incomplete = sum(any(r[key] is None for key, _, _ in terms) for r in budget)
     L += ["", f"Points with no frequency result: {missing_freq} of {len(budget)}.",
           f"The error decomposition is incomplete at {incomplete} of {len(budget)} points."]
+    if excluded_freq:
+        L.append(f"Points with a raw frequency excluded from comparisons: {excluded_freq} of {len(budget)}. "
+                 "The raw readings and check results are retained in `results.json`.")
     missing_cal = [r["section"] for r in budget if r["temp"] == 27 and r["vin"] == 3.3 and r["f_hz"] is None]
     if missing_cal:
-        L.append("The missing 27 degC, 3.3 V calibration reference affects all grid points in "
+        L.append("The unavailable 27 degC, 3.3 V calibration reference affects all grid points in "
                  + ", ".join(missing_cal) + ".")
     n_cond = sum(r["section"] in conditional for r in budget)
     if n_cond:
@@ -728,7 +770,8 @@ def render(data: dict) -> str:
           "| VIN (V) | I(VDDC) min..max (uA) | I(VIN) min..max (uA) | largest total (uA) | "
           "duty that would fit 5 uA |", "|---|---|---|---|---|"]
     for v in VIN_V:
-        rs = [r for r in grid if r["case"]["vin"] == v and r.get("i_vddc_a") is not None]
+        rs = [r for r in grid if r["case"]["vin"] == v and settled_frequency(r) is not None
+              and r.get("i_vddc_a") is not None]
         if not rs:
             L.append(f"| {v:g} | n/a | n/a | n/a | n/a |")
             continue
@@ -744,6 +787,8 @@ def render(data: dict) -> str:
           "simulator's time points (no §0.4 interval). Graded on the grid, `VDDC` and refinement cases (100 ps "
           "step or finer). The trim sweep and faults run at 250 ps, where integrator ringing on logic stack "
           "nodes makes their extremes unreliable; they are kept in `results.json` and not graded.", ""]
+    if note := data.get("terminal_reduction_note"):
+        L += [note, ""]
     L += ["Counts are per case, device and terminal pair. The reverse side of the VBS window counts forward-body bias.", "",
           "| Cases | Polarity | VDS | VGS | VBS | Total |", "|---|---|---|---|---|---|"]
     for label, kinds in (("Graded", TERMINAL_KINDS), ("Ungraded trim sweep and faults (250 ps)", ("code", "fault"))):
@@ -780,7 +825,7 @@ def render(data: dict) -> str:
 
     L += ["", "## VDDC sensitivity (extra, VIN 3.3 V, selected code)", "",
           "| Section | T | f at 1.71 V | f at 1.80 V | f at 1.89 V | span (% of 2 MHz) |", "|---" * 6 + "|"]
-    fv = {(r["case"]["section"], r["case"]["temp"], r["case"]["vddc"]): r["f_hz"] for r in data["results"]
+    fv = {(r["case"]["section"], r["case"]["temp"], r["case"]["vddc"]): settled_frequency(r) for r in data["results"]
           if r["case"]["kind"] in ("grid", "vddc") and r["case"]["vin"] == 3.3}
     for s in SECTIONS:
         for t in TEMPERATURES_C:
@@ -793,9 +838,10 @@ def render(data: dict) -> str:
     for r in data["results"]:
         c = r["case"]
         if c["kind"] == "refine":
-            base = frequencies[c["section"]].get(c["code"])
-            d = "n/a" if base is None or r["f_hz"] is None else f"{(r['f_hz'] - base) / 1e3:+.2f}"
-            L.append(f"| {c['section']} | {c['code']} | {c['step'] * 1e12:.0f} | {_mhz(r['f_hz'])} | {d} |")
+            base = sel[c["section"]]["f_hz"].get(c["code"])
+            freq = settled_frequency(r)
+            d = "n/a" if base is None or freq is None else f"{(freq - base) / 1e3:+.2f}"
+            L.append(f"| {c['section']} | {c['code']} | {c['step'] * 1e12:.0f} | {_mhz(freq)} | {d} |")
 
     L += ["", "## Deliberate faults (scratch netlists, tt / 27 degC / 3.3 V)", "",
           "| Fault | netlist change | expected failing assertion | failed assertions | caught |",
@@ -856,7 +902,7 @@ def run(*, quick: bool = False, capacity_wait_s: int = 600, workdir: str | None 
     print(f"scratch workspace: {workspace}", file=out, flush=True)
     if quick:
         c = case("grid", "tt", 27.0, 3.3, 16)
-        r = reduce_units([c], run_local([c], netlists, devices, workspace, pdk), devices)[0]
+        r = reduce_units([c], run_local([c], netlists, workspace, pdk), netlists)[0]
         r.pop("terminals", None)
         print(json.dumps(r, indent=2), file=out)
         return 0 if not failed_checks(r) else 1
@@ -872,7 +918,7 @@ def run(*, quick: bool = False, capacity_wait_s: int = 600, workdir: str | None 
         for name in ("codes", "grid"):
             cases = code_cases() if name == "codes" else grid_cases({s: selection[s]["selected"] for s in SECTIONS})
             print(f"{name}: submitting {len(cases)} decks", file=out, flush=True)
-            units, report = submit(cases, netlists, devices, workspace, name, capacity_wait_s)
+            units, report = submit(cases, netlists, workspace, name, capacity_wait_s)
             provenance, ng, drifts = batch_environment(report, pins)
             if drifts and not allow_toolchain_drift:
                 mark_incomplete(bundle, "fleet toolchain drift: " + toolchain_mod.format_drifts(drifts))
@@ -884,18 +930,14 @@ def run(*, quick: bool = False, capacity_wait_s: int = 600, workdir: str | None 
             print(jobs[-1], file=out, flush=True)
             shutil.copyfile(workspace / name / "report.json", bundle / f"klt-sim-report-{name}.json")
             units_all.update(units)
-            results += reduce_units(cases, units, devices)
+            results += reduce_units(cases, units, netlists)
             if name == "codes":
                 selection = select_codes([r for r in results if r["case"]["kind"] == "code"])
     except (BenchError, OSError, ValueError) as exc:
         mark_incomplete(bundle, str(exc))
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    for s in SECTIONS:
-        deltas = [abs(r["f_hz"] - selection[s]["f_hz"][r["case"]["code"]]) for r in results
-                  if r["case"]["kind"] == "refine" and r["case"]["section"] == s and r["case"]["step"] == 0.05e-9
-                  and r["f_hz"] is not None and r["case"]["code"] in selection[s]["f_hz"]]
-        selection[s]["step_delta_hz"] = max(deltas) if deltas else None
+    selection = refine_selection(selection, results)
     data = {"record_id": record_id, "started": started.isoformat(), "git": git,
             "netlist_sha256": hashlib.sha256(netlist.encode()).hexdigest(),
             "pdk": f"{pdk.variant} open_pdks {pdk.version}", "ngspice": ngspice, "jobs": jobs,

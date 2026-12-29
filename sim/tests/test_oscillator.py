@@ -9,8 +9,10 @@ import json
 import shutil
 import subprocess
 import sys
+import tarfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -39,6 +41,16 @@ def synthetic(period: float = 500e-9, vin: float = 3.3, *, stop_at: float | None
         wave["ivd"].append(-30e-6)
         wave["ivi"].append(-1e-6)
     return wave
+
+
+def alternating_clock() -> dict:
+    """A clock alternating between 480 ns and 520 ns periods."""
+    wave = synthetic()
+    samples = len(wave["t"])
+    high = {edge + offset for start in range(2000, samples, 1000)
+            for edge in (start, start + 480) for offset in range(10)}
+    wave["clk"] = [1.8 if i in high else 0.0 for i in range(samples)]
+    return osc.measure(wave, 3.3)
 
 
 class ReductionTest(unittest.TestCase):
@@ -92,6 +104,7 @@ class QualificationTest(unittest.TestCase):
         self.assertTrue(osc.gap_provisional(40853.0, bound))
         self.assertFalse(osc.gap_provisional(41884.0, bound))
         self.assertTrue(osc.gap_provisional(41884.0, None))
+        self.assertIsNone(osc.gap_bound_hz({"a": {"step_delta_hz": 260.0}, "b": {"step_delta_hz": None}}))
 
     def test_the_largest_gap_is_taken_between_frequency_neighbours(self):
         self.assertEqual(osc.largest_gap_codes({0: 1.0, 1: 5.0, 2: 2.0}), (2, 1))
@@ -104,8 +117,8 @@ class QualificationTest(unittest.TestCase):
 
 class RecordTest(unittest.TestCase):
     def setUp(self):
-        bundle = osc.EXPERIMENT_DIR / "corners" / "20261229-194825-5cefab0"
-        self.data = json.loads((bundle / "results.json").read_text())
+        self.bundle = osc.EXPERIMENT_DIR / "corners" / "20261229-194825-5cefab0"
+        self.data = json.loads((self.bundle / "results.json").read_text())
 
     def test_missing_candidate_keeps_grid_and_extrema_conditional(self):
         codes = [r for r in self.data["results"] if r["case"]["kind"] == "code"]
@@ -114,7 +127,8 @@ class RecordTest(unittest.TestCase):
                 r["f_hz"] = None
         self.data["selection"]["fs"].update(osc.select_codes(codes)["fs"])
         report = osc.render(self.data)
-        self.assertIn("| fs | 16 | 17 | 39.07 | 0.32 | **UNRESOLVED** (missing trim codes 15) |", report)
+        self.assertIn("| fs | 16 | 17 | 39.07 | n/a | **UNRESOLVED** (unavailable trim codes 15) "
+                      "(incomplete 250/50 ps comparisons for codes 15) |", report)
         self.assertIn("| unresolved | yes | yes | unresolved | 16 |", report)
         self.assertIn("Points conditional on an unresolved code selection: 12 of 60: `fs` code 16", report)
         self.assertEqual(report.count("| 16 (conditional) |"), 12)
@@ -128,6 +142,39 @@ class RecordTest(unittest.TestCase):
         self.assertIn("| fs | 16 | n/a | n/a |", report)
         self.assertEqual(report.count("| 16 (conditional) |"), 12)
         self.assertIn("| fs | 2.0187 | 2.0187 | 1 | n/a | n/a | unresolved |", report)
+
+    def test_missing_neighbour_refinements_leave_the_grid_conditional(self):
+        for r in self.data["results"]:
+            c = r["case"]
+            if c["kind"] == "refine" and c["section"] == "fs" and c["code"] in (15, 17):
+                r.update(status="missing", f_hz=None, checks={})
+        report = osc.render(self.data)
+        self.assertIn("| fs | 16 | 15 | 0.17 | n/a | **UNRESOLVED** "
+                      "(incomplete 250/50 ps comparisons for codes 15, 17) |", report)
+        self.assertEqual(report.count("| 16 (conditional) |"), 12)
+        self.assertIn("| total | -6.43 | +4.13 (conditional) |", report)
+
+    def test_unsettled_refinement_is_unavailable_even_with_a_25_ps_result(self):
+        refine = next(r for r in self.data["results"]
+                      if r["case"]["kind"] == "refine" and r["case"]["section"] == "tt"
+                      and r["case"]["code"] == 15 and r["case"]["step"] == osc.T_STEP_REFINE_S)
+        refine.update(alternating_clock())
+        report = osc.render(self.data)
+        self.assertIn("| tt | 15 | 16 | 2.63 | n/a | **UNRESOLVED** "
+                      "(incomplete 250/50 ps comparisons for codes 15) |", report)
+        self.assertIn("| tt | 15 | 50 | n/a | n/a |", report)
+        self.assertEqual(report.count("| 15 (conditional) |"), 12)
+
+    def test_unsettled_frequency_cannot_win_trim_selection(self):
+        codes = [r for r in self.data["results"] if r["case"]["kind"] == "code"]
+        candidate = next(r for r in codes if r["case"]["section"] == "tt" and r["case"]["code"] == 16)
+        candidate.update(alternating_clock())
+        self.assertFalse(candidate["checks"]["settled"])
+        self.assertAlmostEqual(candidate["f_hz"], 1_988_636.36, delta=100)
+        selected = osc.select_codes(codes)["tt"]
+        self.assertEqual(selected["selected"], 15)
+        self.assertEqual(selected["missing"], [16])
+        self.assertNotIn(16, selected["f_hz"])
 
     def test_missing_calibration_loses_one_frequency_and_twelve_decompositions(self):
         grid = {(r["case"]["section"], r["case"]["temp"], r["case"]["vin"]): r
@@ -146,10 +193,26 @@ class RecordTest(unittest.TestCase):
         self.assertIn("| ±8 | 48 | 0 |", report)
         self.assertIn("| ±4 | 56 | 1 |", report)
 
+    def test_unsettled_calibration_is_excluded_but_retained_as_a_raw_reading(self):
+        cal = next(r for r in self.data["results"] if r["case"]["kind"] == "grid"
+                   and r["case"]["section"] == "tt" and r["case"]["temp"] == 27 and r["case"]["vin"] == 3.3)
+        cal.update(alternating_clock())
+        self.assertAlmostEqual(cal["f_hz"], 1_988_636.36, delta=100)
+        report = osc.render(self.data)
+        self.assertIn("Points with no frequency result: 0 of 60.", report)
+        self.assertIn("Points with a raw frequency excluded from comparisons: 1 of 60.", report)
+        self.assertIn("The error decomposition is incomplete at 12 of 60 points.", report)
+        self.assertIn("calibration reference affects all grid points in tt.", report)
+        self.assertIn("| tt | 27 | 3.3 | 15 | n/a | n/a | n/a | n/a | n/a |", report)
+        self.assertIn("| total | -6.43 | +4.13 (conditional) | ±15 | 59 | 0 |", report)
+        self.assertIn("| ±2 | 48 | 0 |", report)
+        self.assertIn("| ±8 | 48 | 0 |", report)
+        self.assertIn("| ±4 | 56 | 0 |", report)
+
     def test_no_grid_measurements_leave_all_error_terms_unevaluated(self):
         grid = [r["case"] for r in self.data["results"] if r["case"]["kind"] == "grid"]
         other = [r for r in self.data["results"] if r["case"]["kind"] != "grid"]
-        self.data["results"] = other + osc.reduce_units(grid, {}, self.data["devices"])
+        self.data["results"] = other + osc.reduce_units(grid, {}, {})
         report = osc.render(self.data)
         self.assertIn("Points with no frequency result: 60 of 60.", report)
         self.assertIn("The error decomposition is incomplete at 60 of 60 points.", report)
@@ -160,7 +223,39 @@ class RecordTest(unittest.TestCase):
         self.assertIn("| Graded | Rated | 105 | 63 | 0 | 168 |", report)
         self.assertIn("| Graded | Reverse | 4348 | 4191 | 0 | 8539 |", report)
         self.assertIn("| Ungraded trim sweep and faults (250 ps) | Rated | 214 | 26 | 48 | 288 |", report)
-        self.assertIn("| Ungraded trim sweep and faults (250 ps) | Reverse | 6695 | 6448 | 100 | 13243 |", report)
+        self.assertIn("| Ungraded trim sweep and faults (250 ps) | Reverse | 6695 | 6446 | 100 | 13241 |", report)
+
+    def test_fault_decks_and_reduction_use_the_connected_gates(self):
+        netlists = osc.fault_netlists((self.bundle / "oscillator.spice").read_text())
+        affected = {"no_discharge": "XMDIS", "no_ramp_reset": "XMRR"}
+        nominal = osc.case("code", "tt", 27.0, 3.3, 16)
+        nominal_deck = osc.compose(nominal, netlists, "model.lib")
+        indices = {d["name"]: i for i, d in enumerate(osc.mos_devices(netlists["oscillator.spice"]))}
+        with tarfile.open(self.bundle / "decks-logs.tar.gz") as archive, patch.object(
+            osc, "read_wave", return_value=synthetic()
+        ):
+            for archived in self.data["results"]:
+                c = archived["case"]
+                if c["kind"] != "fault":
+                    continue
+                with self.subTest(fault=c["fault"]):
+                    device = affected[c["fault"]]
+                    probe = f"m_t{indices[device]}_vgs"
+                    deck = osc.compose(c, netlists, "model.lib")
+                    self.assertIn(f'.include "oscillator_{c["fault"]}.spice"', deck)
+                    self.assertIn(probe, nominal_deck)
+                    self.assertNotIn(probe, deck)
+                    with archive.extractfile(f"{c['id']}.log") as log_file:
+                        log = log_file.read().decode()
+                    self.assertIn(probe, log)
+                    units = {c["id"]: {"status": "pass", "wave": Path("wave.txt"), "log": log}}
+                    measured = osc.reduce_units([c], units, netlists)[0]["terminals"]
+                    self.assertEqual(measured["rows"][device]["vgs"], [0.0, 0.0])
+                    self.assertEqual(measured, archived["terminals"])
+
+    def test_committed_record_replays_byte_for_byte(self):
+        record = osc.EXPERIMENT_DIR / "records" / f"{self.data['record_id']}.md"
+        self.assertEqual(osc.render(self.data).encode(), record.read_bytes())
 
 
 class DesignTest(unittest.TestCase):
