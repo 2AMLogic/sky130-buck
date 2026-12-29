@@ -1,0 +1,120 @@
+** klt-netlist-inputs: {"pdk_variant": "sky130A", "rcfile": "xschemrc", "xschem_version": "3.4.7"}
+** sch_path: design/oscillator/oscillator.sch
+.subckt oscillator VDDC VIN VGND CLK RAMP B0 B1 B2 B3 B4
+*.iopin VDDC
+*.iopin VIN
+*.iopin VGND
+*.opin CLK
+*.opin RAMP
+*.ipin B0
+*.ipin B1
+*.ipin B2
+*.ipin B3
+*.ipin B4
+XMSB tb VGND VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=36 nf=6 ad='int((6 + 1)/2) * 36 / 6 * 0.29' as='int((6 + 2)/2) * 36 / 6 * 0.29' pd='2*int((6 + 1)/2) * (36 / 6 + 0.29)' ps='2*int((6 + 2)/2) * (36 / 6 + 0.29)' nrd='0.29 / 36 ' nrs='0.29 / 36 ' sa=0 sb=0 sd=0 mult=1 m=1
+XRB CT tb VGND sky130_fd_pr__res_high_po_0p35 L=181.98 m=1
+XIB0P nb0 B0 VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=2 nf=1 ad='int((1 + 1)/2) * 2 / 1 * 0.29' as='int((1 + 2)/2) * 2 / 1 * 0.29' pd='2*int((1 + 1)/2) * (2 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (2 / 1 + 0.29)' nrd='0.29 / 2 ' nrs='0.29 / 2 ' sa=0 sb=0 sd=0 mult=1 m=1
+XIB0N nb0 B0 VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XMS0 t0 nb0 VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XR0_0 t0_1 t0 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XR0_1 t0_2 t0_1 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XR0_2 t0_3 t0_2 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XR0_3 t0_4 t0_3 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XR0_4 t0_5 t0_4 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XR0_5 t0_6 t0_5 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XR0_6 t0_7 t0_6 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XR0_7 t0_8 t0_7 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XR0_8 t0_9 t0_8 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XR0_9 t0_10 t0_9 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XR0_10 t0_11 t0_10 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XR0_11 t0_12 t0_11 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XR0_12 t0_13 t0_12 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XR0_13 t0_14 t0_13 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XR0_14 t0_15 t0_14 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XR0_15 CT t0_15 VGND sky130_fd_pr__res_high_po_0p35 L=426 m=1
+XIB1P nb1 B1 VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=2 nf=1 ad='int((1 + 1)/2) * 2 / 1 * 0.29' as='int((1 + 2)/2) * 2 / 1 * 0.29' pd='2*int((1 + 1)/2) * (2 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (2 / 1 + 0.29)' nrd='0.29 / 2 ' nrs='0.29 / 2 ' sa=0 sb=0 sd=0 mult=1 m=1
+XIB1N nb1 B1 VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XMS1 t1 nb1 VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=2 nf=1 ad='int((1 + 1)/2) * 2 / 1 * 0.29' as='int((1 + 2)/2) * 2 / 1 * 0.29' pd='2*int((1 + 1)/2) * (2 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (2 / 1 + 0.29)' nrd='0.29 / 2 ' nrs='0.29 / 2 ' sa=0 sb=0 sd=0 mult=1 m=1
+XR1_0 t1_1 t1 VGND sky130_fd_pr__res_high_po_0p35 L=430.9 m=1
+XR1_1 t1_2 t1_1 VGND sky130_fd_pr__res_high_po_0p35 L=430.9 m=1
+XR1_2 t1_3 t1_2 VGND sky130_fd_pr__res_high_po_0p35 L=430.9 m=1
+XR1_3 t1_4 t1_3 VGND sky130_fd_pr__res_high_po_0p35 L=430.9 m=1
+XR1_4 t1_5 t1_4 VGND sky130_fd_pr__res_high_po_0p35 L=430.9 m=1
+XR1_5 t1_6 t1_5 VGND sky130_fd_pr__res_high_po_0p35 L=430.9 m=1
+XR1_6 t1_7 t1_6 VGND sky130_fd_pr__res_high_po_0p35 L=430.9 m=1
+XR1_7 CT t1_7 VGND sky130_fd_pr__res_high_po_0p35 L=430.9 m=1
+XIB2P nb2 B2 VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=2 nf=1 ad='int((1 + 1)/2) * 2 / 1 * 0.29' as='int((1 + 2)/2) * 2 / 1 * 0.29' pd='2*int((1 + 1)/2) * (2 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (2 / 1 + 0.29)' nrd='0.29 / 2 ' nrs='0.29 / 2 ' sa=0 sb=0 sd=0 mult=1 m=1
+XIB2N nb2 B2 VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XMS2 t2 nb2 VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=4 nf=1 ad='int((1 + 1)/2) * 4 / 1 * 0.29' as='int((1 + 2)/2) * 4 / 1 * 0.29' pd='2*int((1 + 1)/2) * (4 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (4 / 1 + 0.29)' nrd='0.29 / 4 ' nrs='0.29 / 4 ' sa=0 sb=0 sd=0 mult=1 m=1
+XR2_0 t2_1 t2 VGND sky130_fd_pr__res_high_po_0p35 L=413.9 m=1
+XR2_1 t2_2 t2_1 VGND sky130_fd_pr__res_high_po_0p35 L=413.9 m=1
+XR2_2 t2_3 t2_2 VGND sky130_fd_pr__res_high_po_0p35 L=413.9 m=1
+XR2_3 CT t2_3 VGND sky130_fd_pr__res_high_po_0p35 L=413.9 m=1
+XIB3P nb3 B3 VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=2 nf=1 ad='int((1 + 1)/2) * 2 / 1 * 0.29' as='int((1 + 2)/2) * 2 / 1 * 0.29' pd='2*int((1 + 1)/2) * (2 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (2 / 1 + 0.29)' nrd='0.29 / 2 ' nrs='0.29 / 2 ' sa=0 sb=0 sd=0 mult=1 m=1
+XIB3N nb3 B3 VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XMS3 t3 nb3 VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=8 nf=1 ad='int((1 + 1)/2) * 8 / 1 * 0.29' as='int((1 + 2)/2) * 8 / 1 * 0.29' pd='2*int((1 + 1)/2) * (8 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (8 / 1 + 0.29)' nrd='0.29 / 8 ' nrs='0.29 / 8 ' sa=0 sb=0 sd=0 mult=1 m=1
+XR3_0 t3_1 t3 VGND sky130_fd_pr__res_high_po_0p35 L=406 m=1
+XR3_1 CT t3_1 VGND sky130_fd_pr__res_high_po_0p35 L=406 m=1
+XIB4P nb4 B4 VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=2 nf=1 ad='int((1 + 1)/2) * 2 / 1 * 0.29' as='int((1 + 2)/2) * 2 / 1 * 0.29' pd='2*int((1 + 1)/2) * (2 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (2 / 1 + 0.29)' nrd='0.29 / 2 ' nrs='0.29 / 2 ' sa=0 sb=0 sd=0 mult=1 m=1
+XIB4N nb4 B4 VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XMS4 t4 nb4 VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=16 nf=1 ad='int((1 + 1)/2) * 16 / 1 * 0.29' as='int((1 + 2)/2) * 16 / 1 * 0.29' pd='2*int((1 + 1)/2) * (16 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (16 / 1 + 0.29)' nrd='0.29 / 16 ' nrs='0.29 / 16 ' sa=0 sb=0 sd=0 mult=1 m=1
+XR4_0 CT t4 VGND sky130_fd_pr__res_high_po_0p35 L=402 m=1
+XCT CT VGND sky130_fd_pr__cap_mim_m3_1 W=22.36 L=22.36 MF=4 m=4
+XMDIS CT DIS VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=12 nf=2 ad='int((2 + 1)/2) * 12 / 2 * 0.29' as='int((2 + 2)/2) * 12 / 2 * 0.29' pd='2*int((2 + 1)/2) * (12 / 2 + 0.29)' ps='2*int((2 + 2)/2) * (12 / 2 + 0.29)' nrd='0.29 / 12 ' nrs='0.29 / 12 ' sa=0 sb=0 sd=0 mult=1 m=1
+XDG1P qn Q VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XDG1N qn Q VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=0.5 nf=1 ad='int((1 + 1)/2) * 0.5 / 1 * 0.29' as='int((1 + 2)/2) * 0.5 / 1 * 0.29' pd='2*int((1 + 1)/2) * (0.5 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (0.5 / 1 + 0.29)' nrd='0.29 / 0.5 ' nrs='0.29 / 0.5 ' sa=0 sb=0 sd=0 mult=1 m=1
+XDG2P DIS qn VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.5 W=2 nf=1 ad='int((1 + 1)/2) * 2 / 1 * 0.29' as='int((1 + 2)/2) * 2 / 1 * 0.29' pd='2*int((1 + 1)/2) * (2 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (2 / 1 + 0.29)' nrd='0.29 / 2 ' nrs='0.29 / 2 ' sa=0 sb=0 sd=0 mult=1 m=1
+XDG2N DIS qn VGND VGND sky130_fd_pr__nfet_01v8 L=0.5 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XCDIS DIS VGND sky130_fd_pr__cap_mim_m3_1 W=6 L=6 MF=1 m=1
+XRD0 d1 VDDC VGND sky130_fd_pr__res_high_po_0p35 L=200 m=1
+XRD1 VTH d1 VGND sky130_fd_pr__res_high_po_0p35 L=200 m=1
+XRD2 d3 VTH VGND sky130_fd_pr__res_high_po_0p35 L=200 m=1
+XRD3 d4 d3 VGND sky130_fd_pr__res_high_po_0p35 L=200 m=1
+XRD4 VGND d4 VGND sky130_fd_pr__res_high_po_0p35 L=200 m=1
+XCTH VTH VGND sky130_fd_pr__cap_mim_m3_1 W=22.36 L=22.36 MF=1 m=1
+XRBIAS NB VDDC VGND sky130_fd_pr__res_high_po_0p35 L=220 m=1
+XMB NB NB VGND VGND sky130_fd_pr__nfet_01v8 L=0.5 W=2 nf=1 ad='int((1 + 1)/2) * 2 / 1 * 0.29' as='int((1 + 2)/2) * 2 / 1 * 0.29' pd='2*int((1 + 1)/2) * (2 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (2 / 1 + 0.29)' nrd='0.29 / 2 ' nrs='0.29 / 2 ' sa=0 sb=0 sd=0 mult=1 m=1
+XMT tail NB VGND VGND sky130_fd_pr__nfet_01v8 L=0.5 W=2 nf=1 ad='int((1 + 1)/2) * 2 / 1 * 0.29' as='int((1 + 2)/2) * 2 / 1 * 0.29' pd='2*int((1 + 1)/2) * (2 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (2 / 1 + 0.29)' nrd='0.29 / 2 ' nrs='0.29 / 2 ' sa=0 sb=0 sd=0 mult=4 m=4
+XM1 o1 CT tail VGND sky130_fd_pr__nfet_01v8 L=0.3 W=4 nf=1 ad='int((1 + 1)/2) * 4 / 1 * 0.29' as='int((1 + 2)/2) * 4 / 1 * 0.29' pd='2*int((1 + 1)/2) * (4 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (4 / 1 + 0.29)' nrd='0.29 / 4 ' nrs='0.29 / 4 ' sa=0 sb=0 sd=0 mult=1 m=1
+XM2 o2 VTH tail VGND sky130_fd_pr__nfet_01v8 L=0.3 W=4 nf=1 ad='int((1 + 1)/2) * 4 / 1 * 0.29' as='int((1 + 2)/2) * 4 / 1 * 0.29' pd='2*int((1 + 1)/2) * (4 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (4 / 1 + 0.29)' nrd='0.29 / 4 ' nrs='0.29 / 4 ' sa=0 sb=0 sd=0 mult=1 m=1
+XM3 o2 o2 VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.3 W=3 nf=1 ad='int((1 + 1)/2) * 3 / 1 * 0.29' as='int((1 + 2)/2) * 3 / 1 * 0.29' pd='2*int((1 + 1)/2) * (3 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (3 / 1 + 0.29)' nrd='0.29 / 3 ' nrs='0.29 / 3 ' sa=0 sb=0 sd=0 mult=1 m=1
+XM4 o1 o2 VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.3 W=3 nf=1 ad='int((1 + 1)/2) * 3 / 1 * 0.29' as='int((1 + 2)/2) * 3 / 1 * 0.29' pd='2*int((1 + 1)/2) * (3 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (3 / 1 + 0.29)' nrd='0.29 / 3 ' nrs='0.29 / 3 ' sa=0 sb=0 sd=0 mult=1 m=1
+XM5 cmp o1 VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.3 W=4 nf=1 ad='int((1 + 1)/2) * 4 / 1 * 0.29' as='int((1 + 2)/2) * 4 / 1 * 0.29' pd='2*int((1 + 1)/2) * (4 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (4 / 1 + 0.29)' nrd='0.29 / 4 ' nrs='0.29 / 4 ' sa=0 sb=0 sd=0 mult=1 m=1
+XM6 cmp NB VGND VGND sky130_fd_pr__nfet_01v8 L=0.5 W=2 nf=1 ad='int((1 + 1)/2) * 2 / 1 * 0.29' as='int((1 + 2)/2) * 2 / 1 * 0.29' pd='2*int((1 + 1)/2) * (2 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (2 / 1 + 0.29)' nrd='0.29 / 2 ' nrs='0.29 / 2 ' sa=0 sb=0 sd=0 mult=2 m=2
+XI1P cmpb cmp VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=2 nf=1 ad='int((1 + 1)/2) * 2 / 1 * 0.29' as='int((1 + 2)/2) * 2 / 1 * 0.29' pd='2*int((1 + 1)/2) * (2 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (2 / 1 + 0.29)' nrd='0.29 / 2 ' nrs='0.29 / 2 ' sa=0 sb=0 sd=0 mult=1 m=1
+XI1N cmpb cmp VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XI2P S cmpb VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=4 nf=1 ad='int((1 + 1)/2) * 4 / 1 * 0.29' as='int((1 + 2)/2) * 4 / 1 * 0.29' pd='2*int((1 + 1)/2) * (4 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (4 / 1 + 0.29)' nrd='0.29 / 4 ' nrs='0.29 / 4 ' sa=0 sb=0 sd=0 mult=1 m=1
+XI2N S cmpb VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=2 nf=1 ad='int((1 + 1)/2) * 2 / 1 * 0.29' as='int((1 + 2)/2) * 2 / 1 * 0.29' pd='2*int((1 + 1)/2) * (2 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (2 / 1 + 0.29)' nrd='0.29 / 2 ' nrs='0.29 / 2 ' sa=0 sb=0 sd=0 mult=1 m=1
+XNQPA XNQ_x R VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=4 nf=1 ad='int((1 + 1)/2) * 4 / 1 * 0.29' as='int((1 + 2)/2) * 4 / 1 * 0.29' pd='2*int((1 + 1)/2) * (4 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (4 / 1 + 0.29)' nrd='0.29 / 4 ' nrs='0.29 / 4 ' sa=0 sb=0 sd=0 mult=1 m=1
+XNQPB Q QB XNQ_x VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=4 nf=1 ad='int((1 + 1)/2) * 4 / 1 * 0.29' as='int((1 + 2)/2) * 4 / 1 * 0.29' pd='2*int((1 + 1)/2) * (4 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (4 / 1 + 0.29)' nrd='0.29 / 4 ' nrs='0.29 / 4 ' sa=0 sb=0 sd=0 mult=1 m=1
+XNQNA Q R VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XNQNB Q QB VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XNQBPA XNQB_x S VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=4 nf=1 ad='int((1 + 1)/2) * 4 / 1 * 0.29' as='int((1 + 2)/2) * 4 / 1 * 0.29' pd='2*int((1 + 1)/2) * (4 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (4 / 1 + 0.29)' nrd='0.29 / 4 ' nrs='0.29 / 4 ' sa=0 sb=0 sd=0 mult=1 m=1
+XNQBPB QB Q XNQB_x VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=4 nf=1 ad='int((1 + 1)/2) * 4 / 1 * 0.29' as='int((1 + 2)/2) * 4 / 1 * 0.29' pd='2*int((1 + 1)/2) * (4 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (4 / 1 + 0.29)' nrd='0.29 / 4 ' nrs='0.29 / 4 ' sa=0 sb=0 sd=0 mult=1 m=1
+XNQBNA QB S VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XNQBNB QB Q VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XD1P a1 Q VDDC VDDC sky130_fd_pr__pfet_01v8 L=1 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XD1N a1 Q VGND VGND sky130_fd_pr__nfet_01v8 L=1 W=0.5 nf=1 ad='int((1 + 1)/2) * 0.5 / 1 * 0.29' as='int((1 + 2)/2) * 0.5 / 1 * 0.29' pd='2*int((1 + 1)/2) * (0.5 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (0.5 / 1 + 0.29)' nrd='0.29 / 0.5 ' nrs='0.29 / 0.5 ' sa=0 sb=0 sd=0 mult=1 m=1
+XCD1 a1 VGND sky130_fd_pr__cap_mim_m3_1 W=9 L=9 MF=1 m=1
+XD2P a2 a1 VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.5 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XD2N a2 a1 VGND VGND sky130_fd_pr__nfet_01v8 L=0.5 W=0.5 nf=1 ad='int((1 + 1)/2) * 0.5 / 1 * 0.29' as='int((1 + 2)/2) * 0.5 / 1 * 0.29' pd='2*int((1 + 1)/2) * (0.5 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (0.5 / 1 + 0.29)' nrd='0.29 / 0.5 ' nrs='0.29 / 0.5 ' sa=0 sb=0 sd=0 mult=1 m=1
+XD3P a3 a2 VDDC VDDC sky130_fd_pr__pfet_01v8 L=1 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XD3N a3 a2 VGND VGND sky130_fd_pr__nfet_01v8 L=1 W=0.5 nf=1 ad='int((1 + 1)/2) * 0.5 / 1 * 0.29' as='int((1 + 2)/2) * 0.5 / 1 * 0.29' pd='2*int((1 + 1)/2) * (0.5 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (0.5 / 1 + 0.29)' nrd='0.29 / 0.5 ' nrs='0.29 / 0.5 ' sa=0 sb=0 sd=0 mult=1 m=1
+XCD3 a3 VGND sky130_fd_pr__cap_mim_m3_1 W=9 L=9 MF=1 m=1
+XD4P R a3 VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=2 nf=1 ad='int((1 + 1)/2) * 2 / 1 * 0.29' as='int((1 + 2)/2) * 2 / 1 * 0.29' pd='2*int((1 + 1)/2) * (2 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (2 / 1 + 0.29)' nrd='0.29 / 2 ' nrs='0.29 / 2 ' sa=0 sb=0 sd=0 mult=1 m=1
+XD4N R a3 VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XC1P clkb Q VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=2 nf=1 ad='int((1 + 1)/2) * 2 / 1 * 0.29' as='int((1 + 2)/2) * 2 / 1 * 0.29' pd='2*int((1 + 1)/2) * (2 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (2 / 1 + 0.29)' nrd='0.29 / 2 ' nrs='0.29 / 2 ' sa=0 sb=0 sd=0 mult=1 m=1
+XC1N clkb Q VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XC2P CLK clkb VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=4 nf=1 ad='int((1 + 1)/2) * 4 / 1 * 0.29' as='int((1 + 2)/2) * 4 / 1 * 0.29' pd='2*int((1 + 1)/2) * (4 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (4 / 1 + 0.29)' nrd='0.29 / 4 ' nrs='0.29 / 4 ' sa=0 sb=0 sd=0 mult=1 m=1
+XC2N CLK clkb VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=2 nf=1 ad='int((1 + 1)/2) * 2 / 1 * 0.29' as='int((1 + 2)/2) * 2 / 1 * 0.29' pd='2*int((1 + 1)/2) * (2 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (2 / 1 + 0.29)' nrd='0.29 / 2 ' nrs='0.29 / 2 ' sa=0 sb=0 sd=0 mult=1 m=1
+XNRPA XNR_x Q VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=4 nf=1 ad='int((1 + 1)/2) * 4 / 1 * 0.29' as='int((1 + 2)/2) * 4 / 1 * 0.29' pd='2*int((1 + 1)/2) * (4 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (4 / 1 + 0.29)' nrd='0.29 / 4 ' nrs='0.29 / 4 ' sa=0 sb=0 sd=0 mult=1 m=1
+XNRPB rstb R XNR_x VDDC sky130_fd_pr__pfet_01v8 L=0.15 W=4 nf=1 ad='int((1 + 1)/2) * 4 / 1 * 0.29' as='int((1 + 2)/2) * 4 / 1 * 0.29' pd='2*int((1 + 1)/2) * (4 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (4 / 1 + 0.29)' nrd='0.29 / 4 ' nrs='0.29 / 4 ' sa=0 sb=0 sd=0 mult=1 m=1
+XNRNA rstb Q VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XNRNB rstb R VGND VGND sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 ad='int((1 + 1)/2) * 1 / 1 * 0.29' as='int((1 + 2)/2) * 1 / 1 * 0.29' pd='2*int((1 + 1)/2) * (1 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (1 / 1 + 0.29)' nrd='0.29 / 1 ' nrs='0.29 / 1 ' sa=0 sb=0 sd=0 mult=1 m=1
+XRIP RST rstb VDDC VDDC sky130_fd_pr__pfet_01v8 L=0.8 W=8 nf=1 ad='int((1 + 1)/2) * 8 / 1 * 0.29' as='int((1 + 2)/2) * 8 / 1 * 0.29' pd='2*int((1 + 1)/2) * (8 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (8 / 1 + 0.29)' nrd='0.29 / 8 ' nrs='0.29 / 8 ' sa=0 sb=0 sd=0 mult=1 m=1
+XRIN RST rstb VGND VGND sky130_fd_pr__nfet_01v8 L=0.8 W=0.5 nf=1 ad='int((1 + 1)/2) * 0.5 / 1 * 0.29' as='int((1 + 2)/2) * 0.5 / 1 * 0.29' pd='2*int((1 + 1)/2) * (0.5 / 1 + 0.29)' ps='2*int((1 + 2)/2) * (0.5 / 1 + 0.29)' nrd='0.29 / 0.5 ' nrs='0.29 / 0.5 ' sa=0 sb=0 sd=0 mult=1 m=1
+XCRST RST VGND sky130_fd_pr__cap_mim_m3_1 W=10 L=10 MF=1 m=1
+XRR RAMP VIN VGND sky130_fd_pr__res_high_po_0p35 L=2095 m=1
+XCR RAMP VGND sky130_fd_pr__cap_mim_m3_1 W=31.62 L=31.62 MF=1 m=1
+XMRR RAMP RST VGND VGND sky130_fd_pr__nfet_g5v0d10v5 L=0.5 W=20 nf=2 ad='int((2 + 1)/2) * 20 / 2 * 0.29' as='int((2 + 2)/2) * 20 / 2 * 0.29' pd='2*int((2 + 1)/2) * (20 / 2 + 0.29)' ps='2*int((2 + 2)/2) * (20 / 2 + 0.29)' nrd='0.29 / 20 ' nrs='0.29 / 20 ' sa=0 sb=0 sd=0 mult=1 m=1
+.ends

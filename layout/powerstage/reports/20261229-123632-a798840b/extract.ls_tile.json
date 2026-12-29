@@ -1,0 +1,1165 @@
+{
+  "schema_version": 8,
+  "file": {
+    "path": "layout/powerstage/reports/20261229-123632-a798840b/ls_tile.gds",
+    "scope": "repo"
+  },
+  "deck": "sky130",
+  "top": "ls_tile",
+  "dbu_um": 0.001,
+  "netlist_path": {
+    "path": "layout/powerstage/reports/20261229-123632-a798840b/ls_tile.spice",
+    "scope": "repo"
+  },
+  "netlist_sha256": "6d47d9f0f9588df87de1e00316c9706a50e3e9b8773835126bba770de468d63e",
+  "netlist_normalized_sha256": "6e74d67cbbcef86f2851483e03ef1a625a5fdb5d8582b410e7809a508f2f9781",
+  "status": "extracted",
+  "device_count": 50,
+  "net_count": 3,
+  "pin_count": 3,
+  "device_counts": {
+    "nfet": 50
+  },
+  "dummy_devices_dropped": 0,
+  "ignored_layers": [
+    {
+      "layer": 95,
+      "datatype": 20,
+      "shapes": 1
+    }
+  ],
+  "device_recognition_only_layers": [
+    {
+      "layer": 75,
+      "datatype": 20,
+      "shapes": 1
+    },
+    {
+      "layer": 93,
+      "datatype": 44,
+      "shapes": 1
+    },
+    {
+      "layer": 94,
+      "datatype": 20,
+      "shapes": 4
+    }
+  ],
+  "device_classes": [
+    "nfet",
+    "pfet",
+    "pnp",
+    "sky130_fd_pr__model__cap_mim",
+    "sky130_fd_pr__model__cap_mim_m4",
+    "resistor",
+    "diode_pw2nd_05v5",
+    "diode_pw2nd_05v5_lvt",
+    "diode_pw2nd_05v5_nvt",
+    "diode_pw2nd_11v0",
+    "diode_pd2nw_05v5",
+    "diode_pd2nw_05v5_lvt",
+    "diode_pd2nw_05v5_hvt",
+    "diode_pd2nw_11v0"
+  ],
+  "devices": [
+    {
+      "name": "$1",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 1.5,
+        "ad_um2": 0.75,
+        "ps_um": 10.6,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$10",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$11",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$12",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$13",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$14",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$15",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$16",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$17",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$18",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$19",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$2",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$20",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$21",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$22",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$23",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$24",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$25",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$26",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$27",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$28",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$29",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$3",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$30",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$31",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$32",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$33",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$34",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$35",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$36",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$37",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$38",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$39",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$4",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$40",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$41",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$42",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$43",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$44",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$45",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$46",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$47",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$48",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$49",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$5",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$50",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 1.5,
+        "ps_um": 5.3,
+        "pd_um": 10.6
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$6",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$7",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$8",
+      "class": "nfet",
+      "nets": {
+        "s": "D",
+        "g": "G",
+        "d": "S",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    },
+    {
+      "name": "$9",
+      "class": "nfet",
+      "nets": {
+        "s": "S",
+        "g": "G",
+        "d": "D",
+        "b": "S"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 5.0,
+        "as_um2": 0.75,
+        "ad_um2": 0.75,
+        "ps_um": 5.3,
+        "pd_um": 5.3
+      },
+      "instance_path": []
+    }
+  ],
+  "nets": [
+    {
+      "name": "D",
+      "pin": true,
+      "device_count": 50,
+      "structural_id": null,
+      "net_id": 3,
+      "pin_index": 0,
+      "label_positions_um": [
+        {
+          "text": "D",
+          "x_um": 42.64,
+          "y_um": 3.445
+        }
+      ]
+    },
+    {
+      "name": "G",
+      "pin": true,
+      "device_count": 50,
+      "structural_id": null,
+      "net_id": 1,
+      "pin_index": 1,
+      "label_positions_um": [
+        {
+          "text": "G",
+          "x_um": 42.64,
+          "y_um": 1.285
+        }
+      ]
+    },
+    {
+      "name": "S",
+      "pin": true,
+      "device_count": 100,
+      "structural_id": null,
+      "net_id": 4,
+      "pin_index": 2,
+      "label_positions_um": [
+        {
+          "text": "S",
+          "x_um": 0.1,
+          "y_um": 2.095
+        }
+      ]
+    }
+  ],
+  "warnings": [
+    "deck 'sky130' declares MOS flavour 'lvt' scoped by marker layer 125/44, but that layer has no shapes in the layout; every MOS device binds to the deck's default flavour",
+    "1 layer (95/20) carrying 1 shape is outside 'sky130' deck's connectivity graph -- this geometry is invisible to extraction, so a net routed only through it extracts as multiple disconnected nets instead of one, which will silently mismatch a downstream `klt lvs` reference netlist -- see ignored_layers[] for the full per-layer shape counts. See docs/cli/extract.md's 'ignored_layers' field documentation."
+  ],
+  "black_box_regions": [],
+  "abstracted_cells": [],
+  "unmodelled_poly": [],
+  "merged_net_labels": [],
+  "split_net_labels": [],
+  "voltage_domain_warnings": [],
+  "missing_flavour_markers": [
+    {
+      "deck": "sky130",
+      "flavour": "lvt",
+      "marker": "125/44"
+    }
+  ],
+  "unsupported_devices": [],
+  "resistor_bend_approximations": [],
+  "unbiased_pmos_body_nets": [],
+  "single_terminal_nets": [],
+  "dead_metal": [],
+  "dead_metal_omitted": false,
+  "dead_metal_summary": {
+    "clusters": 0,
+    "shapes": 0,
+    "area_um2": 0.0,
+    "by_layer": []
+  },
+  "matched_device_groups": [],
+  "def_pin_promotion": null,
+  "pin_renames": null,
+  "rename_declared_pins": false,
+  "declared_pins": null,
+  "def_pins": null,
+  "label_layers": null,
+  "device_models": null,
+  "probes": [],
+  "pdk": {
+    "variant": "sky130A",
+    "root": {
+      "path": null,
+      "scope": "external"
+    },
+    "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+  },
+  "provenance": {
+    "klt_version": "0.10.10",
+    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
+    "klt_reinstall_spec": "klayout-tools==0.10.10",
+    "klayout_version": "0.30.14",
+    "pdk": {
+      "name": "sky130A",
+      "source": "search root: ~/.ciel",
+      "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+      "install": {
+        "sha256": "655ebdc75356ff8fc848a3238e6216453dfa3bbcbd8caa34ae4f3298156abeb8",
+        "version": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+        "via": "artifact-broker",
+        "synced": "2026-11-23T07:17:37Z"
+      },
+      "store_layout": "manager_family"
+    },
+    "deck": {
+      "name": "sky130",
+      "content_hash": "sha256:293a797ec83ffe99843aefb706a2af006bb4a99ebb918687cc7f4ada0c7fa257",
+      "released": true
+    },
+    "input": {
+      "content_hash": "sha256:03d41f87d2b584e1c3964922dcf73294e5b9be84afa1b1316c9eba2d507119c0",
+      "role": "layout"
+    },
+    "klayout_version_mismatch": false
+  },
+  "parasitics": null,
+  "spef_path": null,
+  "spef_content_hash": null,
+  "spef_sha256": null,
+  "subcircuit": null,
+  "metrics": {
+    "extract__device__count": 50,
+    "extract__net__count": 3,
+    "extract__pin__count": 3
+  },
+  "timing": {
+    "stages": {
+      "read_layout": 0.001,
+      "l2n_extract_netlist": 0.023,
+      "region_preparation": 0.023,
+      "netlist_postprocess": 0.022,
+      "device_extraction": 0.0,
+      "diagnostics": 0.0,
+      "unsupported_devices": 0.0,
+      "unmodeled_marker_diagnostic": 0.0,
+      "netlist_spellings": 0.001,
+      "netlist_write": 0.014,
+      "netlist_hash": 0.0,
+      "netlist_normalized_hash": 0.001
+    },
+    "total_seconds": 0.162,
+    "unattributed_seconds": 0.078
+  }
+}
