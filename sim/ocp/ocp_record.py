@@ -7,6 +7,7 @@ import datetime as _dt
 import gzip
 import hashlib
 import json
+import math
 import subprocess
 
 from harness import powerstage
@@ -35,11 +36,13 @@ def aggregate_excursions(points: list[dict]) -> list[dict]:
         for e in p["excursions"]:
             key = (e["run"], e["inst"].split("_", 1)[1], e["device"], e["pair"])
             w = worst.setdefault(key, {"run": key[0], "inst": key[1], "device": key[2], "pair": key[3],
-                                       "min_v": e["min_v"], "max_v": e["max_v"], "max_time_outside_s": 0.0,
-                                       "points": set()})
+                                       "min_v": e["min_v"], "max_v": e["max_v"], "max_time_outside_s": None,
+                                       "past_limit_v": 0.0, "points": set()})
             w["min_v"] = min(w["min_v"], e["min_v"])
             w["max_v"] = max(w["max_v"], e["max_v"])
-            w["max_time_outside_s"] = max(w["max_time_outside_s"], e["time_outside_s"] or 0.0)
+            if e["time_outside_s"] is not None:
+                w["max_time_outside_s"] = max(w["max_time_outside_s"] or 0.0, e["time_outside_s"])
+            w["past_limit_v"] = max(w["past_limit_v"], e["past_limit_v"])
             w["points"].add(r.point_id(p["corner"], p["temp"], p["vin"]))
     out = []
     for w in worst.values():
@@ -48,8 +51,33 @@ def aggregate_excursions(points: list[dict]) -> list[dict]:
     return sorted(out, key=lambda w: (w["device"], w["pair"], w["inst"], w["run"]))
 
 
+def finite(x):
+    """Copy of ``x`` with non-finite numbers as ``None`` (JSON ``null``)."""
+    if isinstance(x, dict):
+        return {k: finite(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [finite(v) for v in x]
+    return None if isinstance(x, float) and not math.isfinite(x) else x
+
+
+def check_simulator(reports: dict, logs: list[dict], pins: dict) -> None:
+    """Refuse publication unless every unit that supplied a measurement ran the
+    pinned simulator and PDK. A killed unit with no measurement is not checked."""
+    used = [entry for group in logs for entry in group.values() if r.values(entry["log"])]
+    for name, rep in reports.items():
+        units = [u for u in rep.get("units", [])
+                 if any(e["log"] and e.get("job") == name and e.get("unit") == u["id"] for e in used)]
+        if not units:
+            continue
+        drifts = powerstage.batch_environment({**rep, "units": units}, pins)[2]
+        bad = [f"{d.tool}: {d.found} (pinned {d.pinned})" for d in drifts if d.tool != "python"]
+        if bad:
+            raise SystemExit(f"fleet job {name!r} is off the toolchain pins, not publishing: {'; '.join(bad)}")
+
+
 def write(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_logs, pl_logs,
-          predicted, reports, files) -> None:
+          predicted, reports, files, commands=None, supersedes=None) -> None:
+    check_simulator(reports, [st_logs, mc_logs, pl_logs], pins)
     points = []
     for p in grid:
         res = r.analyze_point(*p, st[p], dy.get(p))
@@ -77,18 +105,19 @@ def write(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_l
     for pid, pred in predicted.items():
         got = r.values(pl_logs[pid]["log"]).get("i_trip")
         nom = next(st[p] for p in grid if r.point_id(*p) == pid).get("i_trip")
-        if nom is None:
-            continue
+        known = got is not None and pred is not None and nom is not None
         planted.append({"point": pid, "nominal_a": nom, "predicted_a": pred, "planted_a": got,
-                        "error_frac": None if got is None else got / pred - 1,
-                        "within_3pct": got is not None and abs(got / pred - 1) <= 0.03 and got < nom})
+                        "error_frac": got / pred - 1 if known else None,
+                        "within_3pct": abs(got / pred - 1) <= 0.03 and got < nom if known else None})
 
     envs = {}
     for name, rep in reports.items():
         provenance, ngspice, drifts = powerstage.batch_environment(rep, pins)
         remote = (rep.get("environment") or {}).get("remote") or {}
         envs[name] = {"pdk": provenance, "ngspice": ngspice, "job_id": remote.get("job_id"),
-                      "instance_type": remote.get("instance_type"),
+                      "instance_type": remote.get("instance_type"), "state": remote.get("state"),
+                      "units": len(rep.get("units", [])),
+                      "units_passed": sum(u["status"] == "pass" for u in rep.get("units", [])),
                       "drift": [f"{d.tool}: {d.found} (pinned {d.pinned})" for d in drifts]}
         (bundle / f"klt-sim-report-{name}.json.gz").write_bytes(
             gzip.compress(json.dumps(rep, indent=1).encode(), mtime=0))
@@ -111,8 +140,10 @@ def write(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_l
             "git": git, "klt": klt, "environments": envs,
             "netlist_sha256": {n: _sha(t) for n, t in files.items()},
             "assumptions": {"iref_a": r.IREF_A, "ibias_a": r.IBIAS_A, "iref_tol_frac": r.IREF_TOL},
-            "points": points, "mismatch": mc, "planted": planted, "excursions": exc}
-    (bundle / "results.json").write_text(json.dumps(data, indent=1) + "\n")
+            "points": points, "mismatch": mc, "planted": planted, "excursions": exc,
+            "commands": commands or ["python3 sim/ocp/run_ocp.py"], "supersedes": supersedes}
+    data = finite(data)
+    (bundle / "results.json").write_text(json.dumps(data, indent=1, allow_nan=False) + "\n")
 
     records = r.EXPERIMENT / "records"
     records.mkdir(exist_ok=True)
@@ -142,20 +173,22 @@ def render(d: dict, args) -> str:
         "converter, no series-inductor current or §0.2 bias inductor, no inductor peak, no latch or gate driver), "
         "so it is **not an `OCP` grade**. Trip currents are main PMOS source current.",
         "",
-        f"**Completeness**: {done} of {len(pts)} point units completed; only {with_dyn} have the dynamic "
-        "measurements (delay, blanking, false trip, above-trip pulses). The first fleet job (one combined deck "
-        f"per point) was killed at the fleet's 3600 s job ceiling with {with_dyn} points finished. "
-        + ("A second job ran the other points static-only (same ramp and netlist) and the planted error. "
-           if "static-supplement" in d["environments"] else
-           "A static-only retry did not get fleet capacity in time, so those points, the mismatch cells and "
-           "the planted error have **no result**. ")
-        + "The first job's killed units report no engine version, which shows below as an `unknown` drift. **Delay and blanking "
-        f"are not measured at the other {len(pts) - with_dyn} points**"
-        " (missing: see `results.json`, `dynamic` empty).",
+        f"**Completeness**: {done} of {len(pts)} point units completed; {with_dyn} have the dynamic "
+        f"measurements (delay, blanking, false trip, above-trip pulses); "
+        f"{sum('trip_mean_a' in m for m in d['mismatch'])} of {len(d['mismatch'])} mismatch cells and "
+        f"{sum(p['planted_a'] is not None for p in d['planted'])} of {len(d['planted'])} planted-error points "
+        "have a result. "
+        + " ".join(f"Fleet job `{n}` ended `{e['state']}` with {e['units_passed']} of {e['units']} units passed."
+                   for n, e in d["environments"].items())
+        + " Missing values are `null` in `results.json`. A killed unit reports no engine version, which "
+        "shows below as an `unknown` drift; publication checks the units that supplied measurements.",
+        *(["", f"**Supersedes**: `{d['supersedes']}` (kept unchanged). This record corrects its processing: "
+           "it adds the above-trip pulse delays to the timing budget, withdraws its `static_current_a` values "
+           "(sampled on the shared VIN source under the dynamic loads; now `null`, not re-measured), writes "
+           "valid JSON and lists excursions against the spec 0.6 limits without the 10 mV allowance."]
+          if d.get("supersedes") else []),
         "", "## Command and provenance", "",
-        "```", "python3 sim/ocp/run_ocp.py            # job 1", "python3 sim/ocp/supplement.py static <job 1 workspace>   # not completed: no capacity",
-        "python3 sim/ocp/supplement.py mc <job 1 workspace>       # not completed: no capacity",
-        "python3 sim/ocp/merge.py <job 1 workspace> - -   # what wrote this record", "```", "",
+        "```", *d["commands"], "```", "",
         f"- klt on the submitting host: `{d['klt']}`",
     ]
     for name, e in d["environments"].items():
@@ -217,7 +250,7 @@ def render(d: dict, args) -> str:
             "Origin: main PMOS current crossing that point's static trip current. End: `OC` crossing VIN/2. "
             "\"Left\" is 50 ns minus this delay, for latch, level shift, driver and time to the inductor peak. "
             "A negative delay means `OC` led the static level.", "",
-            "| slope A/µs | measured / 60 | delay ns | left of 50 ns (worst to best) | "
+            "| slope A/µs or pulse | measured / 60 | delay ns | left of 50 ns (worst to best) | "
             "sense differential crossing after origin ns | main current at OC A |", "|---|---|---|---|---|---|"]
     dyn = [p["dynamic"] for p in pts if p["dynamic"]]
     for k, slope in r.RAMPS.items():
@@ -227,6 +260,16 @@ def render(d: dict, args) -> str:
                    f"{_rng([x['left_of_50ns_s'] for x in rows], 1e9, 2)} | "
                    f"{_rng([x['sense_cross_after_origin_s'] for x in rows], 1e9, 2)} | "
                    f"{_rng([x['i_at_oc_a'] for x in rows])} |")
+    for k, amps in r.ABOVE.items():
+        delays = [x[k]["oc_from_crossing_s"] for x in dyn]
+        out.append(f"| pulse {amps} A | {sum(x is not None for x in delays)} | {_rng(delays, 1e9, 2)} | "
+                   f"{_rng([None if x is None else 50e-9 - x for x in delays], 1e9, 2)} | -- | -- |")
+    over50 = [x[k]["oc_from_crossing_s"] for x in dyn for k in r.ABOVE
+              if (x[k]["oc_from_crossing_s"] or 0) > 50e-9]
+    out += ["", "Pulse rows cross the static trip current **during blanking**, so their delay includes the rest "
+            f"of the blanking time. {len(over50)} pulse results exceed 50 ns before latch and driver"
+            + (f" (worst left: {(50e-9 - max(over50)) * 1e9:.2f} ns)" if over50 else "")
+            + ". The ramp rows apply only to crossings after blanking. The integrated `OCP` grade stays open."]
     early = [p for p in pts if p["dynamic"] and any(
         (p["dynamic"][k]["early_oc_v"] or 0) > 0.1 * p["vin"] for k in r.RAMPS)]
     out += ["", f"Points where `OC` was already high before a fast ramp started: {len(early)}.",
@@ -248,8 +291,9 @@ def render(d: dict, args) -> str:
             "trip level is above the pulse current (see the trip table).",
             "", "## Signed device windows (spec §0.6) and SW", "",
             f"VDS, VGS and VBS of every MOS instance, drawn terminals, all four transient classes at all points, "
-            f"through switching edges; excursions beyond {r.NOISE_V * 1000:.0f} mV listed (worst over points and "
-            "instances). Dynamic-class coverage is only the points with dynamic measurements; static-only points "
+            f"through switching edges; every excursion past the spec limit is listed (worst over points and "
+            f"instances), and those within {r.MARGINAL_V * 1000:.0f} mV are flagged `marginal`: observed, but "
+            "not convergence-checked. A duration of `--` was not measured. Dynamic-class coverage is only the points with dynamic measurements; static-only points "
             "cover the slow ramp and its turn-on edge. No `*_01v8` device is in either netlist (the script refuses one). MIM capacitor voltage "
             "is not in §0.6 and is bounded by VIN."]
     over = []
@@ -267,11 +311,13 @@ def render(d: dict, args) -> str:
                 f"{wrong[1]:.2f} V ({wrong[2]['device']} {wrong[2]['pair']}). `xls` VDS below 0 V is the body-diode "
                 "stand-in conducting. **`VABS` is open**: these are listed, not dispositioned."]
     if d["excursions"]:
-        out += ["", "| device | pair | instance | run | min V | max V | longest time outside ns | points |",
-                "|---|---|---|---|---|---|---|---|"]
+        out += ["", "| device | pair | instance | run | min V | max V | past limit mV | longest time outside ns | points |",
+                "|---|---|---|---|---|---|---|---|---|"]
         for e in d["excursions"]:
-            out.append(f"| {e['device']} | {e['pair']} | {e['inst']} | {e['run']} | {e['min_v']:.2f} | "
-                       f"{e['max_v']:.2f} | {e['max_time_outside_s'] * 1e9:.1f} | {e['points']} |")
+            flag = " marginal" if e["past_limit_v"] <= r.MARGINAL_V else ""
+            out.append(f"| {e['device']} | {e['pair']} | {e['inst']} | {e['run']} | {e['min_v']:.3f} | "
+                       f"{e['max_v']:.3f} | {e['past_limit_v'] * 1e3:.3f}{flag} | "
+                       f"{_f(e['max_time_outside_s'], 1e9, 1)} | {e['points']} |")
     else:
         out += ["", "No excursion."]
 
@@ -305,7 +351,9 @@ def render(d: dict, args) -> str:
             "finger)/R_on from the nominal run; the trip must move down and land within 3 %.", "",
             "| point | nominal A | predicted A | planted A | error % | within |", "|---|---|---|---|---|---|"]
     for p in d["planted"]:
-        out.append(f"| {p['point']} | {p['nominal_a']:.3f} | {p['predicted_a']:.3f} | {_f(p['planted_a'])} | "
-                   f"{_f(p['error_frac'], 100, 2)} | {'not run' if p['planted_a'] is None else 'yes' if p['within_3pct'] else 'NO'} |")
+        verdict = ("not run" if p["planted_a"] is None else "prediction unavailable (no nominal)"
+                   if p["within_3pct"] is None else "yes" if p["within_3pct"] else "NO")
+        out.append(f"| {p['point']} | {_f(p['nominal_a'])} | {_f(p['predicted_a'])} | {_f(p['planted_a'])} | "
+                   f"{_f(p['error_frac'], 100, 2)} | {verdict} |")
     out.append("")
     return "\n".join(out)

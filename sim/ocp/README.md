@@ -22,6 +22,7 @@ measurements in one ngspice run) took 12 to 13 minutes per unit on a loaded
 Only 32 of the 60 points completed. `supplement.py` (static-only units for the
 rest, the planted error and the mismatch cells) did not get fleet capacity in
 time, so it has produced no evidence yet. `merge.py` writes a record from a
-first run's workspace plus any supplement workspaces. A future full run should
+first run's workspace plus any supplement workspaces, or reprocesses a
+published bundle (`--from-record`), always under a fresh ID. A future full run should
 put the static and dynamic parts in separate units, set `num_threads=1`, and
 split the request with `batch.max_units_per_job`.

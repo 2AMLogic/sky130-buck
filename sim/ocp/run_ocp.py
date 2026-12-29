@@ -44,6 +44,7 @@ TEMPS = (-40.0, 27.0, 125.0)
 VINS = (3.0, 3.3, 5.0, 5.5)
 MC_CORNERS = ("tt", "ss", "ff")
 MC_VIN = 3.3
+PLANT_POINTS = (("tt", 27.0, 3.3), ("ss", 125.0, 3.0), ("ff", -40.0, 5.5))
 
 #: Assumed external references (ideal sources in the bench).
 IREF_A = 26e-6          # trip reference input, mirrored 1:10 on die
@@ -60,8 +61,11 @@ WINDOWS = {
     "pfet_g5v0d10v5": {"vds": (-11.0, 0.0), "vgs": (-5.5, 0.0), "vbs": (0.0, 5.5)},
     "nfet_g5v0d10v5": {"vds": (0.0, 11.0), "vgs": (0.0, 5.5), "vbs": (-5.5, 0.0)},
 }
-#: Excursions smaller than this are numerical noise around a 0 V bound.
-NOISE_V = 0.01
+#: Float round-off only; spec 0.6 limits are otherwise compared as written.
+ROUNDOFF_V = 1e-9
+#: Allowance built into the ``__tout`` duration of record 20261229-134016-b1824ec
+#: and earlier logs. Excursions within it are flagged, not dropped.
+MARGINAL_V = 0.01
 SW_WINDOW = (-1.0, 6.5)
 NGSPICE_INIT = powerstage.NGSPICE_INIT
 MID = "sky130_fd_pr__"
@@ -109,10 +113,10 @@ def stress_cards(inst: str, ports: list[str], devices: list[dict], nets: dict[st
                 f"let w = time*0 + {volt(hi)} - {volt(lo)}",
                 f"let m_{key}__min = minimum(w)",
                 f"let m_{key}__max = maximum(w)",
-                f"let o = (w gt {high + NOISE_V}) + (w lt {low - NOISE_V})",
+                f"let o = (w gt {high + ROUNDOFF_V}) + (w lt {low - ROUNDOFF_V})",
                 "let q = integ(o)",
-                f"let m_{key}__tout = q[length(q)-1]",
-                f"print m_{key}__min m_{key}__max m_{key}__tout",
+                f"let m_{key}__tlim = q[length(q)-1]",
+                f"print m_{key}__min m_{key}__max m_{key}__tlim",
             ]
     return cards
 
@@ -135,15 +139,16 @@ def header(title: str, corner: str, temp: float, vin: float, includes: tuple[str
     ]
 
 
-def instance(k: str, hg_pwl: str, load_pwl: str) -> list[str]:
-    """One main half bridge (LS off) with its own sense/comparator."""
+def instance(k: str, hg_pwl: str, load_pwl: str, supply: str = "vin") -> list[str]:
+    """One main half bridge (LS off) with its own sense/comparator. ``supply``
+    feeds the sense/comparator and its references."""
     return [
         f"Vhp_{k} vin vinm_{k} 0",
         f"Vhg_{k} hg_{k} 0 {hg_pwl}",
         f"Xhb_{k} vinm_{k} sw_{k} hg_{k} 0 0 half_bridge",
-        f"Ir_{k} vin iref_{k} {IREF_A}",
-        f"Ib_{k} vin ibias_{k} {IBIAS_A}",
-        f"Xo_{k} vin sw_{k} hg_{k} sgon iref_{k} ibias_{k} oc_{k} 0 ocp",
+        f"Ir_{k} {supply} iref_{k} {IREF_A}",
+        f"Ib_{k} {supply} ibias_{k} {IBIAS_A}",
+        f"Xo_{k} {supply} sw_{k} hg_{k} sgon iref_{k} ibias_{k} oc_{k} 0 ocp",
         f"Dfw_{k} 0 sw_{k} dfw",
         f"Iload_{k} sw_{k} 0 {load_pwl}",
     ]
@@ -193,7 +198,10 @@ def point_deck(corner, temp, vin, includes, ocp, hb, dynamic: bool = True) -> st
     t0, i0, i1 = 2e-6, 0.2, 2.0
     t1 = t0 + (i1 - i0) / SLOPE_STATIC
     lines = header("trip point", corner, temp, vin, includes)
-    lines += instance(k, hg([(1e-6, None)]), f"PWL(0 {i0} {t0} {i0} {t1:.6g} {i1})")
+    # Dedicated 0 V probe: standing current of this fixture only, not of the
+    # loaded dynamic copies that share VIN.
+    lines.append("Viq vin vina_st 0")
+    lines += instance(k, hg([(1e-6, None)]), f"PWL(0 {i0} {t0} {i0} {t1:.6g} {i1})", supply="vina_st")
     if dynamic:
         lines += dyn_circuit()
     lines += [".control", "set numdgt=10", f"tran 50n {t1:.6g} 0 50n"] + probe_lets(k)
@@ -210,7 +218,7 @@ def point_deck(corner, temp, vin, includes, ocp, hb, dynamic: bool = True) -> st
     lines += [f"let m_raw_start = v(xo_{k}.raw)[length(v(xo_{k}.raw))-1]",
               f"meas tran m_oc_start FIND v(oc_{k}) AT=1.9u",
               f"meas tran m_blank_t WHEN v(xo_{k}.blankok)={half} rise=1 td=0.9u",
-              "meas tran m_i_q FIND i(vvin) AT=0.9u",
+              "meas tran m_i_q_st FIND i(viq) AT=0.9u",
               "print m_raw_start"]
     if dynamic:
         lines += stress_all(k, ocp, hb)
@@ -345,7 +353,7 @@ def submit(decks: dict[str, str], files: dict[str, str], work: Path, tag: str, t
         for stream in ("stdout", "stderr"):
             if unit.get(stream) and (unit_dir / Path(unit[stream]).name).is_file():
                 log += (unit_dir / Path(unit[stream]).name).read_text(errors="replace") + "\n"
-        logs[unit["id"]] = {"status": unit["status"], "log": log}
+        logs[unit["id"]] = {"status": unit["status"], "log": log, "job": "all", "unit": unit["id"]}
     missing = set(decks) - set(logs)
     if missing:
         raise SystemExit(f"{tag}: no result for {sorted(missing)}")
@@ -381,7 +389,8 @@ def analyze_point(corner, temp, vin, st: dict, dy: dict | None) -> dict:
         {"i_a": a, "d_v": st.get(f"tf{n}_d"), "vsd_main_v": st.get(f"tf{n}_vm"), "vsd_sense_v": st.get(f"tf{n}_vs")}
         for n, a in enumerate(TRANSFER_A)]
     s["blank_from_hg_s"] = st["blank_t"] - 1.0025e-6 if "blank_t" in st else None
-    s["static_current_a"] = abs(st.get("i_q", float("nan")))
+    # ``i_q`` of older logs sampled the shared VIN source: not a standing current.
+    s["static_current_a"] = abs(st["i_q_st"]) if math.isfinite(st.get("i_q_st", math.nan)) else None
     if dy is None:
         return res
     d = res["dynamic"]
@@ -416,25 +425,48 @@ def run_of(inst: str) -> str:
 
 
 def excursions(vals: dict, vin: float) -> list[dict]:
-    """Out-of-window device terminals (and SW) in one deck's results."""
+    """Out-of-window device terminals (and SW) in one deck's results.
+
+    A ``__tlim`` duration is time past the spec limit. A ``__tout`` duration
+    (older logs) is time past the limit plus ``MARGINAL_V``, so zero there
+    means the duration past the limit itself is unknown."""
     found = []
     for key, v in vals.items():
         parts = key.split("__")
-        if parts[0] != "s" or parts[-1] != "tout":
+        if parts[0] != "s" or parts[-1] not in ("tlim", "tout"):
             continue
-        _, inst, dev, pair, _ = parts
+        _, inst, dev, pair, kind = parts
         base = "s__" + "__".join((inst, dev, pair))
         lo, hi = vals[base + "__min"], vals[base + "__max"]
         flavor = "nfet_g5v0d10v5" if dev_flavor(dev) == "n" else "pfet_g5v0d10v5"
         low, high = WINDOWS[flavor][pair]
-        if lo < low - NOISE_V or hi > high + NOISE_V:
+        past = max(low - lo, hi - high)
+        if past > ROUNDOFF_V:
             found.append({"run": run_of(inst), "inst": inst, "device": dev, "pair": pair, "min_v": lo, "max_v": hi,
-                          "time_outside_s": v})
+                          "past_limit_v": past, "marginal": past <= MARGINAL_V,
+                          "time_outside_s": None if kind == "tout" and v == 0 else v})
     for key, v in vals.items():
         if key.endswith("__swmin") and v < SW_WINDOW[0] or key.endswith("__swmax") and v > SW_WINDOW[1]:
-            found.append({"run": run_of(key.split("__")[1]), "inst": key.split("__")[1], "device": "SW node", "pair": "sw", "min_v": v,
-                          "max_v": v, "time_outside_s": None})
+            k = key.split("__")[1]
+            past = max(SW_WINDOW[0] - v, v - SW_WINDOW[1])
+            found.append({"run": run_of(k), "inst": f"sw_{k}", "device": "SW node", "pair": "sw", "min_v": v,
+                          "max_v": v, "past_limit_v": past, "marginal": past <= MARGINAL_V,
+                          "time_outside_s": None})
     return found
+
+
+def planted_predictions(st: dict) -> dict[str, float | None]:
+    """Predicted trip of each planted point; ``None`` if its nominal run has none."""
+    predicted: dict[str, float | None] = {}
+    for p in PLANT_POINTS:
+        s = st.get(p, {})
+        if not all(n in s for n in ("i_trip", "vm_trip", "vs_trip")):
+            predicted[point_id(*p)] = None
+            continue
+        # offset current: the part of the trip level the sense ratio does not scale
+        i_os = (s["vm_trip"] - s["vs_trip"]) / (s["vm_trip"] / s["i_trip"])
+        predicted[point_id(*p)] = (s["i_trip"] - i_os) / 2 + i_os
+    return predicted
 
 
 _FLAVOR: dict[str, str] = {}
@@ -531,7 +563,7 @@ def record_run(args) -> int:
 
         # One request for everything, so the run waits for fleet capacity once.
         # The planted error's prediction is written before anything is submitted.
-        plant_points = [("tt", 27.0, 3.3), ("ss", 125.0, 3.0), ("ff", -40.0, 5.5)]
+        plant_points = PLANT_POINTS
         (bundle / "planted-prediction.json").write_text(json.dumps(
             {"written_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(), "plant": "XSENSE m=1 -> m=2",
              "prediction": "I_planted = (I_nom - I_os)/2 + I_os, I_os = (VSD_main - VSD_finger)/Ron_main of the "
@@ -551,12 +583,7 @@ def record_run(args) -> int:
         st = {p: values(st_logs[point_id(*p)]["log"]) for p in grid}
         dy = {p: st[p] for p in grid if "i_trip" in st[p]}
 
-        predicted = {}
-        for p in plant_points:
-            s = st[p]
-            # offset current: the part of the trip level the sense ratio does not scale
-            i_os = (s["vm_trip"] - s["vs_trip"]) / (s["vm_trip"] / s["i_trip"])
-            predicted[point_id(*p)] = (s["i_trip"] - i_os) / 2 + i_os
+        predicted = planted_predictions(st)
 
         write_record(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_logs,
                      pl_logs, predicted, reports, files)
