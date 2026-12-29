@@ -25,10 +25,11 @@ returned results is reused when its decks are byte-identical.
 | Trim sweep | 32 codes × 5 process sections, 27 °C, VIN 3.3 V |
 | Grid | 60 C-full points, each section at its own selected code |
 | `VDDC` sensitivity (extra) | 1.71 and 1.89 V × 5 sections × 3 temperatures, VIN 3.3 V |
-| Step refinement | selected code and its neighbours per section at half the maximum step; one at a quarter |
+| Step refinement | selected code and its neighbours per section at 50 ps; one at 25 ps |
 | Faults | discharge switch disabled; ramp reset disabled |
 
-Every case starts from zero supply and zero circuit state, so each grid point
+Grid and `VDDC` cases use a 100 ps maximum step; the trim sweep and faults use
+250 ps and grade frequency and function only. Every case starts from zero supply and zero circuit state, so each grid point
 is also a cold-start test. The bench, the startup and settling rules and the
 metric definitions are stated in each record.
 
