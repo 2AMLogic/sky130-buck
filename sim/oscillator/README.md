@@ -4,6 +4,10 @@ Standalone simulation of [`design/oscillator`](../../design/README.md#oscillator
 for the 2.0 MHz target tier. It is design-stage evidence: `FSW` and `TRIM-F`
 stay Proposed and no spec row is graded.
 
+**Status: no record yet.** The fleet refused the trim-sweep job for capacity
+on 2026-12-29 (`batch_concurrency_cap`, then `batch_no_capacity` on the shared
+vCPU budget), so the sweeps of issue #42 have not been run.
+
 ## Run
 
 From `sim/`, with the pinned PDK and ngspice:

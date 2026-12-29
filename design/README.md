@@ -93,8 +93,9 @@ the ranges it reaches, the costs of this size and the alternatives not committed
 
 ## Oscillator and PWM ramp (issue #42): design note
 
-Characterization: [`sim/oscillator/`](../sim/oscillator/README.md). `FSW`
-and `TRIM-F` stay Proposed.
+Characterization bench: [`sim/oscillator/`](../sim/oscillator/README.md).
+**No characterization record exists yet**, so nothing below is evidence about
+the trim range, PVT drift or startup. `FSW` and `TRIM-F` stay Proposed.
 
 ### Interface
 
@@ -103,7 +104,7 @@ and `TRIM-F` stay Proposed.
 | `VDDC` | in | 1.8 V control rail: oscillator, comparator, logic and trim switches. |
 | `VIN` | in | The die-side input supply. It feeds only the ramp resistor `XRR`. |
 | `VGND` | in/out | Die ground. Every return, the ramp capacitor included, goes here. |
-| `CLK` | out | 0 to `VDDC`, one short high pulse (about 9 ns) per period. |
+| `CLK` | out | 0 to `VDDC`, one short high pulse (about 8 ns) per period. |
 | `RAMP` | out | Sawtooth referred to `VGND`, about 0.1 × `VIN` high; held near 0 V just after `CLK`. |
 | `B0`..`B4` | in | Trim code, `VDDC` logic, `B0` the least significant. A higher code is a higher frequency. |
 
@@ -144,9 +145,9 @@ There is no enable: the block runs whenever `VDDC` is up, and `RAMP` follows
   temperature coefficients have no effect. A temperature claim built on it
   would be false.
 - **Process sensitivity.** The library ties the narrow poly resistor's width
-  to the MOS corner's poly CD, so frequency moves by about ±3 % between
-  `ss` and `ff` even with the R/C sections typical. See the record for what
-  that does to the trim endpoints.
+  to the MOS corner's poly CD. Design probes of an earlier revision moved by
+  about ±3 % between `ss` and `ff` with the R/C sections typical, enough to
+  miss a trim endpoint on those sections. The sweep has to confirm this.
 
 ### Assumptions and bench loading
 
