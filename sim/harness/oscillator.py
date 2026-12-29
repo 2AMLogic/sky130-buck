@@ -389,7 +389,16 @@ def submit(cases: list[dict], netlists: dict[str, str], devices: list[dict], wor
            name: str, capacity_wait_s: int) -> tuple[dict[str, dict], dict]:
     """One ``klt sim`` decks job; returns raw unit results and the report."""
     deck_dir = workspace / name / "decks"
-    deck_dir.mkdir(parents=True)
+    deck_dir.mkdir(parents=True, exist_ok=True)
+    wanted = {f"{c['id']}.spice": compose(c, f"oscillator{'_' + c['fault'] if c['fault'] else ''}.spice", devices,
+                                          "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice")
+              for c in cases} | netlists
+    collected = workspace / name / "report.json"
+    if collected.is_file() and "units" in json.loads(collected.read_text()):
+        # --resume: reuse a finished job only if every input is byte-identical.
+        if any(not (deck_dir / f).is_file() or (deck_dir / f).read_text() != t for f, t in wanted.items()):
+            raise BenchError(f"cannot resume {name}: its decks differ from this run's")
+        return _collect(json.loads(collected.read_text()), deck_dir, workspace / name / "out")
     for fname, text in netlists.items():
         (deck_dir / fname).write_text(text)
     lib = "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
@@ -414,7 +423,10 @@ def submit(cases: list[dict], netlists: dict[str, str], devices: list[dict], wor
     (workspace / name / "klt.stdout").write_text(proc.stdout)
     if proc.returncode not in (0, 3, 4):
         raise BenchError(f"klt sim exited {proc.returncode}:\n{(proc.stdout + proc.stderr)[-4000:]}")
-    report = json.loads(proc.stdout)
+    return _collect(json.loads(proc.stdout), deck_dir, outdir)
+
+
+def _collect(report: dict, deck_dir: Path, outdir: Path) -> tuple[dict[str, dict], dict]:
     units = {}
     for unit in report.get("units", []):
         unit_dir = outdir / unit["id"]
@@ -695,7 +707,7 @@ def _excerpt(path: Path, out: Path) -> None:
 
 
 def run(*, quick: bool = False, capacity_wait_s: int = 600, workdir: str | None = None,
-        allow_toolchain_drift: bool = False, out=None) -> int:
+        allow_toolchain_drift: bool = False, resume: str | None = None, out=None) -> int:
     """``quick`` runs one local nominal point and writes nothing. Otherwise
     the two fleet jobs run and a record is written. Exit 0: recorded, every
     non-fault case passed its assertions and both faults were caught; 1: a
@@ -717,7 +729,7 @@ def run(*, quick: bool = False, capacity_wait_s: int = 600, workdir: str | None 
         return 2
     parent = Path(workdir) if workdir else EXPERIMENT_DIR / "_build"
     parent.mkdir(parents=True, exist_ok=True)
-    workspace = Path(tempfile.mkdtemp(prefix="osc-", dir=parent))
+    workspace = Path(resume).resolve() if resume else Path(tempfile.mkdtemp(prefix="osc-", dir=parent))
     print(f"scratch workspace: {workspace}", file=out, flush=True)
     if quick:
         c = case("grid", "tt", 27.0, 3.3, 16)

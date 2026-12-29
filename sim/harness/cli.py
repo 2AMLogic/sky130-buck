@@ -580,7 +580,7 @@ def cmd_erroramp_offset(args: argparse.Namespace) -> int:
 def cmd_oscillator(args: argparse.Namespace) -> int:
     """Characterize the design/ oscillator and PWM ramp (sim/oscillator/)."""
     return oscillator_mod.run(quick=args.quick, capacity_wait_s=args.wait_for_capacity, workdir=args.workdir,
-                              allow_toolchain_drift=args.allow_toolchain_drift)
+                              allow_toolchain_drift=args.allow_toolchain_drift, resume=args.resume)
 
 
 def cmd_powerstage(args: argparse.Namespace) -> int:
@@ -721,6 +721,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_osc.add_argument("--wait-for-capacity", type=int, default=600, help="seconds to wait for fleet capacity")
     p_osc.add_argument("--workdir", help="scratch parent (default: sim/oscillator/_build/)")
     p_osc.add_argument("--allow-toolchain-drift", action="store_true")
+    p_osc.add_argument("--resume", help="scratch workspace of an interrupted run; finished jobs are reused")
     p_osc.set_defaults(func=cmd_oscillator)
 
     p_ps = sub.add_parser("powerstage", help="characterize the design/ half bridge "
