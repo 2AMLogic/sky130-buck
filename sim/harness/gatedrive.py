@@ -4,9 +4,9 @@ over the buck's C-full grid and a set of inductor-like load currents.
 BLOCK-SPECIFIC EXTENSION of the generic core (README.md, "Extension
 points"). One deck is one PVT point at one load current; the decks are
 composed here and transported by ``klt sim`` (a ``decks`` request) or run by
-the local ngspice for a single-point probe. Each deck measures the power
-FETs' corner thresholds (DC), then two switching periods (transient), and
-prints the signed terminal extrema of every MOS device in both netlists.
+the local ngspice. Each deck measures the power FETs' corner thresholds
+(DC), then six switching periods (transient), and prints the signed terminal
+extrema of every MOS device in both netlists.
 
     parse_devices / voltage_domain_violations
                         the MOS cards of the netlists, and the structural
@@ -28,6 +28,7 @@ import gzip
 import hashlib
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -52,12 +53,17 @@ TPER = 500e-9
 T_RISE = 100e-9      # first command edge (PWM low -> high)
 T_CMD_EDGE = 0.1e-9
 T_HIGH = 250e-9 - T_CMD_EDGE
-TSTOP = 1100e-9
-TSTEP = 0.1e-9
-#: The measured period: the second one, one rising and one falling command.
-CMD_RISE, CMD_FALL = 600e-9, 850e-9
-WINDOW = (550e-9, 1050e-9)
+PERIODS = 6
+TAIL_PERIODS = 3
+FIRST_WINDOW_START = T_RISE - 50e-9
+TSTOP = T_RISE + PERIODS * TPER
+TSTEP = 0.25e-9
+FINE_STEP = 0.05e-9
+CMD_RISE, CMD_FALL = T_RISE, T_RISE + T_CMD_EDGE + T_HIGH
 EDGE_PRE, EDGE_POST = 5e-9, 100e-9
+# Late-period repeatability screen, in V and W.
+SETTLING_LIMITS = {"vssh_min_v": 0.010, "vssh_max_v": 0.010, "hs_drive_max_v": 0.010,
+                   "p_drive_w": 0.000050}
 #: DR-0001 section 4.3 gate-drive line, and spec row DT (proposed).
 DR0001_DRIVE_W = 2.0e-3
 DT_MIN_S, DT_MAX_S, DT_Q_MAX_C = 3e-9, 20e-9, 0.25e-9
@@ -71,9 +77,6 @@ WINDOWS = {
     "sky130_fd_pr__nfet_01v8": {"vds": (0.0, 1.95), "vgs": (0.0, 1.95), "vbs": (-1.95, 0.30)},
     "sky130_fd_pr__pfet_01v8": {"vds": (-1.95, 0.0), "vgs": (-1.95, 0.0), "vbs": (-0.10, 1.95)},
 }
-#: Excursions smaller than this are solver noise and are not listed.
-EXCURSION_FLOOR_V = 1e-3
-
 PORTS = {"PWM": "pwm", "VIN": "vin_drv", "VDRV": "vdrv", "VDD18": "vdd18", "VREF": "vref",
          "HG": "hg", "LG": "lg", "VSSH": "vssh", "VGND": "0"}
 HS_ID = "@m.xbridge.xhs.msky130_fd_pr__pfet_g5v0d10v5[id]"
@@ -96,8 +99,8 @@ METHOD = (
      "drain); I_lo (which needs every other SW current) is not computed, so a value above the limit would be "
      "inconclusive, not a failure."),
     ("not applied", "The spec section 0.4 numerical interval: no crossing-time uncertainty, no charge tolerance and "
-     "no joint event allocation. One fixed maximum step (0.1 ns, gear); a 0.05 ns rerun of a few points is "
-     "reported below as a spot check, not a convergence proof."),
+     f"no joint event allocation. Maximum step {TSTEP * 1e9:g} ns (gear); a {FINE_STEP * 1e9:g} ns rerun of "
+     "six points gives a step-sensitivity check."),
     ("not applied", "Extracted routing, package, mismatch, C-rc / C-skew sections, the joint high-duty check, idle "
      "restart, and any controller-commanded timing (the input is an ideal 1.8 V edge)."),
 )
@@ -194,16 +197,17 @@ def compose_deck(spec: dict, lib: str, driver_name: str, bridge_name: str,
              ".options method=gear", f".save all {HS_ID} {LS_ID}", ".control", "set wr_singlescale",
              "dc Vprobe 0 2.5 0.005", "wrdata vth.txt i(vpls_d) i(vphs_d)",
              f"tran {spec['tstep']!r} {TSTOP!r} 0 {spec['tstep']!r}",
-             "wrdata wave.txt " + " ".join(v for _, v in WAVE)]
+             "wrdata wave.txt " + " ".join(v for _, v in WAVE), "set numdgt=15"]
     volt = lambda node: "0" if node == "0" else f"v({node})"
     for i, d in enumerate(devices):
         for pair in ("vds", "vgs", "vbs"):
             hi, lo = d[pair[1]], d[pair[2]]
             if hi == lo:
                 continue  # tied: identically zero
-            for stat, fn in (("lo", "vecmin"), ("hi", "vecmax")):
+            lines.append(f"let pair_v = {volt(hi)}-{volt(lo)}")
+            for stat, fn, at in (("lo", "vecmin", "MIN_AT"), ("hi", "vecmax", "MAX_AT")):
                 name = f"m_w{i}_{pair}_{stat}"
-                lines += [f"let {name} = {fn}({volt(hi)}-{volt(lo)})", f"print {name}"]
+                lines += [f"let {name} = {fn}(pair_v)", f"print {name}", f"meas tran {name}_at {at} pair_v"]
     lines += [".endc", ".end"]
     return "\n".join(lines) + "\n"
 
@@ -224,7 +228,7 @@ def make_specs(quick: bool, plant_only: bool) -> list[dict]:
     control = [spec(p, i, "nodt") for p in spot for i in LOADS_A]
     if plant_only:
         return control
-    fine = [spec(p, i, "fine", TSTEP / 2) for p in spot for i in (-0.25, 0.25)]
+    fine = [spec(p, i, "fine", FINE_STEP) for p in spot for i in (-0.25, 0.25)]
     return [spec(p, i) for p in grid for i in LOADS_A] + control + fine
 
 
@@ -273,6 +277,9 @@ def commutation(data: dict, vth: dict, cmd: float, turn_on: str) -> dict:
     drive = {"hs": _slice(t, hs, t0, t1), "ls": _slice(t, data["lg"], t0, t1)}
     t_off = buckmeas.crossings(drive[off][0], drive[off][1], vth[off], False)
     t_on = buckmeas.crossings(drive[turn_on][0], drive[turn_on][1], vth[turn_on], True)
+    valid = (bool(t_off and t_on)
+             and drive[off][1][0] > vth[off] > drive[off][1][-1]
+             and drive[turn_on][1][0] < vth[turn_on] < drive[turn_on][1][-1])
     over = stressmeas.dead_time(drive["hs"][0], drive["hs"][1], drive["ls"][1], vth["hs"], vth["ls"], t0, t1)
     fwd = [min(max(h, 0.0), max(l, 0.0)) for h, l in zip(data["fwd_hs"], data["fwd_ls"])]
     tq, fq = _slice(t, fwd, t0, t1)
@@ -281,6 +288,7 @@ def commutation(data: dict, vth: dict, cmd: float, turn_on: str) -> dict:
         "t_on_s": t_on[0] - cmd if t_on else None,
         "overlap_s": over["overlap_s"],
         "q_hi_c": buckmeas.window_mean(tq, fq, t0, t1) * (t1 - t0),
+        "valid": valid,
     }
     out["dead_s"] = None if not (t_off and t_on) else t_on[0] - t_off[-1]
     out["edge_on_s"] = edge_time(*_slice(t, data["hg" if turn_on == "hs" else "lg"], t0, t1))
@@ -288,74 +296,118 @@ def commutation(data: dict, vth: dict, cmd: float, turn_on: str) -> dict:
     return out
 
 
-def excursions(measures: dict, devices: list[dict]) -> list[dict]:
-    """Every signed window of spec section 0.6 that a device leaves, and by
-    how much. A missing trace is a :class:`BenchError`: it is ungraded, not a
-    pass."""
-    out = []
+def signed_windows(measures: dict, devices: list[dict]) -> tuple[dict, list[dict]]:
+    """Signed extrema and every measured excursion, without a noise floor."""
+    extrema, excursions = {}, []
     for i, d in enumerate(devices):
+        pairs = extrema[d["name"]] = {}
         for pair, (lo, hi) in WINDOWS[d["model"]].items():
-            if d[pair[1]] == d[pair[2]]:
-                continue
-            try:
-                got_lo, got_hi = measures[f"w{i}_{pair}_lo"], measures[f"w{i}_{pair}_hi"]
-            except KeyError as exc:
-                raise BenchError(f"{d['name']}: no {pair} extrema in the log") from exc
-            for bound, value, over in (("min", got_lo, lo - got_lo), ("max", got_hi, got_hi - hi)):
-                if over > EXCURSION_FLOOR_V:
-                    out.append({"device": d["name"], "model": d["model"], "pair": pair, "bound": bound,
-                                "value_v": value, "excess_v": over})
-    return out
+            values = pairs[pair] = {}
+            for bound, stat, limit in (("min", "lo", lo), ("max", "hi", hi)):
+                key = f"w{i}_{pair}_{stat}"
+                value, when = (0.0, 0.0) if d[pair[1]] == d[pair[2]] else (
+                    measures.get(key, math.nan), measures.get(f"{key}_at", math.nan))
+                if not math.isfinite(value) or not 0 <= when <= TSTOP:
+                    raise BenchError(f"{d['name']}: missing or invalid {pair} {bound} extremum in the log")
+                values[f"{bound}_v"], values[f"{bound}_at_s"] = value, when
+                excess = limit - value if bound == "min" else value - limit
+                if excess > 0:
+                    excursions.append({"device": d["name"], "model": d["model"], "pair": pair, "bound": bound,
+                                       "value_v": value, "at_s": when, "limit_v": limit, "excess_v": excess})
+    return extrema, excursions
+
+
+def measure_period(data: dict, vth: dict, vin: float, load: float, index: int) -> dict:
+    """Reduce one complete PWM period, including both command transitions."""
+    start = FIRST_WINDOW_START + index * TPER
+    end = start + TPER
+    names = tuple(name for name in data if name != "t")
+    t, columns = buckmeas.window(data["t"], [data[name] for name in names], start, end)
+    data = {"t": t, **dict(zip(names, columns))}
+    rise, fall = CMD_RISE + index * TPER, CMD_FALL + index * TPER
+    res: dict = {"number": index + 1}
+    failures = []
+    # Integrity: late in each on-time the conducting channel carries the load,
+    # and SW sits on the side of its rail that the load's direction requires.
+    hs_win = (rise + 200e-9, rise + 240e-9)
+    ls_win = (fall + 150e-9, fall + 190e-9)
+    on_hs = buckmeas.window_mean(t, [abs(i) for i in data["id_hs"]], *hs_win)
+    on_ls = buckmeas.window_mean(t, [abs(i) for i in data["id_ls"]], *ls_win)
+    res["i_hs_on_a"], res["i_ls_on_a"] = on_hs, on_ls
+    if abs(on_hs - abs(load)) > 0.01 or abs(on_ls - abs(load)) > 0.01:
+        failures.append(f"HS/LS on-current {on_hs:.3g}/{on_ls:.3g} A")
+    if load:
+        drop_hs = vin - buckmeas.window_mean(t, data["sw"], *hs_win)
+        rise_ls = buckmeas.window_mean(t, data["sw"], *ls_win)
+        if drop_hs * load <= 0 or rise_ls * load >= 0:
+            failures.append("SW on-state polarity")
+    res["rise"] = commutation(data, vth, rise, "hs")
+    res["fall"] = commutation(data, vth, fall, "ls")
+    for edge in ("rise", "fall"):
+        if not res[edge]["valid"]:
+            failures.append(f"invalid PWM {edge} commutation")
+    for name in ("vssh", "sw", "hg", "lg"):
+        res[f"{name}_min_v"], res[f"{name}_max_v"] = min(data[name]), max(data[name])
+    res["hs_drive_max_v"] = max(v - g for v, g in zip(data["vin"], data["hg"]))
+    supply = {"vin": vin, "vdrv": vdrv_at(vin), "vdd18": 1.8, "vref": 1.2}
+    for name, volts in supply.items():
+        amps = -buckmeas.window_mean(t, data[f"i_{name}"], start, end)
+        res[f"i_{name}_a"] = amps
+        res[f"p_{name}_w"] = volts * amps
+        res[f"i_{name}_peak_a"] = max(abs(x) for x in data[f"i_{name}"])
+    res["p_drive_w"] = sum(res[f"p_{n}_w"] for n in supply)
+    # A divider current or a rail far below ground marks the spurious DC solution.
+    if abs(res["i_vref_a"]) >= 100e-6 or res["vssh_min_v"] <= -0.2 or res["vssh_max_v"] >= vin:
+        failures.append(f"nonphysical rail (VSSH {res['vssh_min_v']:.3g} to {res['vssh_max_v']:.3g} V, "
+                        f"I VREF {res['i_vref_a']:.3g} A)")
+    res["integrity_failures"] = failures
+    return res
+
+
+def settling_spreads(periods: list[dict]) -> dict:
+    tail = periods[-TAIL_PERIODS:]
+    return {key: max(p[key] for p in tail) - min(p[key] for p in tail) for key in SETTLING_LIMITS}
+
+
+def trace_extrema(data: dict) -> dict:
+    extrema = {f"{name}_{stat}_v": op(data[name]) for name in ("vssh", "sw", "hg", "lg")
+               for stat, op in (("min", min), ("max", max))}
+    extrema["hs_drive_max_v"] = max(v - g for v, g in zip(data["vin"], data["hg"]))
+    return extrema
 
 
 def analyze(spec: dict, vth_data: dict, data: dict, measures: dict, devices: list[dict]) -> dict:
     vth = {"ls": threshold(vth_data["vg"], vth_data["i_ls"], PROBE_LEVEL_A),
            "hs": threshold(vth_data["vg"], vth_data["i_hs"], PROBE_LEVEL_A)}
     t = data["t"]
-    load, vin = spec["load"], spec["vin"]
-    # Forward = VIN -> SW in the HS, SW -> ground in the LS. BSIM4's channel
-    # current is a magnitude in either conduction direction (it reads positive
-    # for the freewheeling, reverse-conducting switch too), so the direction
-    # is taken from the sign of VDS, which a MOSFET channel current follows.
+    if t[0] != 0 or t[-1] < TSTOP * (1 - 1e-6):
+        raise BenchError(f"transient must cover startup through {TSTOP:g} s, got {t[0]:g} to {t[-1]:g} s")
+    # BSIM4 reports the channel-current magnitude. Use VDS to keep only
+    # forward conduction (VIN -> SW in the HS, SW -> ground in the LS).
     data = dict(data,
                 fwd_hs=[abs(i) if sw < v else 0.0 for i, sw, v in zip(data["id_hs"], data["sw"], data["vin"])],
                 fwd_ls=[abs(i) if sw > 0 else 0.0 for i, sw in zip(data["id_ls"], data["sw"])])
-    res: dict = {"id": spec["id"], "corner": spec["corner"], "temp": spec["temp"], "vin": vin,
-                 "load": load, "tag": spec["tag"], "vth_hs_v": vth["hs"], "vth_ls_v": vth["ls"]}
-    # Integrity: late in each on-time the conducting channel carries the load,
-    # and SW sits on the side of its rail that the load's direction requires.
-    hs_win = (CMD_RISE + 200e-9, CMD_RISE + 240e-9)
-    ls_win = (CMD_FALL + 150e-9, CMD_FALL + 190e-9)
-    on_hs = buckmeas.window_mean(t, [abs(i) for i in data["id_hs"]], *hs_win)
-    on_ls = buckmeas.window_mean(t, [abs(i) for i in data["id_ls"]], *ls_win)
-    res["i_hs_on_a"], res["i_ls_on_a"] = on_hs, on_ls
-    res["integrity_ok"] = abs(on_hs - abs(load)) <= 0.01 and abs(on_ls - abs(load)) <= 0.01
-    if load:
-        drop_hs = vin - buckmeas.window_mean(t, data["sw"], *hs_win)
-        rise_ls = buckmeas.window_mean(t, data["sw"], *ls_win)
-        res["integrity_ok"] = res["integrity_ok"] and drop_hs * load > 0 and rise_ls * load < 0
-    res["rise"] = commutation(data, vth, CMD_RISE, "hs")
-    res["fall"] = commutation(data, vth, CMD_FALL, "ls")
-    res["integrity_ok"] = res["integrity_ok"] and all(
-        res[e][k] is not None for e in ("rise", "fall") for k in ("dead_s", "t_on_s", "t_off_s"))
-    for name in ("vssh", "sw", "hg", "lg"):
-        _, y = _slice(t, data[name], *WINDOW)
-        res[f"{name}_min_v"], res[f"{name}_max_v"] = min(y), max(y)
-    supply = {"vin": vin, "vdrv": vdrv_at(vin), "vdd18": 1.8, "vref": 1.2}
-    for name, volts in supply.items():
-        amps = -buckmeas.window_mean(t, data[f"i_{name}"], *WINDOW)
-        res[f"i_{name}_a"] = amps
-        res[f"p_{name}_w"] = volts * amps
-        res[f"i_{name}_peak_a"] = max(abs(x) for x in _slice(t, data[f"i_{name}"], *WINDOW)[1])
-    res["p_drive_w"] = sum(res[f"p_{n}_w"] for n in supply)
-    # A divider current or a rail far below ground marks the spurious DC solution.
-    res["integrity_ok"] = res["integrity_ok"] and abs(res["i_vref_a"]) < 100e-6 and res["vssh_min_v"] > -0.2
-    res["excursions"] = excursions(measures, devices)
+    periods = [measure_period(data, vth, spec["vin"], spec["load"], i) for i in range(PERIODS)]
+    spreads = settling_spreads(periods)
+    varying = [key for key, limit in SETTLING_LIMITS.items() if spreads[key] > limit]
+    full_trace = trace_extrema(data)
+    startup_names = ("vssh", "sw", "hg", "lg", "vin")
+    _, startup = buckmeas.window(t, [data[name] for name in startup_names], 0, FIRST_WINDOW_START + TPER)
+    failures = [f"period {p['number']}: {', '.join(p['integrity_failures'])}"
+                for p in periods if p["integrity_failures"]]
+    if not failures and (full_trace["vssh_min_v"] <= -0.2 or full_trace["vssh_max_v"] >= spec["vin"]):
+        failures.append("nonphysical VSSH during startup or after the last complete period")
+    extrema, excursions = signed_windows(measures, devices)
+    res = {**spec, **periods[-1], "vth_hs_v": vth["hs"], "vth_ls_v": vth["ls"],
+           "periods": periods, "full_trace": full_trace, "startup": trace_extrema(dict(zip(startup_names, startup))),
+           "settling_spreads": spreads, "varying": varying,
+           "integrity_failures": failures, "integrity_ok": not failures,
+           "device_extrema": extrema, "excursions": excursions}
     return res
 
 
 def overlap_failed(res: dict) -> bool:
-    return any(res[e]["overlap_s"] > 0.0 for e in ("rise", "fall"))
+    return res["integrity_ok"] and any(p[e]["overlap_s"] > 0.0 for p in res["periods"] for e in ("rise", "fall"))
 
 
 # -------------------------------------------------------------- execution ---
@@ -364,17 +416,21 @@ def _read(outdir: Path, log: str, spec: dict, devices: list[dict]) -> dict:
     vth_data = buckmeas.read_wrdata(outdir / "vth.txt", VTH_NAMES)
     data = buckmeas.read_wrdata(outdir / "wave.txt", WAVE_NAMES)
     buckmeas.validate_columns(data, WAVE_NAMES)
-    return analyze(spec, vth_data, data, parse_measurements(log), devices)
+    # ngspice's MIN_AT/MAX_AT lines print a trailing "with=" value. Use
+    # the separate full-precision scalar for the voltage itself.
+    measures = parse_measurements("\n".join(line.split(" with=", 1)[0].rstrip() for line in log.splitlines()))
+    return analyze(spec, vth_data, data, measures, devices)
 
 
 def _excerpt(path: Path, dest: Path) -> None:
-    """The two commutation windows of a waveform, at full resolution."""
+    """Both commutation windows in the first and last periods at the saved step."""
     data = buckmeas.read_wrdata(path, WAVE_NAMES)
+    commands = (CMD_RISE, CMD_FALL, CMD_RISE + (PERIODS - 1) * TPER, CMD_FALL + (PERIODS - 1) * TPER)
     with gzip.open(dest, "wt") as fh:
         fh.write(" ".join(WAVE_NAMES) + "\n")
         for k, t in enumerate(data["t"]):
-            if any(c - EDGE_PRE <= t <= c + EDGE_POST for c in (CMD_RISE, CMD_FALL)):
-                fh.write(" ".join(f"{data[n][k]:.6e}" for n in WAVE_NAMES) + "\n")
+            if any(c - EDGE_PRE <= t <= c + EDGE_POST for c in commands):
+                fh.write(" ".join(f"{data[n][k]:.8e}" for n in WAVE_NAMES) + "\n")
 
 
 def _inputs(deck_dir: Path) -> None:
@@ -399,11 +455,15 @@ def run_local(pdk, specs, devices, workspace: Path) -> dict[str, tuple[Path, str
         (d / "deck.spice").write_text(compose_deck(spec, lib, _driver_name(spec), "half_bridge.spice", devices))
         proc = subprocess.run(["ngspice", "-b", "deck.spice"], cwd=d, capture_output=True, text=True,
                               timeout=3600, check=False)
-        out[spec["id"]] = (d, proc.stdout + "\n" + proc.stderr)
+        log = proc.stdout + "\n" + proc.stderr
+        (d / "ngspice.log").write_text(log)
+        if proc.returncode == 0:
+            out[spec["id"]] = (d, log)
     return out
 
 
-def run_batch(pdk, specs, devices, workspace: Path, capacity_wait_s: int) -> tuple[dict, dict]:
+def run_klt(pdk, specs, devices, workspace: Path, backend: str, capacity_wait_s: int,
+            jobs: int | None = None) -> tuple[dict, dict]:
     deck_dir = workspace / "decks"
     deck_dir.mkdir()
     _inputs(deck_dir)
@@ -414,75 +474,127 @@ def run_batch(pdk, specs, devices, workspace: Path, capacity_wait_s: int) -> tup
         (deck_dir / name).write_text(compose_deck(spec, lib, _driver_name(spec), "half_bridge.spice", devices))
         decks.append({"id": spec["id"], "deck": f"decks/{name}", "outputs": ["vth.txt", "wave.txt"],
                       "timeout_s": 1800})
-    request = {"backend": "batch", "models": {"pdk": pdk.variant}, "decks": decks,
-               "options": {"ngspice_init": list(NGSPICE_INIT), "require_pdk_match": True},
-               "batch": {"capacity_wait_s": int(capacity_wait_s)}}
+    request = {"backend": backend, "models": {"pdk": pdk.variant}, "decks": decks,
+               "options": {"ngspice_init": list(NGSPICE_INIT), "threads_per_worker": 1}}
     path = workspace / "gatedrive.request.json"
-    path.write_text(json.dumps(request, indent=2) + "\n")
     outdir = workspace / "klt-sim"
     report_path = workspace / "klt-sim-report.json"
-    argv = ["klt", "sim", str(path), "--backend", "batch", "--format", "json", "--wait-for-capacity",
-            str(capacity_wait_s), "-o", str(outdir), "--report-out", str(report_path)]
-    proc = subprocess.run(argv, capture_output=True, text=True, check=False)
+    argv = ["klt", "sim", str(path), "--backend", backend, "--format", "json",
+            "-o", str(outdir), "--report-out", str(report_path)]
+    env = os.environ.copy()
+    if backend == "batch":
+        request["options"]["require_pdk_match"] = True
+        request["batch"] = {"capacity_wait_s": capacity_wait_s}
+        argv += ["--wait-for-capacity", str(capacity_wait_s)]
+    else:
+        env["PDK_ROOT"] = str(pdk.path.parent)
+        if jobs is not None:
+            argv += ["--max-workers", str(jobs)]
+    path.write_text(json.dumps(request, indent=2) + "\n")
+    proc = subprocess.run(argv, env=env, capture_output=True, text=True, check=False)
+    (workspace / "klt-sim.stderr").write_text(proc.stderr)
     if proc.returncode not in (0, 3, 4):
         raise BenchError(f"klt sim exited {proc.returncode}:\n{(proc.stdout + proc.stderr).strip()[-4000:]}")
-    report = json.loads(proc.stdout)
+    report = json.loads(report_path.read_text())
+    return collected_units(outdir, report), report
+
+
+def collected_units(outdir: Path, report: dict) -> dict:
+    """Collect the waveforms and logs of successful klt sim deck units."""
     out = {}
-    for unit in report.get("units", []):
+    for unit in report["units"]:
+        if unit["status"] != "pass":
+            continue
+        if unit["id"] in out:
+            raise BenchError(f"duplicate result for {unit['id']}")
         d = outdir / unit["id"]
         log = ""
         for stream in ("stdout", "stderr"):
             if unit.get(stream) and (d / Path(unit[stream]).name).is_file():
                 log += (d / Path(unit[stream]).name).read_text(errors="replace") + "\n"
-        if unit["status"] == "pass":
-            out[unit["id"]] = (d, log)
-    return out, report
+        out[unit["id"]] = (d, log)
+    return out
 
 
 def run_gatedrive(*, backend: str = "batch", quick: bool = False, plant: bool = False,
                   workdir: str = "", allow_toolchain_drift: bool = False,
-                  capacity_wait_s: int = 600, out=None) -> int:
+                  capacity_wait_s: int = 600, jobs: int | None = None, out=None) -> int:
     """Exit 0: every point completed, passed the integrity check and (in a
     record run or ``plant``) the negative control showed overlap. 1 otherwise;
-    3 on toolchain drift. Only a full batch run writes a record."""
+    3 on toolchain drift. A full klt sim run writes a record."""
     out = out if out is not None else sys.stdout
     try:
         devices = device_table()
         bad = voltage_domain_violations(parse_devices(DRIVER.read_text()))
         specs = make_specs(quick, plant)
-        pdk, ngspice, toolchain = buck.resolve_environment(allow_toolchain_drift)
+        pdk, ngspice, _ = buck.resolve_environment(allow_toolchain_drift)
     except (BenchError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except buck.SmokeSkip as exc:
-        print(f"SKIP: simulation stage -- {exc}", file=out)
-        return 0
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     except buck.SmokeRefused as exc:
         print(str(exc), file=sys.stderr)
         return exc.exit_code
     if bad:
         print("error: 1.8 V device on a high-voltage net: " + ", ".join(bad), file=sys.stderr)
         return 1
-    record_it = backend == "batch" and not quick and not plant
+    record_it = backend != "local" and not quick and not plant
     started = _dt.datetime.now(_dt.timezone.utc)
     git = git_provenance(REPO)
     parent = Path(workdir) if workdir else EXPERIMENT_DIR / "_build"
     parent.mkdir(parents=True, exist_ok=True)
     workspace = Path(tempfile.mkdtemp(prefix="gatedrive-", dir=parent))
     print(f"{len(specs)} deck(s) on backend {backend}; workspace {workspace}", file=out, flush=True)
-    report = None
+    provenance, job = pdk.provenance(), {}
     try:
         if backend == "local":
             raw = run_local(pdk, specs, devices, workspace)
         else:
-            raw, report = run_batch(pdk, specs, devices, workspace, capacity_wait_s)
-            provenance, ngspice, drifts = powerstage.batch_environment(report, toolchain_mod.load_pins(SIM_DIR))
-            if drifts and not allow_toolchain_drift:
-                print(toolchain_mod.format_drifts(drifts), file=sys.stderr)
-                return 3
-    except (BenchError, OSError, subprocess.TimeoutExpired) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+            raw, report = run_klt(pdk, specs, devices, workspace, backend, capacity_wait_s, jobs)
+            if backend == "batch" and raw:
+                provenance, ngspice, drifts = powerstage.batch_environment(report, toolchain_mod.load_pins(SIM_DIR))
+                if drifts and not allow_toolchain_drift:
+                    print(toolchain_mod.format_drifts(drifts), file=sys.stderr)
+                    return 3
+                job = (report.get("environment") or {}).get("remote") or {}
+    except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+        print(f"error: {exc}\nDiagnostics directory: {workspace}", file=sys.stderr)
         return 1
+    meta = {"git": git, "pdk": provenance, "ngspice": ngspice, "backend": backend,
+            "job": job, "started": started.isoformat()}
+    return finish_run(workspace, specs, raw, devices, meta, started, record_it, out)
+
+
+def finish_run(workspace: Path, specs, raw, devices, meta: dict, started: _dt.datetime,
+               record_it: bool, out) -> int:
+    results, errors = collect_results(specs, raw, devices)
+    if not record_it:
+        for r in results:
+            print(format_point(r), file=out)
+    control = [r for r in results if r["tag"] == "nodt"]
+    if control:
+        count = sum(overlap_failed(r) for r in control)
+        print(f"negative control (dead time removed): {count}/{len(control)} decks show valid overlap", file=out)
+    if errors:
+        diagnostics = workspace / "incomplete.json"
+        diagnostics.write_text(json.dumps({"errors": errors, "results": results}, indent=2) + "\n")
+        for error in errors:
+            print(f"ERROR {error}", file=out)
+        print(f"Diagnostics: {diagnostics}", file=out)
+        return 1
+    if record_it:
+        try:
+            record = publish_record(workspace, specs, raw, results, meta, started)
+        except (ValueError, OSError) as exc:
+            print(f"error: {exc}\nDiagnostics directory: {workspace}", file=sys.stderr)
+            return 1
+        print(f"wrote {record}", file=out)
+    return 0
+
+
+def collect_results(specs, raw, devices) -> tuple[list[dict], list[str]]:
     results, errors = [], []
     for spec in specs:
         if spec["id"] not in raw:
@@ -490,45 +602,46 @@ def run_gatedrive(*, backend: str = "batch", quick: bool = False, plant: bool = 
             continue
         d, log = raw[spec["id"]]
         try:
-            results.append(_read(d, log, spec, devices))
+            r = _read(d, log, spec, devices)
         except ValueError as exc:
             errors.append(f"{spec['id']}: {exc}")
-    for r in results:
-        if not r["integrity_ok"] and r["tag"] != "nodt":
-            errors.append(f"{r['id']}: integrity check failed (HS/LS on-current {r['i_hs_on_a']:.3g}/"
-                          f"{r['i_ls_on_a']:.3g} A, or a commutation crossing is missing)")
-        if not record_it:
-            print(format_point(r), file=out)
-    control = [r for r in results if r["tag"] == "nodt"]
-    control_points = {(r["corner"], r["temp"], r["vin"], r["load"]) for r in control if overlap_failed(r)}
-    if control:
-        print(f"negative control (dead time removed): {len(control_points)}/{len(control)} decks fail the "
-              "overlap check", file=out)
-        if len(control_points) < len(control):
-            errors.append("negative control: some decks without dead time show no overlap")
-    for e in errors:
-        print("ERROR " + e, file=out)
-    if record_it:
-        record_id, bundle = reserve_record_id(REPO, EXPERIMENT_DIR, started, git)
-        write_bundle(bundle, workspace, specs, raw, results, report)
-        record = EXPERIMENT_DIR / "records" / f"{record_id}.md"
+            continue
+        results.append(r)
+        if not r["integrity_ok"]:
+            errors.append(f"{r['id']}: " + "; ".join(r["integrity_failures"]))
+        elif r["tag"] == "nodt" and not overlap_failed(r):
+            errors.append(f"{r['id']}: negative control shows no overlap")
+    return results, errors
+
+
+def publish_record(workspace: Path, specs, raw, results, meta: dict, started: _dt.datetime) -> Path:
+    record_id, bundle = reserve_record_id(REPO, EXPERIMENT_DIR, started, meta["git"])
+    record = EXPERIMENT_DIR / "records" / f"{record_id}.md"
+    try:
+        content = render(dict(meta, record_id=record_id), results)
+        write_bundle(bundle, workspace, specs, raw, results)
         record.parent.mkdir(parents=True, exist_ok=True)
-        meta = {"record_id": record_id, "git": git, "pdk": provenance, "ngspice": ngspice,
-                "job": (report.get("environment") or {}).get("remote") or {}, "errors": errors,
-                "started": started.isoformat()}
-        with open(record, "x", encoding="utf-8") as fh:
-            fh.write(render(meta, results))
-        finalize_bundle(bundle)
-        (record.parent / "LATEST").write_text(record_id + "\n")
-        print(f"wrote {record}", file=out)
-    return 1 if errors else 0
+        with tempfile.TemporaryDirectory(dir=record.parent) as stage:
+            staged_record = Path(stage) / record.name
+            staged_record.write_text(content, encoding="utf-8")
+            finalize_bundle(bundle)
+            os.link(staged_record, record)
+    except (ValueError, OSError) as exc:
+        mark_incomplete(bundle, str(exc))
+        raise
+    with tempfile.TemporaryDirectory(dir=record.parent) as stage:
+        latest = Path(stage) / "LATEST"
+        latest.write_text(record_id + "\n")
+        latest.replace(record.parent / "LATEST")
+    return record
 
 
-def write_bundle(bundle: Path, workspace: Path, specs, raw, results, report) -> None:
+def write_bundle(bundle: Path, workspace: Path, specs, raw, results) -> None:
     for name in ("gate_driver.spice", "half_bridge.spice", "gate_driver_nodt.spice"):
         shutil.copyfile(workspace / "decks" / name, bundle / name)
     shutil.copyfile(FRAGMENT, bundle / "gatedrive.spice")
     shutil.copyfile(workspace / "klt-sim-report.json", bundle / "klt-sim-report.json")
+    shutil.copyfile(workspace / "gatedrive.request.json", bundle / "gatedrive.request.json")
     with gzip.open(bundle / "results.json.gz", "wt") as fh:
         json.dump(results, fh)
     # One deck and log in full; the others differ only in corner, temperature,
@@ -559,140 +672,164 @@ def _span(values, scale=1e9, digits=2):
     return f"{lo:.{digits}f} … {hi:.{digits}f}"
 
 
+def _rail_range(rows):
+    return f"{min(x['vssh_min_v'] for x in rows):.4g} … {max(x['vssh_max_v'] for x in rows):.4g}"
+
+
 def format_point(r: dict) -> str:
     a, b = r["rise"], r["fall"]
     return (f"{r['id']:36s} dead(HSon/LSon)={_ns(a['dead_s'])}/{_ns(b['dead_s'])}ns "
             f"ovl={_ns(a['overlap_s'])}/{_ns(b['overlap_s'])} q={a['q_hi_c'] * 1e12:.1f}/{b['q_hi_c'] * 1e12:.1f}pC "
             f"edge on={_ns(a['edge_on_s'])}/{_ns(b['edge_on_s'])} off={_ns(a['edge_off_s'])}/{_ns(b['edge_off_s'])} "
             f"tpd={_ns(a['t_on_s'])}/{_ns(b['t_on_s'])} vssh={r['vssh_min_v']:.2f}..{r['vssh_max_v']:.2f} "
-            f"P={r['p_drive_w'] * 1e3:.2f}mW exc={len(r['excursions'])} int={r['integrity_ok']}")
+            f"P={r['p_drive_w'] * 1e3:.2f}mW exc={len(r['excursions'])} "
+            f"repeatable={not r['varying']} integrity={r['integrity_ok']}")
 
 
 def render(meta: dict, results: list[dict]) -> str:
-    """The record: what was run, the method, DT comparison, per-corner tables,
-    rail, power, device windows, control and step check."""
+    """Report the complete grid, both commutations, and the late-period screen."""
     main = [r for r in results if not r["tag"]]
-    edges = [(r, e, r[k]) for r in main for k, e in (("rise", "HS on"), ("fall", "LS on"))]
+    if not main:
+        raise BenchError("a characterization needs the main deck grid")
+    edges = [p[edge] for r in main for p in r["periods"] for edge in ("rise", "fall")]
+    backend = meta["backend"]
     job = meta["job"]
+    execution = f"`{backend}`"
+    if backend == "batch":
+        execution += f", job `{job.get('job_id')}` on {job.get('instance_type')}"
     md = [f"# Gate-driver characterization {meta['record_id']}", "",
-          "Status: characterized. **Not a spec claim**: `DT`, `DEV` and `VABS` stay proposed.", "",
+          "Status: characterized. `DT`, `DEV` and `VABS` remain proposed.", "",
           "## Provenance", "",
           f"- Commit `{meta['git']['commit']}`{' (dirty tree)' if meta['git']['dirty'] else ''}; started {meta['started']}",
-          f"- PDK {meta['pdk'].get('version')}; {meta['ngspice']}; klt sim job `{job.get('job_id')}` on "
-          f"{job.get('instance_type')}",
+          f"- PDK {meta['pdk']['version']}, {meta['ngspice']}, klt sim backend {execution}.",
           f"- Driver netlist sha256 `{hashlib.sha256(DRIVER.read_bytes()).hexdigest()}`",
           f"- Half-bridge netlist sha256 `{hashlib.sha256(BRIDGE.read_bytes()).hexdigest()}`",
-          f"- Bundle: `corners/{meta['record_id']}/` (netlists, bench, one deck and log, "
-          "`results.json.gz` with every per-deck number, waveform excerpts)", "",
+          f"- [Evidence bundle](../corners/{meta['record_id']}/) with the request, simulator report, netlists, "
+          "one deck and log, all measurements in `results.json.gz`, and spot waveform excerpts for periods 1 and "
+          f"{PERIODS}.", "",
           "## Stimulus", "",
           "- Grid: tt, ff, ss, fs, sf × −40, 27, 125 °C × VIN 3.0, 3.3, 5.0, 5.5 V (60 points) × load "
-          + ", ".join(f"{i * 1e3:+g}" for i in LOADS_A) + f" mA (ideal sink at SW): {len(main)} decks.",
-          "- PWM 0/1.8 V, 2 MHz, 50 % duty, 0.1 ns edges; VDRV = min(VIN, 5 V), 1.8 V and 1.2 V ideal. "
-          "The second period is measured.",
-          "- Body-diode stand-ins: ideal diodes LS (ground→SW) and HS (SW→VIN).",
-          f"- Maximum step {TSTEP * 1e9:g} ns, gear. Driver devices carry the PDK symbol's junction geometry; "
-          "the power FETs none. No routing, package or external LC.", "",
-          "## DT method: applied and not applied", ""]
-    md += [f"- **{s.capitalize()}**: {text}" for s, text in METHOD]
-    dead = [c["dead_s"] for _, _, c in edges]
-    ovl = sum(1 for _, _, c in edges if c["overlap_s"] > 0)
-    qmax = max(c["q_hi_c"] for _, _, c in edges)
-    low = [(r, e) for r, e, c in edges if c["dead_s"] is not None and c["dead_s"] < DT_MIN_S]
-    high = [(r, e) for r, e, c in edges if c["dead_s"] is not None and c["dead_s"] > DT_MAX_S]
-    md += ["", "## Comparison with row `DT` (screen, not a grade)", "",
-           "| Quantity | Measured over all decks and both edges | Row `DT` | Edges outside |", "|---|---|---|---|",
-           f"| Dead time (ns) | {_span(dead)} | 3 to 20 | {len(low)} below 3, {len(high)} above 20, of {len(edges)} |",
-           f"| Gate overlap | worst {max(c['overlap_s'] for _, _, c in edges) * 1e9:.2f} ns | zero | {ovl} |",
-           f"| Shoot-through charge, upper bound (pC) | max {qmax * 1e12:.1f} | ≤ 250 | "
-           f"{sum(1 for _, _, c in edges if c['q_hi_c'] > DT_Q_MAX_C)} |", ""]
-    md += ["Thresholds read: HS " + _span([r["vth_hs_v"] for r in main], 1, 3) + " V, LS "
+          + ", ".join(f"{i * 1e3:+g}" for i in LOADS_A) + f" mA (ideal sink at SW), {len(main)} decks.",
+          "- PWM 0/1.8 V, 2 MHz, 50% duty, 0.1 ns input transitions. Ideal supplies for VIN, "
+          "VDRV = min(VIN, 5 V), VDD18 = 1.8 V and VREF = 1.2 V.",
+          f"- {PERIODS} complete PWM periods starting 50 ns before the first rising command. Startup extrema "
+          "cover time zero through the end of period 1. Full-trace extrema cover the entire transient.",
+          "- Body-diode stand-ins from ground to SW and SW to VIN for the two load directions.",
+          f"- Maximum step {TSTEP * 1e9:g} ns, gear. The driver devices use the PDK symbol's junction geometry. "
+          "The half-bridge power FETs have zero junction area. The fixture omits routing, package and external LC.", "",
+          "## Dead-time measurement method", ""]
+    md += [f"- **{status.capitalize()}** {description}" for status, description in METHOD]
+    dead = [edge["dead_s"] for edge in edges if edge["dead_s"] is not None]
+    overlap = [edge["overlap_s"] for edge in edges]
+    charge = [edge["q_hi_c"] for edge in edges]
+    md += ["", "## Comparison with proposed row `DT`", "",
+           "| Quantity | Across all periods, corners and loads | Proposed `DT` | Edges outside |",
+           "|---|---|---|---|",
+           f"| Dead time (ns) | {_span(dead)} | 3 to 20 | {sum(x < DT_MIN_S for x in dead)} below 3, "
+           f"{sum(x > DT_MAX_S for x in dead)} above 20, of {len(edges)} |",
+           f"| Gate overlap | worst {max(overlap) * 1e9:.3g} ns | zero | {sum(x > 0 for x in overlap)} |",
+           f"| Shoot-through charge upper bound (pC) | max {max(charge) * 1e12:.3g} | ≤ 250 | "
+           f"{sum(x > DT_Q_MAX_C for x in charge)} upper bounds above 250 |", "",
+           "DC probe thresholds: HS " + _span([r["vth_hs_v"] for r in main], 1, 3) + " V, LS "
            + _span([r["vth_ls_v"] for r in main], 1, 3) + " V.", "",
-           "## Per corner (min … max over the five loads)", "",
-           "Times in ns. `dead` is gate-off to gate-on; `Q` the channel-current upper bound in pC; `tpd on` / "
-           "`tpd off` run from the PWM edge to the power gate crossing its threshold; edges are 10–90 % of the "
-           "gate swing. **HS on** follows a rising PWM edge, **LS on** a falling one.", ""]
-    keys = [(c, t, v) for c in buck.PROCESS_CORNERS for t in buck.TEMPERATURES_C for v in buck.VIN_POINTS_V]
-    for k, label in (("rise", "PWM rising: LS off, then HS on"), ("fall", "PWM falling: HS off, then LS on")):
+           "## Both commutations by corner", "",
+           "Each cell spans all six periods and five loads at that corner. Times are in ns. Propagation delays "
+           "run from the PWM edge to the on or off threshold crossing. Edge times span 10–90% of the swing.", ""]
+    by_corner = {(c, t, v): [r for r in main if (r["corner"], r["temp"], r["vin"]) == (c, t, v)]
+                 for c in buck.PROCESS_CORNERS for t in buck.TEMPERATURES_C for v in buck.VIN_POINTS_V}
+    for edge, label in (("rise", "PWM rising, LS off then HS on"), ("fall", "PWM falling, HS off then LS on")):
         md += [f"### {label}", "",
-               "| Point | dead | overlap | Q (pC) | tpd off | tpd on | off edge | on edge |",
+               "| Point | Dead time | Overlap | Q upper bound (pC) | Delay off | Delay on | Off edge | On edge |",
                "|---|---|---|---|---|---|---|---|"]
-        for c, t, v in keys:
-            rows = [r[k] for r in main if (r["corner"], r["temp"], r["vin"]) == (c, t, v)]
-            md.append(f"| {c} {t:g} °C {v:g} V | " + " | ".join(
-                [_span([x["dead_s"] for x in rows]), _span([x["overlap_s"] for x in rows]),
-                 _span([x["q_hi_c"] for x in rows], 1e12, 1), _span([x["t_off_s"] for x in rows]),
-                 _span([x["t_on_s"] for x in rows]), _span([x["edge_off_s"] for x in rows]),
-                 _span([x["edge_on_s"] for x in rows])]) + " |")
+        for (c, t, v), decks in by_corner.items():
+            rows = [p[edge] for r in decks for p in r["periods"]]
+            metrics = ("dead_s", "overlap_s", "q_hi_c", "t_off_s", "t_on_s", "edge_off_s", "edge_on_s")
+            cells = [_span([x[name] for x in rows], 1e12 if name == "q_hi_c" else 1e9) for name in metrics]
+            md.append(f"| {c} {t:g} °C {v:g} V | " + " | ".join(cells) + " |")
         md.append("")
-    md += ["## VSSH = VIN − VDRV rail at 2 MHz", "",
-           f"On-die MIM from VIN to VSSH, 400 pF nominal, about {CVSSH_AREA_MM2:g} mm² at 2 fF/µm² "
-           "(not laid out). Target VIN − VSSH = 4.9 V; below that VIN the shunt device holds VSSH at ground.", "",
-           "| VIN (V) | VSSH min (V) | VSSH max (V) | VIN − VSSH, smallest (V) | HG min (V) |", "|---|---|---|---|---|"]
+
+    md += ["## VSSH rail and power-gate drive", "",
+           f"The VIN-to-VSSH MIM capacitor is 400 pF nominal and about {CVSSH_AREA_MM2:g} mm² at 2 fF/µm². "
+           "The regulator targets VIN − VSSH = 4.9 V and shunts VSSH close to ground below that VIN.", "",
+           "| VIN (V) | VSSH startup range (V) | VSSH full-trace range (V) | Peak VIN − HG, startup / full (V) | "
+           "Decks reaching above 5.0 V, HS / LS |",
+           "|---|---|---|---|---|"]
     for v in buck.VIN_POINTS_V:
         rows = [r for r in main if r["vin"] == v]
-        md.append(f"| {v:g} | {min(r['vssh_min_v'] for r in rows):.3f} | {max(r['vssh_max_v'] for r in rows):.3f} "
-                  f"| {v - max(r['vssh_max_v'] for r in rows):.3f} | {min(r['hg_min_v'] for r in rows):.3f} |")
-    md += ["", "## Drive power at 2 MHz", "",
-           f"Next to the {DR0001_DRIVE_W * 1e3:g} mW gate-drive line of DR-0001 §4.3 (computed there at 3.3 V). "
-           "Average over one period of each ideal source; includes level shifters, interlock, regulator bias and "
-           "dividers. It excludes the VDRV clamp's own loss: with VDRV drawn from VIN through a series pass, "
-           "`VIN × I(VDRV)` replaces `VDRV × I(VDRV)` (last column).", "",
-           "| VIN (V) | I VIN (mA) | I VDRV (mA) | I 1.8 V (µA) | I VREF (µA) | P total (mW) | P with VDRV from VIN (mW) |",
-           "|---|---|---|---|---|---|---|"]
-    for v in buck.VIN_POINTS_V:
-        rows = [r for r in main if r["vin"] == v]
-        md.append(f"| {v:g} | {_span([r['i_vin_a'] for r in rows], 1e3)} | {_span([r['i_vdrv_a'] for r in rows], 1e3)} "
-                  f"| {_span([r['i_vdd18_a'] for r in rows], 1e6, 3)} | {_span([r['i_vref_a'] for r in rows], 1e6)} "
-                  f"| {_span([r['p_drive_w'] for r in rows], 1e3)} | "
-                  f"{_span([r['p_drive_w'] + (v - vdrv_at(v)) * r['i_vdrv_a'] for r in rows], 1e3)} |")
-    md += ["", "Peak supply current (mA), largest over all decks: " + ", ".join(
-        f"{n} {max(r[f'i_{n}_peak_a'] for r in main) * 1e3:.0f}" for n in ("vin", "vdrv")) + ".", "",
-        "## Signed device windows (spec §0.6)", "",
-        "Every MOS device of the driver and the half bridge, VDS, VGS and VBS, over the whole run of every deck "
-        "(tied pairs are identically zero; resistors and capacitors have no window). Excursions beyond "
-        f"{EXCURSION_FLOOR_V * 1e3:g} mV, none waived. Time of occurrence and numerical interval are not recorded.", ""]
+        startup = [r["startup"] for r in rows]
+        full = [r["full_trace"] for r in rows]
+        md.append(f"| {v:g} | {_rail_range(startup)} | {_rail_range(full)} | "
+                  f"{max(r['hs_drive_max_v'] for r in startup):.4f} / {max(r['hs_drive_max_v'] for r in full):.4f} | "
+                  f"{sum(r['hs_drive_max_v'] > 5 for r in full)} / {sum(r['lg_max_v'] > 5 for r in full)} |")
+
+    md += ["", "## Late-period rail, current and drive power by corner", "",
+           f"Cells span periods {PERIODS - TAIL_PERIODS + 1}–{PERIODS} and all five loads at each corner. "
+           "A deck is marked varying if either VSSH extremum or peak VIN − HG spans more than 10 mV across "
+           "those periods, or mean drive power spans more than 0.050 mW. These thresholds describe repeatability "
+           "within the recorded interval. The bundle retains each period and identifies the varying metrics by deck.", "",
+           f"The {DR0001_DRIVE_W * 1e3:g} mW line in DR-0001 §4.3 is calculated at 3.3 V. Total drive power "
+           "sums the four ideal supplies and includes the shifters, interlock, regulator bias and dividers. "
+           "The PWM is an ideal command source outside that supply total. A series-pass VDRV source would "
+           "replace VDRV × I(VDRV) with VIN × I(VDRV).", "",
+           "| Corner | VSSH range (V) | I VIN (mA) | I VDRV (mA) | I VDD18 (µA) | I VREF (µA) | "
+           "P total (mW) | P with VDRV from VIN (mW) | Varying decks / 5 |",
+           "|---|---|---|---|---|---|---|---|---|"]
+    for (c, t, v), decks in by_corner.items():
+        tail = [p for r in decks for p in r["periods"][-TAIL_PERIODS:]]
+        md.append(f"| {c} {t:g} °C {v:g} V | {_rail_range(tail)} | "
+                  f"{_span([r['i_vin_a'] for r in tail], 1e3)} | {_span([r['i_vdrv_a'] for r in tail], 1e3)} | "
+                  f"{_span([r['i_vdd18_a'] for r in tail], 1e6, 3)} | {_span([r['i_vref_a'] for r in tail], 1e6)} | "
+                  f"{_span([r['p_drive_w'] for r in tail], 1e3)} | "
+                  f"{_span([r['p_drive_w'] + (v - vdrv_at(v)) * r['i_vdrv_a'] for r in tail], 1e3)} | "
+                  f"{sum(bool(r['varying']) for r in decks)} |")
+    md += ["", f"Varying decks: {sum(bool(r['varying']) for r in main)}/{len(main)}.", "",
+           "## Signed device windows (spec §0.6)", "",
+           "The bundle contains the minimum, maximum and times of VDS, VGS and VBS for every MOS device "
+           "over each complete transient, including startup. Tied pairs are zero by construction. All measured "
+           "excursions are retained. Numerical uncertainty is unbounded here because the §0.4 convergence "
+           "procedure was not run. In particular, small measured excursions remain unresolved as physical violations. "
+           "The step-sensitivity table gives the observed change at the six refined points.", ""]
     worst: dict = {}
     for r in main:
         for x in r["excursions"]:
             key = (x["device"], x["model"].split("__")[1], x["pair"], x["bound"])
-            cur = worst.setdefault(key, {"excess": 0.0, "value": 0.0, "at": "", "n": 0})
-            cur["n"] += 1
-            if x["excess_v"] > cur["excess"]:
-                cur.update(excess=x["excess_v"], value=x["value_v"], at=r["id"])
-    if worst:
-        md += ["| Device | Model | Pair | Bound | Worst value (V) | Excess (V) | Decks | Worst deck |",
-               "|---|---|---|---|---|---|---|---|"]
-        md += [f"| {k[0]} | {k[1]} | {k[2].upper()} | {k[3]} | {w['value']:.3f} | {w['excess']:.3f} | {w['n']} | "
-               f"{w['at']} |" for k, w in sorted(worst.items(), key=lambda kv: -kv[1]["excess"])]
-    else:
-        md.append("None.")
-    md += ["", f"Switch node over all decks: {min(r['sw_min_v'] for r in main):.3f} to "
-           f"{max(r['sw_max_v'] for r in main):.3f} V (no package, so not the spec's die-pad measurement). "
-           "No `*_01v8` terminal is on VIN, SW, a power gate or a 5 V rail (structural check of the netlist).", "",
-           "## Negative control: dead time removed", "",
-           "The same decks with the interlock inputs of both command gates tied high on a scratch copy "
-           "(`gate_driver_nodt.spice`).", "",
-           "| Deck | overlap HS on (ns) | overlap LS on (ns) | Q HS on (pC) | Q LS on (pC) | Overlap check |",
-           "|---|---|---|---|---|---|"]
+            count, previous, deck = worst.get(key, (0, x, r["id"]))
+            if x["excess_v"] > previous["excess_v"]:
+                previous, deck = x, r["id"]
+            worst[key] = count + 1, previous, deck
+    md += ["| Device | Model | Pair | Bound (V) | Worst value (V) | Excess (V) | Time (ns) | Decks | Worst deck |",
+           "|---|---|---|---|---|---|---|---|---|"]
+    for key, (count, x, deck) in sorted(worst.items(), key=lambda item: -item[1][1]["excess_v"]):
+        dev, model, pair, bound = key
+        md.append(f"| {dev} | {model} | {pair.upper()} | {bound} {x['limit_v']:g} | {x['value_v']:.8g} | "
+                  f"{x['excess_v']:.8g} | {x['at_s'] * 1e9:.5g} | {count} | {deck} |")
+    md += ["", f"SW spans {min(r['full_trace']['sw_min_v'] for r in main):.3f} to "
+           f"{max(r['full_trace']['sw_max_v'] for r in main):.3f} V at the unpackaged switch node. The structural "
+           "check confines both `*_01v8` devices to the logic domain.", "",
+           "## Negative control with the interlock removed", "",
+           "Each control must make both commanded transitions and pass the same physical integrity checks. "
+           "Overlap and charge columns show the largest of each measurement over all periods.", "",
+           "| Deck | HS-on overlap (ns) | LS-on overlap (ns) | HS-on Q upper bound (pC) | LS-on Q upper bound (pC) |",
+           "|---|---|---|---|---|"]
     for r in results:
         if r["tag"] == "nodt":
-            a, b = r["rise"], r["fall"]
-            md.append(f"| {r['id']} | {_ns(a['overlap_s'])} | {_ns(b['overlap_s'])} | {a['q_hi_c'] * 1e12:.1f} | "
-                      f"{b['q_hi_c'] * 1e12:.1f} | {'FAILS (as it must)' if overlap_failed(r) else 'passes'} |")
-    md += ["", "## Step spot check (0.05 ns against 0.1 ns)", "",
-           "| Deck | dead HS on (ns) | dead LS on (ns) | Q HS on (pC) | Q LS on (pC) | P (mW) |",
-           "|---|---|---|---|---|---|"]
-    by_id = {r["id"]: r for r in results}
+            peak = [max(p[edge][field] for p in r["periods"]) * scale
+                    for field, scale in (("overlap_s", 1e9), ("q_hi_c", 1e12)) for edge in ("rise", "fall")]
+            md.append(f"| {r['id']} | " + " | ".join(f"{x:.3g}" for x in peak) + " |")
+    md += ["", f"## Step sensitivity ({TSTEP * 1e9:g} ns to {FINE_STEP * 1e9:g} ns)", "",
+           "Dead time and power refer to the final period. The terminal delta is the largest absolute change "
+           "in any signed minimum or maximum anywhere in the transient.", "",
+           "| Deck | HS-on dead time (ns) | LS-on dead time (ns) | Drive power (mW) | Largest terminal delta (mV) |",
+           "|---|---|---|---|---|"]
+    by_id = {r["id"]: r for r in main}
     for r in results:
-        if r["tag"] == "fine":
-            base = by_id.get(r["id"][: -len("_fine")])
-            if base:
-                md.append(f"| {base['id']} | " + " | ".join(
-                    f"{x} → {y}" for x, y in (
-                        (_ns(base["rise"]["dead_s"]), _ns(r["rise"]["dead_s"])),
-                        (_ns(base["fall"]["dead_s"]), _ns(r["fall"]["dead_s"])),
-                        (f"{base['rise']['q_hi_c'] * 1e12:.1f}", f"{r['rise']['q_hi_c'] * 1e12:.1f}"),
-                        (f"{base['fall']['q_hi_c'] * 1e12:.1f}", f"{r['fall']['q_hi_c'] * 1e12:.1f}"),
-                        (f"{base['p_drive_w'] * 1e3:.2f}", f"{r['p_drive_w'] * 1e3:.2f}"))) + " |")
-    md += ["", "## Run errors", ""] + ([f"- {e}" for e in meta["errors"]] or ["None."]) + [""]
-    return "\n".join(md)
+        if r["tag"] != "fine":
+            continue
+        base = by_id[r["id"].removesuffix("_fine")]
+        delta = max(abs(pairs[pair][stat] - r["device_extrema"][dev][pair][stat])
+                    for dev, pairs in base["device_extrema"].items()
+                    for pair in pairs for stat in ("min_v", "max_v"))
+        md.append(f"| {base['id']} | {_ns(base['rise']['dead_s'])} → {_ns(r['rise']['dead_s'])} | "
+                  f"{_ns(base['fall']['dead_s'])} → {_ns(r['fall']['dead_s'])} | "
+                  f"{base['p_drive_w'] * 1e3:.3f} → {r['p_drive_w'] * 1e3:.3f} | {delta * 1e3:.3g} |")
+    return "\n".join(md) + "\n"

@@ -609,7 +609,7 @@ def cmd_powerstage(args: argparse.Namespace) -> int:
 
 def cmd_gatedrive(args: argparse.Namespace) -> int:
     """Characterize the design/ gate driver driving the half bridge
-    (sim/gatedrive/); only a full batch run writes a record."""
+    (sim/gatedrive/). A full klt sim run writes a record."""
     return gatedrive_mod.run_gatedrive(
         backend=args.backend,
         quick=args.quick,
@@ -617,6 +617,7 @@ def cmd_gatedrive(args: argparse.Namespace) -> int:
         workdir=args.workdir,
         allow_toolchain_drift=args.allow_toolchain_drift,
         capacity_wait_s=args.wait_for_capacity,
+        jobs=args.jobs,
     )
 
 
@@ -744,7 +745,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_gd = sub.add_parser("gatedrive", help="characterize the design/ gate driver "
                                                "(sim/gatedrive/) and write its record")
-    p_gd.add_argument("--backend", choices=("batch", "local"), default="batch")
+    p_gd.add_argument("--backend", choices=("batch", "local-parallel", "local"), default="batch",
+                      help="fleet (default), local klt sim grid, or local ngspice probe")
+    p_gd.add_argument("--jobs", type=_int_at_least(1), help="worker count for local-parallel")
     p_gd.add_argument("--quick", action="store_true",
                       help="three points at +/-250 mA; writes no record")
     p_gd.add_argument("--plant-no-deadtime", action="store_true",
