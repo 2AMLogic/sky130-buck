@@ -422,7 +422,7 @@ def run_batch(pdk, specs, devices, workspace: Path, capacity_wait_s: int) -> tup
     outdir = workspace / "klt-sim"
     report_path = workspace / "klt-sim-report.json"
     argv = ["klt", "sim", str(path), "--backend", "batch", "--format", "json", "--wait-for-capacity",
-            str(capacity_wait_s), "--budget-s", "3600", "-o", str(outdir), "--report-out", str(report_path)]
+            str(capacity_wait_s), "-o", str(outdir), "--report-out", str(report_path)]
     proc = subprocess.run(argv, capture_output=True, text=True, check=False)
     if proc.returncode not in (0, 3, 4):
         raise BenchError(f"klt sim exited {proc.returncode}:\n{(proc.stdout + proc.stderr).strip()[-4000:]}")
