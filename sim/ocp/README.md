@@ -13,3 +13,15 @@ mismatch dies in nine cells, and the planted sense-ratio error. Records are appe
 The bench is standalone, not the spec §0.4 `OCP` method: it has no settled
 converter, series inductor, inductor peak, latch or driver. A record is a
 characterization and **not an `OCP` grade**.
+
+## When a job hits the fleet's ceiling
+
+The combined point deck (ramp, dynamic cases and about 1700 stress
+measurements in one ngspice run) took 12 to 13 minutes per unit on a loaded
+16-vCPU worker, so the first run's job was killed at the 3600 s ceiling.
+Only 32 of the 60 points completed. `supplement.py` (static-only units for the
+rest, the planted error and the mismatch cells) did not get fleet capacity in
+time, so it has produced no evidence yet. `merge.py` writes a record from a
+first run's workspace plus any supplement workspaces. A future full run should
+put the static and dynamic parts in separate units, set `num_threads=1`, and
+split the request with `batch.max_units_per_job`.

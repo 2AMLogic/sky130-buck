@@ -55,6 +55,12 @@ def write(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_l
         res = r.analyze_point(*p, st[p], dy.get(p))
         res["excursions"] = r.excursions(st[p], p[2])
         res["unit_status"] = st_logs[r.point_id(*p)]["status"]
+        # A unit cut off part-way leaves a partial log: a missing value there is
+        # "not run", never a miss or a false trip.
+        if "a20_tx" not in st[p] and "nrm_oc_max" not in st[p] or "r53_oc_early" not in st[p]:
+            res["dynamic"] = {}
+        if res["unit_status"] != "pass" and res["static"]["i_trip_a"] is None:
+            res["static"]["unexcited"] = f"unit {res['unit_status']}, no result"
         points.append(res)
 
     mc = []
@@ -70,7 +76,9 @@ def write(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_l
     planted = []
     for pid, pred in predicted.items():
         got = r.values(pl_logs[pid]["log"]).get("i_trip")
-        nom = next(st[p] for p in grid if r.point_id(*p) == pid)["i_trip"]
+        nom = next(st[p] for p in grid if r.point_id(*p) == pid).get("i_trip")
+        if nom is None:
+            continue
         planted.append({"point": pid, "nominal_a": nom, "predicted_a": pred, "planted_a": got,
                         "error_frac": None if got is None else got / pred - 1,
                         "within_3pct": got is not None and abs(got / pred - 1) <= 0.03 and got < nom})
@@ -94,7 +102,7 @@ def write(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_l
     frozen.mkdir()
     for name, text in files.items():
         (frozen / name).write_text(text)
-    for name in ("run_ocp.py", "ocp_record.py"):
+    for name in ("run_ocp.py", "ocp_record.py", "supplement.py", "merge.py"):
         (frozen / name).write_text((r.EXPERIMENT / name).read_text())
 
     exc = aggregate_excursions(points)
@@ -121,6 +129,8 @@ def render(d: dict, args) -> str:
     below = [p for p in pts if (p["static"]["i_trip_a"] or lo) < lo]
     above = [p for p in pts if (p["static"]["i_trip_a"] or hi) > hi]
     inside = len(pts) - len(unexcited) - len(below) - len(above)
+    done = sum(p["unit_status"] == "pass" for p in pts)
+    with_dyn = sum(bool(p["dynamic"]) for p in pts)
     out = [
         f"# {rid}", "",
         "**Status**: characterized (no spec row is claimed or graded)",
@@ -131,8 +141,21 @@ def render(d: dict, args) -> str:
         "This is a standalone schematic bench. It does **not** apply the full spec §0.4 `OCP` method (no settled "
         "converter, no series-inductor current or §0.2 bias inductor, no inductor peak, no latch or gate driver), "
         "so it is **not an `OCP` grade**. Trip currents are main PMOS source current.",
+        "",
+        f"**Completeness**: {done} of {len(pts)} point units completed; only {with_dyn} have the dynamic "
+        "measurements (delay, blanking, false trip, above-trip pulses). The first fleet job (one combined deck "
+        f"per point) was killed at the fleet's 3600 s job ceiling with {with_dyn} points finished. "
+        + ("A second job ran the other points static-only (same ramp and netlist) and the planted error. "
+           if "static-supplement" in d["environments"] else
+           "A static-only retry did not get fleet capacity in time, so those points, the mismatch cells and "
+           "the planted error have **no result**. ")
+        + "The first job's killed units report no engine version, which shows below as an `unknown` drift. **Delay and blanking "
+        f"are not measured at the other {len(pts) - with_dyn} points**"
+        " (missing: see `results.json`, `dynamic` empty).",
         "", "## Command and provenance", "",
-        "```", f"python3 sim/ocp/run_ocp.py --draws {args.draws}", "```", "",
+        "```", "python3 sim/ocp/run_ocp.py            # job 1", "python3 sim/ocp/supplement.py static <job 1 workspace>   # not completed: no capacity",
+        "python3 sim/ocp/supplement.py mc <job 1 workspace>       # not completed: no capacity",
+        "python3 sim/ocp/merge.py <job 1 workspace> - -   # what wrote this record", "```", "",
         f"- klt on the submitting host: `{d['klt']}`",
     ]
     for name, e in d["environments"].items():
@@ -161,12 +184,11 @@ def render(d: dict, args) -> str:
             f"- inside: {inside}; below {lo} A: {len(below)}; above {hi} A: {len(above)}; "
             f"unexcited: {len(unexcited)}",
             f"- trip current: {_rng(trips)} A",
+            f"- points without delay or blanking data: process/temperature "
+            + (", ".join(dict.fromkeys(f"{p['corner']}/{p['temp']:.0f}" for p in pts if not p["dynamic"])) or "none"),
             f"- sense differential at the trip, V(SWS) − V(SNS): {_rng([s.get('d_trip_v') for s in st], 1e3, 2)} mV",
             f"- VSD main − VSD sense finger at the trip: {_rng([s.get('vsd_mismatch_v') for s in st], 1e3, 2)} mV "
             f"on a main VSD of {_rng([s.get('vsd_main_v') for s in st], 1e3, 0)} mV",
-            f"- bench quiescent current with HS on at 0.2 A, from the VIN source: "
-            f"{_rng([s.get('static_current_a') for s in st], 1e6, 0)} µA "
-            "(sense branch, comparator and both reference inputs; it flows with the HS off too)",
             "",
             "| corner | T °C | VIN | I_trip A | window | VSD main mV | VSD finger mV | d_trip mV |",
             "|---|---|---|---|---|---|---|---|"]
@@ -180,7 +202,7 @@ def render(d: dict, args) -> str:
                    f"{_f(s.get('d_trip_v'), 1e3, 2)} |")
 
     out += ["", "## Static transfer (main current to comparator input)", "",
-            "V(SWS) − V(SNS) in mV (positive = below trip) and VSD main − VSD finger in mV, range over the 60 points.",
+            "V(SWS) − V(SNS) in mV (positive = below trip) and VSD main − VSD finger in mV, range over the points that completed.",
             "", "| main PMOS current A | comparator input mV | VSD main − finger mV |", "|---|---|---|"]
     for n, a in enumerate(r.TRANSFER_A):
         rows = [s["transfer"][n] for s in st]
@@ -215,8 +237,8 @@ def render(d: dict, args) -> str:
             f"- normal turn-on at {r.RATED_PEAK_A} A (two pulses, two turn-offs): `OC` asserted at "
             f"{sum(x['normal']['false_trip'] for x in dyn)} of {len(dyn)} points; "
             f"max V(OC) {_rng([x['normal']['oc_max_v'] for x in dyn])} V",
-            f"- unblanked comparator decision's last release after HG falls: "
-            f"{_rng([x['normal']['raw_settle_s'] for x in dyn], 1e9, 1)} ns (blanking must exceed this)", ""]
+            f"- unblanked comparator decision during the rated-load pulses: max V(RAW) "
+            f"{_rng([x['normal']['raw_max_v'] for x in dyn])} V (what blanking and the AND gate have to mask)", ""]
     out += ["| pulse current A | OC asserted / points | OC after HG 50 % ns |", "|---|---|---|"]
     for k, amps in r.ABOVE.items():
         rows = [x[k] for x in dyn]
@@ -227,8 +249,23 @@ def render(d: dict, args) -> str:
             "", "## Signed device windows (spec §0.6) and SW", "",
             f"VDS, VGS and VBS of every MOS instance, drawn terminals, all four transient classes at all points, "
             f"through switching edges; excursions beyond {r.NOISE_V * 1000:.0f} mV listed (worst over points and "
-            "instances). No `*_01v8` device is in either netlist (the script refuses one). MIM capacitor voltage "
+            "instances). Dynamic-class coverage is only the points with dynamic measurements; static-only points "
+            "cover the slow ramp and its turn-on edge. No `*_01v8` device is in either netlist (the script refuses one). MIM capacitor voltage "
             "is not in §0.6 and is bounded by VIN."]
+    over = []
+    for e in d["excursions"]:
+        if e["pair"] == "sw":
+            continue
+        kind = "nfet_g5v0d10v5" if r.dev_flavor(e["device"]) == "n" else "pfet_g5v0d10v5"
+        low, high = r.WINDOWS[kind][e["pair"]]
+        over.append((max(low - e["min_v"] if low else 0, e["max_v"] - high if high else 0),
+                     max(e["max_v"] - high if not high else 0, low - e["min_v"] if not low else 0), e))
+    if over:
+        big, wrong = max(over, key=lambda x: x[0]), max(over, key=lambda x: x[1])
+        out += ["", f"Largest excursion past a magnitude limit (5.5 or 11 V): {big[0]:.2f} V "
+                f"({big[2]['device']} {big[2]['pair']}). Largest excursion past a 0 V bound (reverse polarity): "
+                f"{wrong[1]:.2f} V ({wrong[2]['device']} {wrong[2]['pair']}). `xls` VDS below 0 V is the body-diode "
+                "stand-in conducting. **`VABS` is open**: these are listed, not dispositioned."]
     if d["excursions"]:
         out += ["", "| device | pair | instance | run | min V | max V | longest time outside ns | points |",
                 "|---|---|---|---|---|---|---|---|"]
@@ -247,18 +284,21 @@ def render(d: dict, args) -> str:
             "comparator+switch offset mean / σ mV | offset σ % of trip |", "|---|---|---|---|---|---|---|---|"]
     for m in d["mismatch"]:
         if "trip_mean_a" not in m:
-            out.append(f"| {m['corner']} {m['temp']:.0f} | {len(m['draws'])} | failed ({m['unit_status']}) "
+            out.append(f"| {m['corner']} {m['temp']:.0f} | {len(m['draws'])} | no result ({m['unit_status']}) "
                        "| | | | | |")
             continue
         out.append(f"| {m['corner']} {m['temp']:.0f} °C | {m['n']} of {m['requested']} | {m['trip_mean_a']:.3f} | "
                    f"{m['trip_sigma_frac'] * 100:.2f} | {m['ratio_sigma_frac'] * 100:.2f} | "
                    f"{m['ref_mirror_sigma_frac'] * 100:.2f} | {m['offset_mean_v'] * 1e3:.2f} / "
                    f"{m['offset_sigma_v'] * 1e3:.2f} | {m['offset_sigma_frac'] * 100:.2f} |")
+    if not any("trip_mean_a" in m for m in d["mismatch"]):
+        out += ["", "**No mismatch cell produced a result, so ratio/VSD match and comparator offset spread are not "
+                "quantified.** What this run does measure is the systematic (nominal-device) part: the sense "
+                "differential at the trip in the trip table, which moves with VIN."]
     out += ["", f"Reference: **assumed** ±{r.IREF_TOL * 100:.0f} % on the trip reference input moves the trip by "
-            "about the same fraction (trip current is proportional to the sense branch current, which is "
-            "10·IREF plus the comparator leg's bias). It is an assumption, not a measurement, and it dominates the "
-            "mismatch terms if 3σ of those is smaller. Process, temperature and VIN dependence is the spread of "
-            "the trip table above (measured).",
+            "about the same fraction (trip current follows the sense branch current, 10·IREF plus the comparator "
+            "leg's bias). It is an assumption, not a measurement. Process, temperature and VIN dependence is the "
+            "spread of the completed points in the trip table.",
             "", "## Planted sense-ratio error", "",
             "Scratch copy of `ocp.spice` with two sense fingers instead of one. Prediction, written to "
             "`planted-prediction.json` before the run: I' = (I − I_os)/2 + I_os, with I_os = (VSD main − VSD "
@@ -266,6 +306,6 @@ def render(d: dict, args) -> str:
             "| point | nominal A | predicted A | planted A | error % | within |", "|---|---|---|---|---|---|"]
     for p in d["planted"]:
         out.append(f"| {p['point']} | {p['nominal_a']:.3f} | {p['predicted_a']:.3f} | {_f(p['planted_a'])} | "
-                   f"{_f(p['error_frac'], 100, 2)} | {'yes' if p['within_3pct'] else 'NO'} |")
+                   f"{_f(p['error_frac'], 100, 2)} | {'not run' if p['planted_a'] is None else 'yes' if p['within_3pct'] else 'NO'} |")
     out.append("")
     return "\n".join(out)
