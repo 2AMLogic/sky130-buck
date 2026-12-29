@@ -154,6 +154,23 @@ class FragmentTests(unittest.TestCase):
                         self.assertLess(idx, first_meas, f"{name}: {token} defined after a meas")
 
 
+class LoopBenchTests(unittest.TestCase):
+    def test_one_card_edit_and_every_load_measured(self) -> None:
+        tb = vdrv.LOOP_EXPERIMENTS["loop-ac"]()
+        validate_netlist(tb)
+        dut, body = tb.captured_netlist().decode().split(".ends\n", 1)
+        self.assertEqual(dut.replace(vdrv.AC_BREAK[1], vdrv.AC_BREAK[0]) + ".ends\n",
+                         vdrv.dut_block().rstrip("\n") + "\n")
+        self.assertIn("Vinj xdut.fb_in fb_buf DC 0 AC 1", body)
+        for tag, amps in vdrv.AC_LOADS_A.items():
+            self.assertIn(f"alter iload dc = {amps:g}", tb.analyses)
+            self.assertEqual(tb.checks[f"{tag}_pm_deg"]["min"], vdrv.AC_PM_MIN_DEG)
+            # each analysis makes its own plot: the scalar must be kept global
+            self.assertIn(f"let const.{tag}_pm_deg = {tag}_pm_deg", tb.analyses)
+        self.assertTrue(set(tb.checks) <= set(tb.measure))
+        self.assertEqual(len(vdrv.grid_for("loop-ac")), 60)
+
+
 class TerminalTests(unittest.TestCase):
     def test_terminal_vectors_and_checks(self) -> None:
         devices = vdrv.mos_devices()

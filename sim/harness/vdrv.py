@@ -634,6 +634,104 @@ def _ramp_experiment(mode: str, step: float = RAMP_STEP_S) -> Testbench:
     )
 
 
+#: The loop bench: DC load currents at which the loop is broken. They stand for
+#: the average the 2 MHz pulses draw: none, the LS charge alone (about
+#: 80 pC x 2 MHz) and both charges (about 340 pC x 2 MHz).
+AC_LOADS_A = {"noload": 0.0, "ls": 0.16e-3, "both": 0.7e-3}
+#: Loop-margin screen of this bench (a design criterion, not a spec row).
+AC_PM_MIN_DEG = 45.0
+#: Stand-in for M_IN1's gate capacitance on the divider tap (W 10 x L 2 um at
+#: about 3 fF/um2 plus overlap, rounded up).
+AC_GATE_F = 100e-15
+#: The one card edit the loop bench makes: the OTA's feedback gate moves to
+#: its own node so a series source can sit between it and the divider tap.
+AC_BREAK = ("XM_IN1 EA_D1 FB ", "XM_IN1 EA_D1 FB_IN ")
+
+
+def _ac_experiment() -> Testbench:
+    """Small-signal loop gain, broken between the divider tap and the OTA's
+    feedback gate (which draws no DC current). A unity buffer copies the tap,
+    so the DC point is unchanged, and a series AC source drives the gate. The
+    gate's capacitance, which the buffer would hide from the tap, is put back
+    as AC_GATE_F. T = -v(fb)/v(fb_in). (A bare series source is wrong at high
+    frequency: it divides between the gate and tap capacitances.)"""
+    block = dut_block()
+    if block.count(AC_BREAK[0]) != 1:
+        raise ValueError(f"the loop bench needs exactly one {AC_BREAK[0]!r} card")
+    stimulus = [
+        "Vvin vin 0 {vdd_val}", f"Vref vref 0 {VREF_V:g}",
+        f"Xdut {' '.join('0' if p == 'vgnd' else p for p in dut_ports())} {DUT_SUBCKT}",
+        "Efb fb_buf 0 xdut.fb 0 1",
+        "Vinj xdut.fb_in fb_buf DC 0 AC 1",
+        f"Cgate xdut.fb 0 {AC_GATE_F:g}",
+        "Iload vdrv 0 DC 0",
+        _nodeset() + f" v(xdut.fb_in)={{min(vdd_val,{VDRV_TARGET_V:g})*{VREF_V / VDRV_TARGET_V:g}}}",
+    ]
+    lines: list[str] = []
+    exprs: dict[str, str] = {}
+    checks: dict[str, dict] = {}
+    for tag, amps in AC_LOADS_A.items():
+        lines += [
+            f"alter iload dc = {amps:g}",
+            "op",
+            f"let {tag}_rail = v(vdrv)",
+            "ac dec 50 1 1g",
+            "let lg = -v(xdut.fb)/v(xdut.fb_in)",
+            "let lg_db = db(lg)",
+            "let lg_ph = 180/pi*cph(lg)",
+            "let pm_v = (180 + lg_ph)*(lg_db ge 0) + 999*(lg_db lt 0)",
+            "let fu_v = real(frequency)*(lg_db ge 0)",
+            "let gm_v = lg_db*(lg_ph le -180) - 999*(lg_ph gt -180)",
+            "let sens_v = db(1/(1 + lg))",
+            f"meas ac {tag}_gain_db FIND lg_db AT=1",
+            f"meas ac {tag}_fu_hz MAX fu_v",
+            f"meas ac {tag}_pm_deg MIN pm_v",
+            f"meas ac {tag}_g180_db MAX gm_v",
+            f"meas ac {tag}_sens_db MAX sens_v",
+        ]
+        # each analysis makes its own plot: keep the scalars where every later
+        # `let m_<name>` can see them
+        lines += [f"let const.{tag}_{name} = {tag}_{name}"
+                  for name in ("gain_db", "fu_hz", "pm_deg", "g180_db", "sens_db")]
+        for name in ("gain_db", "fu_hz", "pm_deg", "g180_db", "sens_db"):
+            exprs[f"{tag}_{name}"] = f"{tag}_{name}"
+        checks[f"{tag}_pm_deg"] = {"min": AC_PM_MIN_DEG, "description": "loop-margin screen of this bench"}
+        checks[f"{tag}_g180_db"] = {"max": -6.0, "description": "loop-margin screen: 6 dB gain margin"}
+    netlist = (block.replace(*AC_BREAK).rstrip("\n") + "\n"
+               + "* ---- testbench stimulus (sim/harness/vdrv.py) --------------------\n"
+               + "\n".join(stimulus) + "\n").encode("utf-8")
+    return _tb(
+        directory=TESTBENCH_DIR,
+        name="vdrv-clamp-loop-ac",
+        netlist=TESTBENCH_DIR / "vdrv_loop_ac.spice",
+        description="VDRV clamp: small-signal loop gain at three average loads, C-full",
+        claim=(
+            "Averaged small-signal loop gain of design/vdrv_clamp.sch at DC load currents of "
+            + ", ".join(f"{a * 1e3:g} mA" for a in AC_LOADS_A.values())
+            + " (no load; the average of the LS charge; the average of both charges). The DUT copy "
+            "has one edit: M_IN1's gate is on its own node. A unity buffer copies the divider tap "
+            f"to it through a series AC source; {AC_GATE_F * 1e15:g} fF on the tap stands for the "
+            "gate capacitance. "
+            "T = -v(fb)/v(fb_in). pm_deg is the minimum of 180 + phase(T) over every frequency "
+            "with |T| >= 1 (999: |T| never reaches 1, fu 0 Hz); g180_db the largest |T| where the "
+            "phase is at or beyond -180 deg (-999: never reached); sens_db the peak of |1/(1+T)|. "
+            "It does not model the pulsed, large-signal behaviour. "
+            f"VREF is an ideal {VREF_V:g} V."
+        ),
+        netlist_provenance="schematic (design/vdrv_clamp.spice with M_IN1's gate split off for injection)",
+        nominal_supply_v=buck.NOMINAL_VIN_V,
+        supply_tolerance=0.0,
+        temperatures_c=buck.TEMPERATURES_C,
+        corners=buck.PROCESS_CORNERS,
+        analyses=tuple(lines),
+        measure=exprs,
+        params={},
+        checks=checks,
+        options=(),
+        netlist_bytes=netlist,
+    )
+
+
 def _tb(**fields) -> Testbench:
     """A hand-built :class:`Testbench` with its manifest captured in memory
     (the harness freezes it beside the fragment; no live ``tb.json`` exists
@@ -686,9 +784,14 @@ EXPERIMENTS = {
     "vin-step-0p25ns": lambda: _ramp_experiment("step", RAMP_STEP_S / 2),
 }
 
+#: Small-signal benches, apart from EXPERIMENTS: their fragment is an edited
+#: copy of the DUT (not verbatim) and they grade no device terminal.
+LOOP_EXPERIMENTS = {"loop-ac": _ac_experiment}
+
 #: The grid each experiment is judged against: the VIN axis it must cover.
 AXIS_VIN = {
     "rail-dc": buck.VIN_POINTS_V,
+    "loop-ac": buck.VIN_POINTS_V,
     "rail-pulse": buck.VIN_POINTS_V,
     "rail-pulse-ls": (3.0, 5.5),
     "vin-startup": buck.VIN_POINTS_V,
@@ -880,8 +983,9 @@ def run_experiment(
     if backend not in ("local", "batch"):
         print(f"error: unknown backend {backend!r}", file=sys.stderr)
         return 2
-    if experiment not in EXPERIMENTS:
-        print(f"error: unknown experiment {experiment!r}; known: {', '.join(EXPERIMENTS)}",
+    builders = {**EXPERIMENTS, **LOOP_EXPERIMENTS}
+    if experiment not in builders:
+        print(f"error: unknown experiment {experiment!r}; known: {', '.join(builders)}",
               file=sys.stderr)
         return 2
     try:
@@ -890,7 +994,7 @@ def run_experiment(
         print(f"error: {exc}", file=sys.stderr)
         return 2
     try:
-        tb = EXPERIMENTS[experiment]()
+        tb = builders[experiment]()
     except (OSError, ValueError, KeyError, EOFError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
