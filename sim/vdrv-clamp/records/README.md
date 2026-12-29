@@ -1,20 +1,20 @@
-# VDRV clamp records (issue #25)
+# VDRV clamp records
 
 Append-only records of `design/vdrv_clamp.sch` over the block's C-full grid,
 written by `python3 -m harness.cli vdrv <experiment>` (`sim/harness/vdrv.py`;
 the grid runs on the batch fleet unless `--backend local`).
-Each current run checks every clamp MOSFET against the spec §0.6 device
+Each DC, pulse and ramp run checks every clamp MOSFET against the spec §0.6 device
 windows and checks the rail against `vdrv.rail_checks()`. A completed run
 can report `fail` when the simulated circuit exceeds a limit. The design
 note gives the circuit and loading assumptions. [Design note](../../../design/README.md)
 
-All benches use an ideal 1.20 V `VREF`. Each frozen fragment contains the
-committed DUT netlist verbatim and the stimulus. The current records use
+All benches use an ideal 1.20 V `VREF`. The DC, pulse and ramp fragments contain the
+corresponding DUT netlist verbatim and the stimulus. The issue #25 records use
 the four-pin clamp with `VGND` tied to bench ground. The 1 ns companions
 ran on the fleet. The 0.5 ns and 0.25 ns ramps used local ngspice 47,
 the same pinned sky130A PDK and `sim/spiceinit`.
 
-| Experiment | Record (current) | Grid | Headline |
+| Experiment | Record (issue #25 baseline) | Grid | Headline |
 |---|---|---|---|
 | `rail-dc` | [20261228-204827-9a9fc9a](20261228-204827-9a9fc9a.md) | 60 | No-load rail equals `VIN` at 3.0 and 3.3 V. **Misses the 5.0 V target at all 15 points at `VIN` 5.5 V**: 5.0025 to 5.0275 V (max `fs`/125 °C). Quiescent current 3.0 to 12.7 µA, over the 2 µA remainder at every point. |
 | `rail-pulse` | [20261228-205044-576b50f](20261228-205044-576b50f.md) | 60 | Both charges at 2 MHz. At `VIN` 3.0 V the rail spans 2.702 to 3.000 V. At 5.5 V it spans 2.767 to 5.499991 V, with 2.536 to 2.732 V peak to peak. |
@@ -25,6 +25,49 @@ the same pinned sky130A PDK and `sim/spiceinit`.
 Each Summary gives the min, max and mean over the grid. The pulse records
 also include a Points table. The raw ngspice logs and composed decks for
 all records are under `corners/<record-id>/`.
+
+To compare a revised DC or pulse bundle with its matched issue #25 baseline,
+run `python3 -m harness.vdrv_compare vdrv-clamp/corners/<id>` from `sim/`.
+The CSV includes per-point before, after and signed change. It reports DC
+draw relative to the 2 µA remainder, or pulse minimum, loaded peak, ripple
+and both voltage threshold flags. It checks the stimulus, corner set,
+charges and observation windows before comparing measurements.
+
+## Issue #45 loop measurement
+
+The large-signal records above are the issue #25 baseline. At each C-full
+point, `loop-ac-baseline` takes the original DUT from the frozen no-load DC
+record and verifies its digest. `loop-ac` uses the current design netlist.
+Each bench uses 0, 0.16, and 0.70 mA of constant load. The two
+nonzero values correspond to 80 and 350 pC per 500 ns, respectively,
+representing the LS-only and combined pulse cases. The pulse benches use
+the measured charge at each point.
+
+The bench splits the OTA feedback gate from the divider tap and reconnects
+them with a series source of zero DC voltage. A parallel test current also
+has zero DC value. The gate, divider and their parasitics retain their
+original DC connection and loading. The log includes the rail and gate
+operating voltages at each load. All supplies and the reference are AC ground.
+
+1. Drive the series source with 1 V AC, positive at the gate, and measure
+   both gate and tap voltage.
+2. Short the series source for AC and inject 1 A AC from ground into the
+   tap. Measure the current through the short, positive from gate to tap.
+3. With these unit-normalized responses the return difference is
+   `1 + T = 1 / (gate_voltage − short_current)`. Since
+   `gate_voltage − tap_voltage = 1` in the first test,
+   `T = (short_current − tap_voltage) / (gate_voltage − short_current)`.
+   The current test accounts for loading and reverse transmission at the cut.
+
+From `sim/`, run `python3 -m harness.vdrv_margins vdrv-clamp/corners/<id>`
+on each completed loop bundle to emit one CSV row per observed unity or
+negative-real crossing, with frequency bracket, signed margin and a flag
+for non-positive values. The sweep uses 100 intervals per decade from
+1 Hz through 1 GHz. A blank margin means no crossing was observed in the
+band. At a dropout operating point the low-frequency gain can be below
+unity throughout the sweep. The sampled data cannot establish an infinite
+gain margin or exclude a contact between samples. The scalar bench screens
+over frequency ranges are separate from the margins at the crossings.
 
 ## Ramp crossings
 

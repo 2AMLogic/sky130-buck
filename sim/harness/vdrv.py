@@ -268,6 +268,7 @@ def rail_checks() -> dict[str, dict]:
     """Limit rows shared by the benches: the rail itself and the quiescent
     current against the bound and the allocation of DR-0001 section 5.2."""
     return {
+        "ea_out_min_v": {"min": 0.0, "description": "amplifier output relative to die ground"},
         "vdrv_dc_v": {"max": VDRV_TARGET_V, "description": "spec DEV/VABS design target: VDRV <= 5.0 V at every VIN"},
         "vdrv_max_v": {"max": VGS_LIMIT_V, "description": "spec 0.6 power-gate window, upper end (5.5 V)"},
         "vdrv_loaded_peak_v": {"max": VDRV_TARGET_V, "description": "DEV/VABS design target over all loaded cycles"},
@@ -443,6 +444,7 @@ def _pulse_experiment(load: str) -> Testbench:
         params["td_hs"] = td_hs
         stimulus.extend(_pulse_load("hs", td_hs, lines, charge_checks))
     stimulus.extend(_pulse_load("ls", td_ls, lines, charge_checks))
+    lines.add(*_meas("ea_out_min_v", "MIN", "v(xdut.ea_out)", 0.0, t_end))
     lines.add(*_meas("vdrv_dc_v", "FIND", "v(vdrv)", T_LOAD_START_S))
     lines.add(*_meas("iq_a", "AVG", "i(Vvin)", t_noload0, T_LOAD_START_S, sign=-1.0))
     lines.add(*_meas("vdrv_noload_min_v", "MIN", "v(vdrv)", t_noload0, T_LOAD_START_S))
@@ -522,6 +524,7 @@ def _dc_experiment() -> Testbench:
     lines = _Lines("op")
     for name, expr in (
         ("vdrv_dc_v", "v(vdrv)"), ("iq_a", "-i(Vvin)"), ("fb_v", "v(xdut.fb)"),
+        ("ea_out_min_v", "v(xdut.ea_out)"),
         ("ea_out_v", "v(xdut.ea_out)"), ("vdrv_max_v", "v(vdrv)"), ("vdrv_min_v", "v(vdrv)"),
     ):
         lines.exprs[name] = expr
@@ -595,6 +598,7 @@ def _ramp_experiment(mode: str, step: float = RAMP_STEP_S) -> Testbench:
         name, desc = "vdrv-clamp-vin-step", "VDRV clamp: 3.0 -> 5.5 V line step at 1 V/us"
         netlist = "vdrv_vin_step.spice"
     lines = _Lines("set wr_singlescale", f"tran {step:g} {t_end:g} 0 {step:g}")
+    lines.add(*_meas("ea_out_min_v", "MIN", "v(xdut.ea_out)", 0.0, t_end))
     lines.add(*_meas("vdrv_settled_v", "FIND", "v(vdrv)", t_ramp0 - 0.1e-6))
     lines.rail_peak(0.0, t_end)
     lines.let("rail_over_target", f"v(vdrv) - {VDRV_TARGET_V:g}")
@@ -640,23 +644,32 @@ def _ramp_experiment(mode: str, step: float = RAMP_STEP_S) -> Testbench:
 AC_LOADS_A = {"noload": 0.0, "ls": 0.16e-3, "both": 0.7e-3}
 #: Loop-margin screen of this bench (a design criterion, not a spec row).
 AC_PM_MIN_DEG = 45.0
+BASELINE_DC_BUNDLE = EXPERIMENT_DIR / "corners" / "20261228-204827-9a9fc9a" / "frozen"
 #: The one card edit the loop bench makes: the OTA's feedback gate moves to
 #: its own node so a series source can sit between it and the divider tap.
 AC_BREAK = ("XM_IN1 EA_D1 FB ", "XM_IN1 EA_D1 FB_IN ")
 
 
-def _ac_experiment() -> Testbench:
+def _ac_experiment(baseline: bool = False) -> Testbench:
     """Double injection at the feedback gate. A zero-DC series voltage
     source closes the original wire. Drive that source, then drive a shunt
     current at the divider side, leaving both port impedances in circuit.
     The two excitations use the same transistor operating point.
     """
-    block = dut_block()
+    source = DUT_PATH
+    if baseline:
+        archived = json.loads((BASELINE_DC_BUNDLE / "tb.json").read_text())
+        source = BASELINE_DC_BUNDLE / archived["netlist"]
+        block, sep, _ = source.read_text().partition("* ---- testbench stimulus")
+        if not sep or hashlib.sha256(block.encode()).hexdigest() != archived["dut_sha256"]:
+            raise ValueError("archived rail-dc fragment does not match its DUT hash")
+    else:
+        block = dut_block()
     if block.count(AC_BREAK[0]) != 1:
         raise ValueError(f"the loop bench needs exactly one {AC_BREAK[0]!r} card")
     stimulus = [
         "Vvin vin 0 {vdd_val}", f"Vref vref 0 {VREF_V:g}",
-        f"Xdut {' '.join('0' if p == 'vgnd' else p for p in dut_ports())} {DUT_SUBCKT}",
+        f"Xdut {' '.join('0' if p == 'vgnd' else p for p in dut_ports(block))} {DUT_SUBCKT}",
         "Vinj xdut.fb_in xdut.fb DC 0 AC 1",
         "Iinj 0 xdut.fb DC 0 AC 0",
         "Iload vdrv 0 DC 0",
@@ -715,13 +728,14 @@ def _ac_experiment() -> Testbench:
                + "\n".join(stimulus) + "\n").encode("utf-8")
     return _tb(
         directory=TESTBENCH_DIR,
-        name="vdrv-clamp-loop-ac",
+        dut_source=source, dut_digest=hashlib.sha256(block.encode()).hexdigest(),
+        name="vdrv-clamp-loop-ac-baseline" if baseline else "vdrv-clamp-loop-ac",
         netlist=TESTBENCH_DIR / "vdrv_loop_ac.spice",
         description="VDRV clamp: small-signal loop gain at three average loads, C-full",
         claim=(
-            "Averaged small-signal loop gain of design/vdrv_clamp.sch at DC load currents of "
+            f"Small-signal loop gain of {source.relative_to(REPO_DIR)} at DC load currents of "
             + ", ".join(f"{a * 1e3:g} mA" for a in AC_LOADS_A.values())
-            + " (no load; the average of the LS charge; the average of both charges). The DUT copy "
+            + " (no load, representative mean LS current, representative mean combined current). The DUT copy "
             "has one edit: M_IN1's gate is split from FB and reconnected by a 0 V DC source. "
             "Drive that series source with 1 V AC and measure tap_v and gate_v. Then short the "
             "source, inject 1 A AC into the tap, and measure i(Vinj) from gate to tap. "
@@ -733,7 +747,7 @@ def _ac_experiment() -> Testbench:
             "It does not model the pulsed, large-signal behaviour. "
             f"VREF is an ideal {VREF_V:g} V."
         ),
-        netlist_provenance="schematic (design/vdrv_clamp.spice with M_IN1's gate split off for injection)",
+        netlist_provenance=f"schematic ({source.relative_to(REPO_DIR)} with M_IN1's gate split for injection)",
         nominal_supply_v=buck.NOMINAL_VIN_V,
         supply_tolerance=0.0,
         temperatures_c=buck.TEMPERATURES_C,
@@ -747,10 +761,12 @@ def _ac_experiment() -> Testbench:
     )
 
 
-def _tb(**fields) -> Testbench:
+def _tb(*, dut_source: Path = DUT_PATH, dut_digest: str | None = None, **fields) -> Testbench:
     """A hand-built :class:`Testbench` with its manifest captured in memory
     (the harness freezes it beside the fragment; no live ``tb.json`` exists
     for these generated benches)."""
+    source_name = str(dut_source.relative_to(REPO_DIR))
+    digest = dut_digest or dut_sha256()
     manifest = {
         "name": fields["name"], "description": fields["description"], "claim": fields["claim"],
         "netlist_provenance": fields["netlist_provenance"],
@@ -758,25 +774,28 @@ def _tb(**fields) -> Testbench:
         "corners": list(fields["corners"]), "temperatures_c": list(fields["temperatures_c"]),
         "params": {k: v for k, v in fields["params"].items()},
         "measure": sorted(fields["measure"]), "checks": sorted(fields["checks"]),
-        "dut": "design/vdrv_clamp.spice", "dut_sha256": dut_sha256(),
+        "dut": source_name, "dut_sha256": digest,
         "evidence": {
             "record_kind": "characterization",
             "data_provenance": "simulated: ngspice over sky130 models, design/vdrv_clamp.spice verbatim",
             "extra": {
-                "dut_netlist": "design/vdrv_clamp.spice (klt netlist --block of design/vdrv_clamp.sch)",
-                "dut_sha256": dut_sha256(),
+                "dut_netlist": source_name,
+                "dut_sha256": digest,
                 "fragment_sha256_covers": "DUT block + stimulus: the frozen fragment is the DUT verbatim plus the bench",
             },
             "notes": [
                 "VREF is an ideal 1.20 V source: the block's own reference is not designed yet (DR-0001 residual 1).",
-                "The high-side gate drive is reported as VIN minus the HS low rail, here the ideal level-shifted copy of VDRV (v(vin)-v(vdrv)).",
             ],
         },
     }
-    if fields["name"] == "vdrv-clamp-loop-ac":
-        manifest["evidence"]["data_provenance"] = fields["netlist_provenance"]
+    if fields["name"].startswith("vdrv-clamp-loop-ac"):
+        manifest["evidence"]["data_provenance"] = "simulated: ngspice over sky130 models; " + fields["netlist_provenance"]
         manifest["evidence"]["extra"]["fragment_sha256_covers"] = (
             "DUT with M_IN1 gate split for double injection, plus stimulus")
+    elif "vhs_lo_min_v" in fields["measure"]:
+        manifest["evidence"]["notes"].append(
+            "The high-side gate drive is reported as VIN minus the HS low rail, "
+            "here the ideal level-shifted copy of VDRV (v(vin)-v(vdrv)).")
     if "vdrv_excess_v" in fields["measure"]:
         manifest["evidence"]["notes"].append(
             "The 5.5 V check uses the maximum of VDRV minus 5.5 V before ngspice "
@@ -805,12 +824,16 @@ EXPERIMENTS = {
 
 #: Small-signal benches, apart from EXPERIMENTS: their fragment is an edited
 #: copy of the DUT (not verbatim) and they grade no device terminal.
-LOOP_EXPERIMENTS = {"loop-ac": _ac_experiment}
+LOOP_EXPERIMENTS = {
+    "loop-ac": _ac_experiment,
+    "loop-ac-baseline": lambda: _ac_experiment(baseline=True),
+}
 
 #: The grid each experiment is judged against: the VIN axis it must cover.
 AXIS_VIN = {
     "rail-dc": buck.VIN_POINTS_V,
     "loop-ac": buck.VIN_POINTS_V,
+    "loop-ac-baseline": buck.VIN_POINTS_V,
     "rail-pulse": buck.VIN_POINTS_V,
     "rail-pulse-ls": (3.0, 5.5),
     "vin-startup": buck.VIN_POINTS_V,
@@ -1043,7 +1066,8 @@ def run_experiment(
     started = _dt.datetime.now(_dt.timezone.utc)
     workspace = buck._allocate_workspace(workdir or EXPERIMENT_DIR / "_build")
     print(f"scratch workspace: {workspace}", file=out)
-    print(f"grid: {len(points)} point(s) on {backend}; DUT {DUT_PATH.name} sha256 {dut_sha256()[:12]}", file=out)
+    print(f"grid: {len(points)} point(s) on {backend}; DUT {tb.evidence.extra['dut_netlist']} "
+          f"sha256 {tb.evidence.extra['dut_sha256'][:12]}", file=out)
     bundle = workspace
     if not no_write:
         git = git_provenance(REPO_DIR)

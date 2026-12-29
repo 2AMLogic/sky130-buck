@@ -1,10 +1,10 @@
-"""Tests for the VDRV-clamp benches (sim/harness/vdrv.py), hermetic except
-DieGroundTests' operating point, which is skipped without them. No PDK
-and no ngspice needed. They read the committed design netlist, so a schematic
-edit that breaks a bench fails here before any record is attempted."""
+"""Tests for the VDRV-clamp benches (sim/harness/vdrv.py), with optional
+single-point checks against the pinned PDK and ngspice. They read the
+committed design netlist so an incompatible edit fails before recording."""
 
 from __future__ import annotations
 
+import cmath
 import csv
 import io
 import json
@@ -20,12 +20,12 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness import buck, cli, runner, vdrv, vdrv_events
+from harness import buck, cli, runner, vdrv, vdrv_compare, vdrv_events, vdrv_margins
 from harness.corners import PvtPoint
 from harness.pdk import Pdk
 from harness.report import analyze_results, matrix_conformance
 from harness.runner import PointResult, compose_deck
-from harness.testbench import FORBIDDEN_DIRECTIVES, directive_kind, validate_netlist
+from harness.testbench import FORBIDDEN_DIRECTIVES, directive_kind, freeze, validate_netlist
 
 
 def _lines(block: str) -> list[str]:
@@ -172,6 +172,35 @@ class LoopBenchTests(unittest.TestCase):
             self.assertIn(f"let const.{tag}_pm_deg = {tag}_pm_deg", tb.analyses)
         self.assertTrue(set(tb.checks) <= set(tb.measure))
         self.assertEqual(len(vdrv.grid_for("loop-ac")), 60)
+
+    def test_baseline_uses_archived_dut_with_identical_stimulus_and_analysis(self):
+        old = vdrv.LOOP_EXPERIMENTS["loop-ac-baseline"]()
+        new = vdrv.LOOP_EXPERIMENTS["loop-ac"]()
+        archived = json.loads((vdrv.BASELINE_DC_BUNDLE / "tb.json").read_text())
+        self.assertEqual(old.evidence.extra["dut_sha256"], archived["dut_sha256"])
+        self.assertNotEqual(old.evidence.extra["dut_sha256"], new.evidence.extra["dut_sha256"])
+        self.assertEqual(old.analyses, new.analyses)
+        self.assertEqual(old.captured_netlist().split(b".ends\n", 1)[1],
+                         new.captured_netlist().split(b".ends\n", 1)[1])
+
+    def test_signed_margins_at_crossings_in_both_directions(self):
+        # Log gain goes +6 -> -6 -> +6 dB. Phase crosses -180 degrees
+        # twice, once in each direction across the principal-angle cut.
+        samples = [(f, cmath.rect(10**(db/20), math.radians(phase)))
+                   for f, db, phase in [(1, 6, -150), (10, -6, -190), (100, 6, -175)]]
+        contacts = vdrv_margins.crossings(samples)
+        self.assertEqual(len(contacts["unity"]), 2)
+        self.assertEqual(len(contacts["negative-real"]), 2)
+        self.assertAlmostEqual(contacts["unity"][0][1], 10)
+        self.assertAlmostEqual(contacts["unity"][1][1], -2.5)
+        self.assertAlmostEqual(contacts["negative-real"][0][1], 3)
+        self.assertAlmostEqual(contacts["negative-real"][1][1], -2)
+        self.assertEqual(vdrv_margins.crossings([(1, 0j), (10, 0.2+0j), (100, 0.1-0.1j)]),
+                         {"unity": [], "negative-real": []})
+
+    def test_incomplete_loop_trace_cannot_report_an_absent_crossing(self):
+        with self.assertRaisesRegex(ValueError, "expected 901"):
+            vdrv_margins.response("BEGIN_LOOP ls\n0 1 0.2 -0.1\nEND_LOOP ls\n", "ls")
 
 
 class TerminalTests(unittest.TestCase):
@@ -443,6 +472,27 @@ class RailChecksTests(unittest.TestCase):
         self.assertEqual(rows["iq_a"]["max"], vdrv.IQ_BOUND_A - vdrv.IQ_ALLOCATED_A)
         self.assertAlmostEqual(rows["iq_a"]["max"], 2e-6)
 
+
+class PulseRegressionTests(unittest.TestCase):
+    def test_sink_and_pass_gate_keep_headroom_at_previous_worst_undershoot(self):
+        try:
+            pdk, _, _ = buck.resolve_environment(False)
+        except (buck.SmokeSkip, buck.SmokeRefused) as exc:
+            self.skipTest(f"no pinned ngspice/PDK: {exc}")
+        tb = vdrv.EXPERIMENTS["rail-pulse"]()
+        point = next(p for p in vdrv.grid_for("rail-pulse") if p.corner_id == "ss_125c_3.30v")
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            freeze(tb, work / "frozen")
+            shutil.copyfile(buck.SPICEINIT_FILE, work / ".spiceinit")
+            result = runner.run_point(tb, pdk, point, work, num_threads=1)
+        self.assertEqual(result.status, "ok", result.message)
+        for name in ("ea_out_min_v", "xm_mir2_vds_min", "xm_eapd_vds_min"):
+            self.assertGreaterEqual(result.measurements[name], 0, name)
+        self.assertLessEqual(result.measurements["xm_pass_vgs_max"], 0)
+        self.assertGreaterEqual(result.measurements["xm_pass_vgs_min"], -5.5)
+
+
 class DieGroundTests(unittest.TestCase):
     """The clamp returns go to its own die-ground pin, never to node 0, so a
     caller's ground bounce does not move the rail against that ground."""
@@ -502,6 +552,26 @@ class CrossingTests(unittest.TestCase):
         self.assertEqual((low, high), (2, 5))
         self.assertEqual(vdrv_events.event_brackets(trace, 8), (0, 0, []))
         self.assertEqual(vdrv_events.event_brackets(trace, 3), (6, 6, []))
+
+
+class MatchedRecordTests(unittest.TestCase):
+    def test_dc_and_pulse_baselines_reproduce_zero_deltas(self):
+        for slug, record in vdrv_compare.BASELINES.values():
+            with self.subTest(slug=slug):
+                output = io.StringIO()
+                vdrv_compare.write_csv(vdrv.EXPERIMENT_DIR / "corners" / record, output)
+                rows = list(csv.DictReader(io.StringIO(output.getvalue())))
+                self.assertEqual({r["point"] for r in rows}, {p.corner_id for p in vdrv.grid_for(slug)})
+                for row in rows:
+                    for name, value in row.items():
+                        if name.startswith("delta_"):
+                            self.assertEqual(float(value), 0)
+                if slug == "rail-dc":
+                    self.assertTrue(all(float(r["after_iq_above_budget_ua"]) > 0 for r in rows))
+                else:
+                    high = [r for r in rows if r["point"].endswith("5.50v")]
+                    self.assertTrue(all(r["after_peak_gt_5v"] == "True" for r in high))
+                    self.assertTrue(all(r["after_peak_gt_5v5"] == "False" for r in high))
 
 
 class RampRecordTests(unittest.TestCase):
