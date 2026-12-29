@@ -34,6 +34,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 from . import buck
@@ -374,14 +375,17 @@ def select_codes(codes: list[dict]) -> dict:
             raise BenchError(f"no code of section {s} oscillated")
         ordered = sorted(have.values())
         gaps = [b - a for a, b in zip(ordered, ordered[1:])]
-        ranked = sorted(have, key=lambda k: (abs(have[k] - F_TARGET_HZ), k))
+        distance = {k: abs(freq - F_TARGET_HZ) for k, freq in have.items()}
+        ranked = sorted(have, key=lambda k: (distance[k], k))
+        selected = ranked[0]
+        runner_up = ranked[1] if len(ranked) > 1 else None
+        margin = distance[runner_up] - distance[selected] if runner_up is not None else None
         out[s] = {
             "f_hz": have, "missing": missing, "f_min_hz": ordered[0], "f_max_hz": ordered[-1],
             "distinct": len(set(ordered)), "max_gap_hz": max(gaps) if gaps else None,
             "min_gap_hz": min(gaps) if gaps else None,
             "monotonic": not missing and all(have[k + 1] > have[k] for k in CODES[:-1]),
-            "selected": ranked[0], "runner_up": ranked[1],
-            "margin_hz": abs(have[ranked[1]] - F_TARGET_HZ) - abs(have[ranked[0]] - F_TARGET_HZ),
+            "selected": selected, "runner_up": runner_up, "margin_hz": margin,
         }
     return out
 
@@ -506,8 +510,12 @@ def _mhz(v: float | None) -> str:
     return "n/a" if v is None else f"{v / 1e6:.4f}"
 
 
-def _pct(v: float) -> str:
-    return f"{v:+.2f}"
+def _khz(v: float | None) -> str:
+    return "n/a" if v is None else f"{v / 1e3:.2f}"
+
+
+def _pct(v: float | None, digits: int = 2) -> str:
+    return "n/a" if v is None else f"{v:+.{digits}f}"
 
 
 TERMINAL_KINDS = ("grid", "vddc", "refine")
@@ -515,28 +523,29 @@ TERMINAL_KINDS = ("grid", "vddc", "refine")
 
 def error_budget(grid: list[dict]) -> list[dict]:
     """Per grid point: total error and its section 5.3 terms, percent of 2 MHz."""
+    def delta_pct(value: float | None, reference: float | None) -> float | None:
+        if value is None or reference is None:
+            return None
+        return 100 * (value - reference) / F_TARGET_HZ
+
     f = {(r["case"]["section"], r["case"]["temp"], r["case"]["vin"]): r["f_hz"] for r in grid}
     rows = []
     for (s, t, v), value in f.items():
         cal, ref_t = f.get((s, 27.0, 3.3)), f.get((s, t, 3.3))
-        if value is None or cal is None or ref_t is None:
-            rows.append({"section": s, "temp": t, "vin": v, "f_hz": value, "unresolved": True})
-            continue
         rows.append({
             "section": s, "temp": t, "vin": v, "f_hz": value,
-            "total_pct": 100 * (value - F_TARGET_HZ) / F_TARGET_HZ,
-            "cal_pct": 100 * (cal - F_TARGET_HZ) / F_TARGET_HZ,
-            "temp_pct": 100 * (ref_t - cal) / F_TARGET_HZ,
-            "supply_pct": 100 * (value - ref_t) / F_TARGET_HZ,
+            "total_pct": delta_pct(value, F_TARGET_HZ),
+            "cal_pct": delta_pct(cal, F_TARGET_HZ),
+            "temp_pct": delta_pct(ref_t, cal),
+            "supply_pct": delta_pct(value, ref_t),
         })
     return rows
 
 
 def selection_resolved(x: dict) -> bool:
-    """True when the selected code's lead over the runner-up exceeds twice the
-    section's largest time-step change."""
+    """Require a full sweep and a lead greater than twice the section's step change."""
     unc = x.get("step_delta_hz")
-    return unc is not None and x["margin_hz"] > 2 * unc
+    return not x["missing"] and unc is not None and x["margin_hz"] > 2 * unc
 
 
 def gap_bound_hz(selection: dict) -> float | None:
@@ -562,18 +571,16 @@ def extremum_is_conditional(rows: list[dict], key: str, extreme: float, conditio
     return all(r["section"] in conditional for r in rows if _pct(r[key]) == _pct(extreme))
 
 
-def reverse_counts(results: list[dict], kinds: tuple[str, ...]) -> dict[str, int]:
-    """Excursions beyond the zero side of a window, per terminal pair."""
-    out = {"vds": 0, "vgs": 0, "vbs": 0}
-    for r in results:
-        if r["case"]["kind"] in kinds:
-            for e in r.get("terminals", {}).get("reverse", []):
-                out[e["pair"]] += 1
-    return out
+def excursion_counts(results: list[dict], kinds: tuple[str, ...], polarity: str) -> Counter[str]:
+    """Count excursions on one side of the terminal windows in the specified cases."""
+    return Counter(e["pair"] for r in results if r["case"]["kind"] in kinds
+                   for e in r.get("terminals", {}).get(polarity, []))
 
 
 def render(data: dict) -> str:
     sel, grid = data["selection"], [r for r in data["results"] if r["case"]["kind"] == "grid"]
+    # JSON object keys become strings when replaying an archived bundle.
+    frequencies = {s: {int(k): v for k, v in x["f_hz"].items()} for s, x in sel.items()}
     budget = error_budget(grid)
     conditional = {s for s in SECTIONS if not selection_resolved(sel[s])}
     bound = gap_bound_hz(sel)
@@ -600,67 +607,97 @@ def render(data: dict) -> str:
           "monotonic in code | <= 1.40 MHz | >= 2.60 MHz | gap <= 40 kHz | selected code |",
           "|---|---|---|---|---|---|---|---|---|---|---|"]
     yn = lambda b: "yes" if b else "**MISS**"  # noqa: E731
+    gap_pairs = []
     for s in SECTIONS:
         x = sel[s]
-        prov = " (provisional)" if gap_provisional(x["max_gap_hz"], bound) else ""
-        L.append(f"| {s} | {x['f_min_hz'] / 1e6:.4f} | {x['f_max_hz'] / 1e6:.4f} | {x['distinct']} | "
-                 f"{x['max_gap_hz'] / 1e3:.2f} | {x['min_gap_hz'] / 1e3:.2f} | {yn(x['monotonic'])} | "
-                 f"{yn(x['f_min_hz'] <= SPAN_LO_HZ)} | {yn(x['f_max_hz'] >= SPAN_HI_HZ)} | "
-                 f"{yn(x['max_gap_hz'] <= GAP_MAX_HZ)}{prov} | {x['selected']} |")
-    L += ["", "A gap decision is **provisional** when the gap is within "
-          f"{'n/a' if bound is None else f'{bound / 1e3:.2f}'} kHz of 40 kHz: twice the largest time-step "
-          "change of any section, a gap being a difference of two frequencies. This is an estimate, not a "
-          "proven bound: the refinement runs cover only the calibration code and its neighbours. Codes "
-          "bounding the largest gap: "
-          + ", ".join(f"{s} {'-'.join(map(str, largest_gap_codes(sel[s]['f_hz'])))}" for s in SECTIONS) + "."]
+        if len(frequencies[s]) >= 2:
+            a, b = largest_gap_codes(frequencies[s])
+            gap_pairs.append(f"{s} {a}-{b}")
+        low_reached = x["f_min_hz"] <= SPAN_LO_HZ
+        high_reached = x["f_max_hz"] >= SPAN_HI_HZ
+        if x["missing"]:
+            # A measured endpoint can establish span even with other codes missing.
+            checks = ["unresolved", "yes" if low_reached else "unresolved",
+                      "yes" if high_reached else "unresolved", "unresolved"]
+        else:
+            gap = yn(x["max_gap_hz"] <= GAP_MAX_HZ)
+            if gap_provisional(x["max_gap_hz"], bound):
+                gap += " (provisional)"
+            checks = [yn(x["monotonic"]), yn(low_reached), yn(high_reached), gap]
+        L.append(f"| {s} | {_mhz(x['f_min_hz'])} | {_mhz(x['f_max_hz'])} | {x['distinct']} | "
+                 f"{_khz(x['max_gap_hz'])} | {_khz(x['min_gap_hz'])} | {' | '.join(checks)} | {x['selected']} |")
+    if any(x["missing"] for x in sel.values()):
+        L += ["", "For incomplete sweeps, frequencies, gaps and rankings cover only the measured codes."]
+    if bound is None:
+        L += ["", "All gap decisions are provisional because the step-change estimate is unavailable."]
+    else:
+        L += ["", f"A gap decision is **provisional** within {_khz(bound)} kHz of 40 kHz. "
+              "This estimate uses twice the largest time-step change of any section because a gap is a "
+              "difference of two frequencies. The refinement runs cover only the calibration code and its neighbours."]
+    if gap_pairs:
+        L.append("The largest measured gaps span code pairs " + ", ".join(gap_pairs) + ".")
 
-    L += ["", "Selection check (the winner's lead over the runner-up against twice the largest 250 ps to "
-          "50 ps frequency change of that section):", "",
-          "| Section | selected | runner-up | lead (kHz) | 2 x step change (kHz) | selection |",
+    L += ["", "Resolving a selection requires all 32 code frequencies. The lead among measured codes must "
+          "exceed twice the section's largest frequency change from 250 ps to 50 ps.", "",
+          "| Section | selected | measured runner-up | lead (kHz) | 2 x step change (kHz) | selection |",
           "|---|---|---|---|---|---|"]
     for s in SECTIONS:
         x = sel[s]
         unc = x.get("step_delta_hz")
-        state = "unresolved (no refinement)" if unc is None else (
-            "resolved" if selection_resolved(x) else "**UNRESOLVED**")
-        L.append(f"| {s} | {x['selected']} | {x['runner_up']} | {x['margin_hz'] / 1e3:.2f} | "
-                 f"{'n/a' if unc is None else f'{2 * unc / 1e3:.2f}'} | {state} |")
+        state = "**UNRESOLVED**" if s in conditional else "resolved"
+        if x["missing"]:
+            state += " (missing trim codes " + ", ".join(map(str, x["missing"])) + ")"
+        elif unc is None:
+            state += " (no refinement)"
+        runner_up = x["runner_up"] if x["runner_up"] is not None else "n/a"
+        L.append(f"| {s} | {x['selected']} | {runner_up} | {_khz(x['margin_hz'])} | "
+                 f"{_khz(None if unc is None else 2 * unc)} | {state} |")
     L += ["", "All codes (MHz):", "", "| code | " + " | ".join(SECTIONS) + " |", "|---" * 6 + "|"]
     for k in CODES:
-        L.append(f"| {k} | " + " | ".join(_mhz(sel[s]["f_hz"].get(k)) for s in SECTIONS) + " |")
+        L.append(f"| {k} | " + " | ".join(_mhz(frequencies[s].get(k)) for s in SECTIONS) + " |")
 
-    ok = [r for r in budget if not r.get("unresolved")]
     L += ["", "## Frequency over C-full at the selected code", "",
           "Percent of 2.0 MHz. total = f - 2 MHz; calibration = f(section, 27, 3.3) - 2 MHz; temperature = "
           "f(section, T, 3.3) - f(section, 27, 3.3); supply = f(section, T, VIN) - f(section, T, 3.3). "
           "VDDC is held at 1.8 V, so the supply term covers VIN only.", "",
-          "| Term | worst low | worst high | DR-0001 §5.3 allocation | misses |", "|---|---|---|---|---|"]
-    for key, alloc, label in (("cal_pct", "quantisation", "trim error at calibration"),
-                              ("temp_pct", "temperature", "temperature drift"),
-                              ("supply_pct", "supply", "VIN pushing"),
-                              ("total_pct", "total", "total")):
-        vals = [r[key] for r in ok]
-        miss = sum(abs(v) > ALLOC_PCT[alloc] for v in vals)
-        lo, hi = (_pct(v) + (" (conditional)" if extremum_is_conditional(ok, key, v, conditional) else "")
-                  for v in (min(vals), max(vals)))
-        L.append(f"| {label} | {lo} | {hi} | ±{ALLOC_PCT[alloc]:g} | {miss} |")
-    L += ["", f"Points with no frequency result: {len(budget) - len(ok)} of {len(budget)}."]
+          "| Term | worst low | worst high | DR-0001 §5.3 allocation | points evaluated | misses |",
+          "|---|---|---|---|---|---|"]
+    terms = (("cal_pct", "quantisation", "trim error at calibration"),
+             ("temp_pct", "temperature", "temperature drift"),
+             ("supply_pct", "supply", "VIN pushing"),
+             ("total_pct", "total", "total"))
+    for key, alloc, label in terms:
+        measured = [r for r in budget if r[key] is not None]
+        vals = [r[key] for r in measured]
+        if vals:
+            lo, hi = (_pct(v) + (" (conditional)" if extremum_is_conditional(measured, key, v, conditional) else "")
+                      for v in (min(vals), max(vals)))
+            miss = sum(abs(v) > ALLOC_PCT[alloc] for v in vals)
+        else:
+            lo = hi = miss = "n/a"
+        L.append(f"| {label} | {lo} | {hi} | ±{ALLOC_PCT[alloc]:g} | {len(vals)} | {miss} |")
+    missing_freq = sum(r["f_hz"] is None for r in budget)
+    incomplete = sum(any(r[key] is None for key, _, _ in terms) for r in budget)
+    L += ["", f"Points with no frequency result: {missing_freq} of {len(budget)}.",
+          f"The error decomposition is incomplete at {incomplete} of {len(budget)} points."]
+    missing_cal = [r["section"] for r in budget if r["temp"] == 27 and r["vin"] == 3.3 and r["f_hz"] is None]
+    if missing_cal:
+        L.append("The missing 27 degC, 3.3 V calibration reference affects all grid points in "
+                 + ", ".join(missing_cal) + ".")
     n_cond = sum(r["section"] in conditional for r in budget)
     if n_cond:
-        which = ", ".join(f"`{s}` code {sel[s]['selected']} (over {sel[s]['runner_up']})"
-                          for s in SECTIONS if s in conditional)
+        which = ", ".join(f"`{s}` code {sel[s]['selected']}" for s in SECTIONS if s in conditional)
         L.append(f"Points conditional on an unresolved code selection: {n_cond} of {len(budget)}: {which}. "
-                 "Their values, the extrema marked (conditional) and their share of the miss counts hold "
-                 "for that code only; the other code was not run over the grid.")
+                 "Their values, the extrema marked (conditional) and their share of the miss counts "
+                 "apply only to the code used in each section's grid.")
     L += ["",
           "| Section | T (degC) | VIN (V) | code | f (MHz) | total % | cal % | temp % | supply % |",
           "|---|---|---|---|---|---|---|---|---|"]
     for r in budget:
         code = f"{sel[r['section']]['selected']}{' (conditional)' if r['section'] in conditional else ''}"
         head = f"| {r['section']} | {r['temp']:g} | {r['vin']:g} | {code} | {_mhz(r['f_hz'])} | "
-        L.append(head + ("unresolved | | | |" if r.get("unresolved") else
-                         f"{_pct(r['total_pct'])} | {_pct(r['cal_pct'])} | {_pct(r['temp_pct'])} | "
-                         f"{r['supply_pct']:+.3f} |"))
+        L.append(head + f"{_pct(r['total_pct'])} | {_pct(r['cal_pct'])} | {_pct(r['temp_pct'])} | "
+                 f"{_pct(r['supply_pct'], 3)} |")
 
     L += ["", "## Ramp, startup and clock", "",
           "swing = peak - minimum per period; gain = swing / VIN at the die-side VIN (the source here); "
@@ -692,6 +729,9 @@ def render(data: dict) -> str:
           "duty that would fit 5 uA |", "|---|---|---|---|---|"]
     for v in VIN_V:
         rs = [r for r in grid if r["case"]["vin"] == v and r.get("i_vddc_a") is not None]
+        if not rs:
+            L.append(f"| {v:g} | n/a | n/a | n/a | n/a |")
+            continue
         a, b = [r["i_vddc_a"] * 1e6 for r in rs], [r["i_vin_a"] * 1e6 for r in rs]
         tot = max(x + y for x, y in zip(a, b))
         L.append(f"| {v:g} | {min(a):.2f}..{max(a):.2f} | {min(b):.2f}..{max(b):.2f} | {tot:.2f} | "
@@ -704,25 +744,24 @@ def render(data: dict) -> str:
           "simulator's time points (no §0.4 interval). Graded on the grid, `VDDC` and refinement cases (100 ps "
           "step or finer). The trim sweep and faults run at 250 ps, where integrator ringing on logic stack "
           "nodes makes their extremes unreliable; they are kept in `results.json` and not graded.", ""]
-    overs = [(r["case"]["id"], e) for r in data["results"] if r["case"]["kind"] in TERMINAL_KINDS
-             for e in r.get("terminals", {}).get("over", [])]
-    revs = [(r["case"]["id"], e) for r in data["results"] if r["case"]["kind"] in TERMINAL_KINDS
-            for e in r.get("terminals", {}).get("reverse", [])]
-    graded = reverse_counts(data["results"], TERMINAL_KINDS)
-    coarse = reverse_counts(data["results"], ("code", "fault"))
+    L += ["Counts are per case, device and terminal pair. The reverse side of the VBS window counts forward-body bias.", "",
+          "| Cases | Polarity | VDS | VGS | VBS | Total |", "|---|---|---|---|---|---|"]
+    for label, kinds in (("Graded", TERMINAL_KINDS), ("Ungraded trim sweep and faults (250 ps)", ("code", "fault"))):
+        for side, key in (("Rated", "over"), ("Reverse", "reverse")):
+            counts = excursion_counts(data["results"], kinds, key)
+            L.append(f"| {label} | {side} | {counts['vds']} | {counts['vgs']} | {counts['vbs']} | {counts.total()} |")
     body = min((r["terminals"]["rows"][d["name"]]["vbs"][0] for r in data["results"]
                 if r["case"]["kind"] in TERMINAL_KINDS and "terminals" in r for d in data["devices"]
                 if d["model"] == "pfet_01v8" and "vbs" in r["terminals"]["rows"][d["name"]]), default=None)
-    L += [f"- Rated-polarity overvoltage excursions: **{len(overs)}**.",
-          f"- Reverse-polarity excursions: **{graded['vds'] + graded['vgs']}** (case, device, pair): "
-          f"{graded['vds']} VDS and {graded['vgs']} VGS. `VABS` stays open for them.",
-          f"- VBS window (forward-body) excursions: **{graded['vbs']}**."
-          + ("" if body is None else f" Worst 1.8 V PMOS forward body {body:.5f} V against the "
-             f"{WINDOWS['pfet_01v8']['vbs'][0]:.2f} V limit."),
-          f"- Not graded, trim sweep and faults (250 ps), not in the counts above: {coarse['vds']} VDS, "
-          f"{coarse['vgs']} VGS and {coarse['vbs']} VBS excursions.", ""]
+    if body is not None:
+        L += ["", f"Worst graded 1.8 V PMOS forward body {body:.5f} V against the "
+              f"{WINDOWS['pfet_01v8']['vbs'][0]:.2f} V limit."]
+    L.append("")
+    revs = [(r["case"]["id"], e) for r in data["results"] if r["case"]["kind"] in TERMINAL_KINDS
+            for e in r.get("terminals", {}).get("reverse", [])]
     if revs:
-        L += ["| Device | pair | count | largest excess (V) | case |", "|---|---|---|---|---|"]
+        L += ["`VABS` stays open for the reverse-side excursions in the graded cases below.", "",
+              "| Device | pair | count | largest excess (V) | case |", "|---|---|---|---|---|"]
         worst: dict = {}
         for cid, e in revs:
             key = (e["device"], e["pair"])
@@ -734,8 +773,10 @@ def render(data: dict) -> str:
     L += ["VIN-domain device (`XMRR`, `nfet_g5v0d10v5`, ramp reset), worst over the grid:", "",
           "| pair | min (V) | max (V) | window (V) |", "|---|---|---|---|"]
     for pair, (lo, hi) in WINDOWS["nfet_g5v0d10v5"].items():
-        rows = [r["terminals"]["rows"]["XMRR"][pair] for r in grid if "terminals" in r]
-        L.append(f"| {pair} | {min(x[0] for x in rows):.4f} | {max(x[1] for x in rows):.4f} | {lo:g} .. {hi:g} |")
+        rows = [r["terminals"]["rows"]["XMRR"][pair] for r in grid
+                if "terminals" in r and pair in r["terminals"]["rows"]["XMRR"]]
+        extrema = f"{min(x[0] for x in rows):.4f} | {max(x[1] for x in rows):.4f}" if rows else "n/a | n/a"
+        L.append(f"| {pair} | {extrema} | {lo:g} .. {hi:g} |")
 
     L += ["", "## VDDC sensitivity (extra, VIN 3.3 V, selected code)", "",
           "| Section | T | f at 1.71 V | f at 1.80 V | f at 1.89 V | span (% of 2 MHz) |", "|---" * 6 + "|"]
@@ -752,7 +793,7 @@ def render(data: dict) -> str:
     for r in data["results"]:
         c = r["case"]
         if c["kind"] == "refine":
-            base = sel[c["section"]]["f_hz"].get(c["code"])
+            base = frequencies[c["section"]].get(c["code"])
             d = "n/a" if base is None or r["f_hz"] is None else f"{(r['f_hz'] - base) / 1e3:+.2f}"
             L.append(f"| {c['section']} | {c['code']} | {c['step'] * 1e12:.0f} | {_mhz(r['f_hz'])} | {d} |")
 

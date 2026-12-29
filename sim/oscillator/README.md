@@ -10,10 +10,9 @@ stay Proposed and no spec row is graded.
   [`corners/20261229-194825-5cefab0/`](corners/20261229-194825-5cefab0/).
   C-full, typical R and C, 268 decks in two fleet jobs. The command exits 1:
   15 extra `VDDC` = 1.89 V cases fail the terminal assertion (below).
-  The record text was re-rendered during review, before merge, from the
-  unchanged `results.json` to qualify the `fs` points, the trim-gap decisions,
-  the reverse-excursion counts and the ramp crossing times. No simulation was
-  rerun and the bundle is unchanged.
+  During review the record was re-rendered from the archived `results.json`
+  to clarify trim selection, frequency coverage, trim-gap decisions, terminal
+  polarity and ramp crossing times.
 
 ## Summary of record `20261229-194825-5cefab0`
 
@@ -39,7 +38,8 @@ neighbours were refined.
 The `fs` choice is unresolved: code 16 leads code 15 by 0.17 kHz, less than
 twice the time-step change (0.32 kHz). The grid used code 16.
 
-**Frequency over C-full** (60 points, percent of 2.0 MHz, no misses). The 12
+**Frequency over C-full.** All 60 points have a measured frequency and a full
+error decomposition. All terms are within allocation as a percent of 2.0 MHz. The 12
 `fs` points are conditional on code 16: at calibration, code 16 reads +0.94 %
 and code 15 -0.94 %, and code 15 was not run over the grid. Extrema that those
 points supply are marked.
@@ -78,8 +78,8 @@ window by up to 93 mV (`XC2P` `VDS`) in all 15 cases; 1.89 V is the extra
 sensitivity set, not part of C-full. Over the grid, `VDDC` and refinement cases
 there are 8539 reverse-polarity excursions (4348 `VDS`, 4191 `VGS`) and no
 `VBS` window excursion; the worst 1.8 V PMOS forward body is -0.086 V against
--0.10 V. `VABS` stays open for them. The 250 ps trim sweep and faults are not
-graded and are not in these counts; the record states theirs separately.
+-0.10 V. `VABS` stays open for the reverse excursions. The record lists the
+250 ps trim sweep and faults separately by polarity. Those cases are ungraded.
 
 **Faults.** Both scratch-netlist faults trip their named assertions.
 

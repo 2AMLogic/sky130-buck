@@ -5,6 +5,7 @@ No PDK or ngspice needed; the netlist gate skips without klt and xschem.
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import sys
@@ -80,9 +81,9 @@ class TerminalTest(unittest.TestCase):
 
 class QualificationTest(unittest.TestCase):
     def test_a_lead_within_twice_the_step_change_is_unresolved(self):
-        self.assertFalse(osc.selection_resolved({"margin_hz": 170.0, "step_delta_hz": 160.0}))
-        self.assertTrue(osc.selection_resolved({"margin_hz": 2630.0, "step_delta_hz": 260.0}))
-        self.assertFalse(osc.selection_resolved({"margin_hz": 2630.0, "step_delta_hz": None}))
+        self.assertFalse(osc.selection_resolved({"missing": [], "margin_hz": 170.0, "step_delta_hz": 160.0}))
+        self.assertTrue(osc.selection_resolved({"missing": [], "margin_hz": 2630.0, "step_delta_hz": 260.0}))
+        self.assertFalse(osc.selection_resolved({"missing": [], "margin_hz": 2630.0, "step_delta_hz": None}))
 
     def test_a_gap_near_the_limit_is_provisional_on_either_side(self):
         bound = osc.gap_bound_hz({"a": {"step_delta_hz": 260.0}, "b": {"step_delta_hz": 690.0}})
@@ -100,11 +101,66 @@ class QualificationTest(unittest.TestCase):
         self.assertTrue(osc.extremum_is_conditional(rows, "x", 4.13, {"fs"}))
         self.assertFalse(osc.extremum_is_conditional(rows, "x", 3.2001, {"fs"}))
 
-    def test_reverse_excursions_are_counted_by_pair_and_case_kind(self):
-        results = [{"case": {"kind": "grid"}, "terminals": {"reverse": [{"pair": "vds"}, {"pair": "vgs"}]}},
-                   {"case": {"kind": "code"}, "terminals": {"reverse": [{"pair": "vbs"}]}}]
-        self.assertEqual(osc.reverse_counts(results, osc.TERMINAL_KINDS), {"vds": 1, "vgs": 1, "vbs": 0})
-        self.assertEqual(osc.reverse_counts(results, ("code", "fault")), {"vds": 0, "vgs": 0, "vbs": 1})
+
+class RecordTest(unittest.TestCase):
+    def setUp(self):
+        bundle = osc.EXPERIMENT_DIR / "corners" / "20261229-194825-5cefab0"
+        self.data = json.loads((bundle / "results.json").read_text())
+
+    def test_missing_candidate_keeps_grid_and_extrema_conditional(self):
+        codes = [r for r in self.data["results"] if r["case"]["kind"] == "code"]
+        for r in codes:
+            if r["case"]["section"] == "fs" and r["case"]["code"] == 15:
+                r["f_hz"] = None
+        self.data["selection"]["fs"].update(osc.select_codes(codes)["fs"])
+        report = osc.render(self.data)
+        self.assertIn("| fs | 16 | 17 | 39.07 | 0.32 | **UNRESOLVED** (missing trim codes 15) |", report)
+        self.assertIn("| unresolved | yes | yes | unresolved | 16 |", report)
+        self.assertIn("Points conditional on an unresolved code selection: 12 of 60: `fs` code 16", report)
+        self.assertEqual(report.count("| 16 (conditional) |"), 12)
+        self.assertIn("| total | -6.43 | +4.13 (conditional) |", report)
+
+    def test_lone_measured_code_has_no_runner_up_or_gap(self):
+        codes = [r for r in self.data["results"] if r["case"]["kind"] == "code"
+                 and (r["case"]["section"] != "fs" or r["case"]["code"] == 16)]
+        self.data["selection"]["fs"].update(osc.select_codes(codes)["fs"])
+        report = osc.render(self.data)
+        self.assertIn("| fs | 16 | n/a | n/a |", report)
+        self.assertEqual(report.count("| 16 (conditional) |"), 12)
+        self.assertIn("| fs | 2.0187 | 2.0187 | 1 | n/a | n/a | unresolved |", report)
+
+    def test_missing_calibration_loses_one_frequency_and_twelve_decompositions(self):
+        grid = {(r["case"]["section"], r["case"]["temp"], r["case"]["vin"]): r
+                for r in self.data["results"] if r["case"]["kind"] == "grid"}
+        grid["tt", 27, 3.3]["f_hz"] = None
+        # An out-of-allocation frequency still counts even when its calibration is missing.
+        grid["tt", -40, 5]["f_hz"] = 2.4e6
+        report = osc.render(self.data)
+        self.assertIn("Points with no frequency result: 1 of 60.", report)
+        self.assertIn("The error decomposition is incomplete at 12 of 60 points.", report)
+        self.assertIn("calibration reference affects all grid points in tt.", report)
+        self.assertIn("| tt | 27 | 3.3 | 15 | n/a | n/a | n/a | n/a | n/a |", report)
+        self.assertIn("| tt | -40 | 5 | 15 | 2.4000 | +20.00 | n/a | n/a | +17.738 |", report)
+        self.assertIn("| total | -6.43 | +20.00 | ±15 | 59 | 1 |", report)
+        self.assertIn("| ±2 | 48 | 0 |", report)
+        self.assertIn("| ±8 | 48 | 0 |", report)
+        self.assertIn("| ±4 | 56 | 1 |", report)
+
+    def test_no_grid_measurements_leave_all_error_terms_unevaluated(self):
+        grid = [r["case"] for r in self.data["results"] if r["case"]["kind"] == "grid"]
+        other = [r for r in self.data["results"] if r["case"]["kind"] != "grid"]
+        self.data["results"] = other + osc.reduce_units(grid, {}, self.data["devices"])
+        report = osc.render(self.data)
+        self.assertIn("Points with no frequency result: 60 of 60.", report)
+        self.assertIn("The error decomposition is incomplete at 60 of 60 points.", report)
+        self.assertIn("| total | n/a | n/a | ±15 | 0 | n/a |", report)
+
+    def test_report_counts_each_side_of_the_terminal_windows_by_case_group(self):
+        report = osc.render(self.data)
+        self.assertIn("| Graded | Rated | 105 | 63 | 0 | 168 |", report)
+        self.assertIn("| Graded | Reverse | 4348 | 4191 | 0 | 8539 |", report)
+        self.assertIn("| Ungraded trim sweep and faults (250 ps) | Rated | 214 | 26 | 48 | 288 |", report)
+        self.assertIn("| Ungraded trim sweep and faults (250 ps) | Reverse | 6695 | 6448 | 100 | 13243 |", report)
 
 
 class DesignTest(unittest.TestCase):
