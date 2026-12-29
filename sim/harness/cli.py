@@ -62,6 +62,7 @@ from pathlib import Path
 from . import HARNESS_VERSION
 from . import buck as buck_mod
 from . import erroramp as erroramp_mod
+from . import gatedrive as gatedrive_mod
 from . import oscillator as oscillator_mod
 from . import powerstage as powerstage_mod
 from . import toolchain as toolchain_mod
@@ -613,6 +614,20 @@ def cmd_powerstage(args: argparse.Namespace) -> int:
     )
 
 
+def cmd_gatedrive(args: argparse.Namespace) -> int:
+    """Characterize the design/ gate driver driving the half bridge
+    (sim/gatedrive/). A full klt sim run writes a record."""
+    return gatedrive_mod.run_gatedrive(
+        backend=args.backend,
+        quick=args.quick,
+        plant=args.plant_no_deadtime,
+        workdir=args.workdir,
+        allow_toolchain_drift=args.allow_toolchain_drift,
+        capacity_wait_s=args.wait_for_capacity,
+        jobs=args.jobs,
+    )
+
+
 def _int_at_least(minimum: int):
     """argparse type: an integer >= minimum, else a usage error (exit 2)."""
     def parse(text: str) -> int:
@@ -743,6 +758,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_ps.add_argument("--require-pdk", action="store_true",
                       help="exit 1 instead of skipping when the pinned PDK or ngspice is not installed")
     p_ps.set_defaults(func=cmd_powerstage)
+
+    p_gd = sub.add_parser("gatedrive", help="characterize the design/ gate driver "
+                                               "(sim/gatedrive/) and write its record")
+    p_gd.add_argument("--backend", choices=("batch", "local-parallel", "local"), default="batch",
+                      help="fleet (default), local klt sim grid, or local ngspice probe")
+    p_gd.add_argument("--jobs", type=_int_at_least(1), help="worker count for local-parallel")
+    p_gd.add_argument("--quick", action="store_true",
+                      help="three points at +/-250 mA; writes no record")
+    p_gd.add_argument("--plant-no-deadtime", action="store_true",
+                      help="negative control: remove the interlock on a scratch copy; writes no record")
+    p_gd.add_argument("--workdir", default="")
+    p_gd.add_argument("--wait-for-capacity", type=_int_at_least(0), default=600)
+    p_gd.add_argument("--allow-toolchain-drift", action="store_true")
+    p_gd.set_defaults(func=cmd_gatedrive)
 
     p_ea = sub.add_parser("erroramp", help="characterize the design/ error amplifier "
                                               "(sim/error_amp/) and write its record")

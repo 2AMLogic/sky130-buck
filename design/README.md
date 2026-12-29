@@ -11,6 +11,7 @@ is measurement, and `RON`, `VABS` and `DEV` stay proposed.
 |---|---|
 | `half_bridge/half_bridge.sch` | The half bridge: `XHS` (`sky130_fd_pr__pfet_g5v0d10v5`) and `XLS` (`sky130_fd_pr__nfet_g5v0d10v5`), ports `VIN SW HG LG VGND`. |
 | `half_bridge/half_bridge.spice` | The netlist derived from it, as an includable `.subckt` (the artifact every simulation runs). Generated; never edited by hand. |
+| `gate_driver/gate_driver.sch` | Both gate drivers with their level shifters, the dead-time interlock and the high-side low rail (issue #43). Ports `PWM VIN VDRV VDD18 VREF HG LG VSSH VGND`; `gate_driver/gate_driver.spice` is derived from it. |
 | `vdrv_clamp.sch` | The VDRV clamp (issue #25): the VIN-derived gate-drive rail targeting `VDRV ≤ 5.0 V` over `VIN` 3.0 to 5.5 V. |
 | `vdrv_clamp.sym` | Its hierarchical symbol with supply `VIN`, reference `VREF`, output `VDRV` and die return `VGND`, for the testbenches and later the top level. |
 | `vdrv_clamp.spice` | The netlist `klt netlist` derives from the schematic, committed so a record can pin it. |
@@ -22,6 +23,8 @@ is measurement, and `RON`, `VABS` and `DEV` stay proposed.
 
 ```
 klt netlist design/half_bridge/half_bridge.sch -o design/half_bridge/half_bridge.spice \
+    --block --pdk sky130A --rcfile design/xschemrc --relative-paths --canonical-wrap
+klt netlist design/gate_driver/gate_driver.sch -o design/gate_driver/gate_driver.spice \
     --block --pdk sky130A --rcfile design/xschemrc --relative-paths --canonical-wrap
 klt netlist design/error_amp/error_amp.sch -o design/error_amp/error_amp.spice \
     --block --pdk sky130A --rcfile design/xschemrc --relative-paths --canonical-wrap
@@ -41,6 +44,62 @@ directory, and a copy of the schematic with one multiplier changed reports
 `drifted` with the changed card in the diff.
 `sim/tests/test_erroramp.py` runs the same gate on `error_amp`. Re-run the
 command without `--check` after any schematic change, and commit both.
+
+## Gate drivers (issue #43): design note
+
+Characterized by [`sim/gatedrive/`](../sim/gatedrive/README.md); measured
+values live in its record. No spec row is claimed.
+
+### Signal path
+
+```
+ PWM (1.8 V) -> 01v8 inverter -> cross-coupled shifter (0..VDRV)
+     in AND "LS gate is off" (delayed)  -> down-shifter (VSSH..VIN) -> 4-stage buffer -> HG
+    !in AND "HS gate is off" (delayed)  ------------------------------> 3-stage buffer -> LG
+     "LS gate is off": low-threshold inverter on LG
+     "HS gate is off": high-threshold inverter on HG (VSSH..VIN) -> up/down shifter (0..VDRV)
+```
+
+- **Dead time** is break-before-make on the sensed gates, so it does not rely
+  on the two paths having matched delays. Each sense output passes through a
+  starved inverter (`L` = 4 um) and a MOS capacitor before it can enable the
+  other switch. Turn-off is not delayed: it goes through the `in` input of the
+  command NAND.
+- **1.8 V boundary.** Only the input inverter uses `*_01v8` devices. Its two
+  outputs drive the gates of 5 V NFETs.
+- **High-side down-shifter.** A PMOS pair from `VIN`, gated by 0..VDRV logic,
+  writes an NMOS latch referred to `VSSH`, so no NMOS in the VSSH domain has
+  its gate below its source in the off state.
+- **`VSSH = VIN - VDRV`.** `VDRV = min(VIN, 5 V)`, so the rail is ground up to
+  5 V and positive only above. A shunt NFET from `VSSH` to ground is driven by
+  a mirrored OTA that compares `a x VIN` with `a x VSSH + (1 - a) x VREF`
+  (`a` about 0.2, `VREF` 1.2 V), targeting `VIN - VSSH` = 4.9 V. Below that
+  `VIN` the amplifier rails high and the shunt holds `VSSH` at ground. The
+  high-side gate charge lands on a 50 um x 50 um x 80 MIM capacitor from `VIN`
+  to `VSSH` (about 400 pF, 0.2 mm² at 2 fF/um²: about 30 % of the 0.65 mm²
+  `AREA` budget, which a later decision has to weigh).
+- **Spurious operating point.** With the poly-resistor model's voltage
+  coefficient, ngspice can converge to a non-physical DC solution (a divider
+  node hundreds of volts negative). Benches set `.nodeset` on `VSSH` and the
+  two divider nodes and check the rail and the reference current.
+- **Sizes are not optimized.** Nothing here meets or claims a spec row.
+
+### Findings ([record 20261229-165932-11dc50a](../sim/gatedrive/records/20261229-165932-11dc50a.md))
+
+For a later sizing or decision record to resolve:
+
+- **Dead time and overlap.** 113 of 3600 commutation edges are below the 3 ns
+  floor of proposed row `DT` and show gate overlap, at worst 0.158 ns. Dead
+  time spans -0.37 to 16.45 ns.
+- **Edge times.** They vary widely. Some rising-command turn-on edges at
+  `VIN` of 5 V and above take tens of ns
+  ([per corner](../sim/gatedrive/records/20261229-165932-11dc50a.md#both-commutations-by-corner)).
+- **Signed windows.** Several spec §0.6 bounds are exceeded, including
+  `XM_LS_P2` VGS at -5.71 V against -5.5 V and `XM_HGDET_N` VGS at 5.82 V
+  against 5.5 V ([table](../sim/gatedrive/records/20261229-165932-11dc50a.md#signed-device-windows-spec-06)).
+- **Drive rail.** Peak `VIN - HG` reaches 5.44 V at `VIN` 5.5 V, above the
+  5.0 V drive limit, and the late-period screen marks decks there as still
+  varying ([rail](../sim/gatedrive/records/20261229-165932-11dc50a.md#vssh-rail-and-power-gate-drive)).
 
 ## Sizing
 
