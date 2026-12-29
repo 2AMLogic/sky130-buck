@@ -1,0 +1,3221 @@
+{
+  "schema_version": 4,
+  "mode": "decks",
+  "backend": "batch",
+  "engine": "ngspice",
+  "status": "pass",
+  "unit_count": 106,
+  "passed": 106,
+  "errored": 0,
+  "timed_out": 0,
+  "units": [
+    {
+      "id": "grid_tt_m40c_3v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.885,
+      "engine_version": "47",
+      "deck": "grid_tt_m40c_3v_1p8d_k15_100ps.spice",
+      "deck_sha256": "cd2518ffe59a5e4236bf3ba0e5fa7a07e40477a3583f2626788d429cbcdda580",
+      "stdout": "grid_tt_m40c_3v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_tt_m40c_3v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "9db1175a245ec7b653a82aad28f03936a1b489ccfc77621b025400b6984c3a84"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_tt_m40c_3p3v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.633,
+      "engine_version": "47",
+      "deck": "grid_tt_m40c_3p3v_1p8d_k15_100ps.spice",
+      "deck_sha256": "f83700ce6017ff4b48320d6f14f30fe1ab22328431bee1ace282cfd9852758e4",
+      "stdout": "grid_tt_m40c_3p3v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_tt_m40c_3p3v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "e0d33416da1ed10dc2fe57e23ff03fb4354ce2db9c93cb7a3e56f3134c1dc2ae"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_tt_m40c_5v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.772,
+      "engine_version": "47",
+      "deck": "grid_tt_m40c_5v_1p8d_k15_100ps.spice",
+      "deck_sha256": "9a1a3637bc5d37e08025901a12ef6b997dc5c791e8c257375aa2252b1a33dbc8",
+      "stdout": "grid_tt_m40c_5v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_tt_m40c_5v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "88181d85fe34b3d508be509168d36a3ea347b4049bf96c58b0ca0ac0fccbc685"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_tt_m40c_5p5v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.654,
+      "engine_version": "47",
+      "deck": "grid_tt_m40c_5p5v_1p8d_k15_100ps.spice",
+      "deck_sha256": "60ebf6eeb4917652dc56b3094c232aa95f7e25e629a4f2c3d2288550c68215c2",
+      "stdout": "grid_tt_m40c_5p5v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_tt_m40c_5p5v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "421d144ad02d52f72d9fc68142041bf214a7dab0c8f3306aea4ce84fa64bafb0"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_tt_27c_3v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.866,
+      "engine_version": "47",
+      "deck": "grid_tt_27c_3v_1p8d_k15_100ps.spice",
+      "deck_sha256": "24abdf0530e946b754c3178c146df075fcdb4040d186f846e54421fdbfa1c20b",
+      "stdout": "grid_tt_27c_3v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_tt_27c_3v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "591672061947a4a9a12b3856fc82c33dedae5931657c832e08309f39fc4fe416"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_tt_27c_3p3v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.916,
+      "engine_version": "47",
+      "deck": "grid_tt_27c_3p3v_1p8d_k15_100ps.spice",
+      "deck_sha256": "fc85e46345c49790e618a275b5a21f6894fb7b694804e56dea7e2489ca0cf418",
+      "stdout": "grid_tt_27c_3p3v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_tt_27c_3p3v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "5176d76f95abfa8b365b6fe7f54897427b8bbb2a21803e9db463eaf3570825b3"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_tt_27c_5v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.864,
+      "engine_version": "47",
+      "deck": "grid_tt_27c_5v_1p8d_k15_100ps.spice",
+      "deck_sha256": "143ffd6d36bf8e57ad115b6c19f4fcd246f673c39e5fb7c9b038c9c4d0914692",
+      "stdout": "grid_tt_27c_5v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_tt_27c_5v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "c044528992afd9cfd7901a769daca801418cb7818c5e8506bbeebac39c5b1653"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_tt_27c_5p5v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.916,
+      "engine_version": "47",
+      "deck": "grid_tt_27c_5p5v_1p8d_k15_100ps.spice",
+      "deck_sha256": "967f6547da56953eaf18b4a90ee65bdbf79f9b3441b56523bed5cac6f6bc2d10",
+      "stdout": "grid_tt_27c_5p5v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_tt_27c_5p5v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "917ddeff7ceebee936df6858b1f2f1e02d6a07e104517e8e1aa36347e8f0a6a1"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_tt_125c_3v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.242,
+      "engine_version": "47",
+      "deck": "grid_tt_125c_3v_1p8d_k15_100ps.spice",
+      "deck_sha256": "a355fb1ad61a94a60664334d6023ce580028667956d2bd1052722d5c96cb2610",
+      "stdout": "grid_tt_125c_3v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_tt_125c_3v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "602dd08f1b3649179675a5740efc7cf71ee2d1df82c449e15f03cba1b1fe8fc0"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_tt_125c_3p3v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.306,
+      "engine_version": "47",
+      "deck": "grid_tt_125c_3p3v_1p8d_k15_100ps.spice",
+      "deck_sha256": "280c735fde6d7f241e92aa48ebe9d5e9ed226ac5338132eb4f1649ebe85123c2",
+      "stdout": "grid_tt_125c_3p3v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_tt_125c_3p3v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "3a53a19dbf33a7881e81327d4d6f7d41ae2da84ef40ff3bc208cc0b6f5b3b7d2"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_tt_125c_5v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.23,
+      "engine_version": "47",
+      "deck": "grid_tt_125c_5v_1p8d_k15_100ps.spice",
+      "deck_sha256": "189662008fd35a0f7ddbf15c5d8fde636c84f71fe3174730ac96119da3f23148",
+      "stdout": "grid_tt_125c_5v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_tt_125c_5v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "a8b8aca9435b93ecb538481aa7ebd1a7d563cff3980b6711df7095f353055e75"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_tt_125c_5p5v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.346,
+      "engine_version": "47",
+      "deck": "grid_tt_125c_5p5v_1p8d_k15_100ps.spice",
+      "deck_sha256": "f2cf10abf2d9cabedbb2bc4b97e61122a8d72bef77ca0367d21ba95f6a2ad4aa",
+      "stdout": "grid_tt_125c_5p5v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_tt_125c_5p5v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "231898556f4ffa51350aae38d59f14264743ce88e193151b322fcf5f7ef3029a"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ss_m40c_3v_1p8d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.325,
+      "engine_version": "47",
+      "deck": "grid_ss_m40c_3v_1p8d_k14_100ps.spice",
+      "deck_sha256": "5cd8579b795b1833347affd7c0bf2c7298da26e3f98d4cb6889a3dd856f83a5f",
+      "stdout": "grid_ss_m40c_3v_1p8d_k14_100ps/stdout.bin",
+      "stderr": "grid_ss_m40c_3v_1p8d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "c9e039a5f91f466cb036faeb6a9eee921c85fb5a81b4317314ba0714503b9b4e"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ss_m40c_3p3v_1p8d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.287,
+      "engine_version": "47",
+      "deck": "grid_ss_m40c_3p3v_1p8d_k14_100ps.spice",
+      "deck_sha256": "3080973e4e183af82379cc809489bb7f6c545d05b300ee138243121da1cb5a30",
+      "stdout": "grid_ss_m40c_3p3v_1p8d_k14_100ps/stdout.bin",
+      "stderr": "grid_ss_m40c_3p3v_1p8d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "cbb5977dc14b67aa6b9cd277b0d2d37f23027490e769ed079eb0a56874efac40"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ss_m40c_5v_1p8d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.251,
+      "engine_version": "47",
+      "deck": "grid_ss_m40c_5v_1p8d_k14_100ps.spice",
+      "deck_sha256": "042a5a700045f2375258335f8904de3c660fd4a1df8899effa064e97b480c491",
+      "stdout": "grid_ss_m40c_5v_1p8d_k14_100ps/stdout.bin",
+      "stderr": "grid_ss_m40c_5v_1p8d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "694279e9e14df746b5abb6291f8a5bb58b62c61a0a7d6cb73f179981f4bd0701"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ss_m40c_5p5v_1p8d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.33,
+      "engine_version": "47",
+      "deck": "grid_ss_m40c_5p5v_1p8d_k14_100ps.spice",
+      "deck_sha256": "74d7d2bae9b9fc91a81e34640789c273dfcc56fef3e318f0e6326cdc34fd0216",
+      "stdout": "grid_ss_m40c_5p5v_1p8d_k14_100ps/stdout.bin",
+      "stderr": "grid_ss_m40c_5p5v_1p8d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "f6e0961de515ab1b814d382adc6e9304a06bb4e656dae31f1e675c281d71342d"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ss_27c_3v_1p8d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.203,
+      "engine_version": "47",
+      "deck": "grid_ss_27c_3v_1p8d_k14_100ps.spice",
+      "deck_sha256": "f91a5fd4a15098b683f76555ecb8273205fde1f513fe58708b72913bd99498cb",
+      "stdout": "grid_ss_27c_3v_1p8d_k14_100ps/stdout.bin",
+      "stderr": "grid_ss_27c_3v_1p8d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "fa8b12ee4630de3db41dc4d13891eb7b7446307af533728b921974231c0a7f6c"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ss_27c_3p3v_1p8d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.208,
+      "engine_version": "47",
+      "deck": "grid_ss_27c_3p3v_1p8d_k14_100ps.spice",
+      "deck_sha256": "f1b78f367842bc0f3e467054f3fe865c8e67d0607be5165be7fdfd97064af090",
+      "stdout": "grid_ss_27c_3p3v_1p8d_k14_100ps/stdout.bin",
+      "stderr": "grid_ss_27c_3p3v_1p8d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "535182d3c9723baa4b25927307fbe5f1dd6ebdbb8ef65750907c5cce19447ccb"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ss_27c_5v_1p8d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.232,
+      "engine_version": "47",
+      "deck": "grid_ss_27c_5v_1p8d_k14_100ps.spice",
+      "deck_sha256": "2e2ff35f35fbd5d797ad29dd58624bcd0814bd053cc7e0528b6b983dad92799e",
+      "stdout": "grid_ss_27c_5v_1p8d_k14_100ps/stdout.bin",
+      "stderr": "grid_ss_27c_5v_1p8d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "16190fd0f6175c54418e3f7c606441fe5e7317a65c390366adecb31315ce760c"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ss_27c_5p5v_1p8d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.234,
+      "engine_version": "47",
+      "deck": "grid_ss_27c_5p5v_1p8d_k14_100ps.spice",
+      "deck_sha256": "e54c01acb17ea7edd6fd2fdd704e50ea4ea37306855746a1f19e4ac878ec13ae",
+      "stdout": "grid_ss_27c_5p5v_1p8d_k14_100ps/stdout.bin",
+      "stderr": "grid_ss_27c_5p5v_1p8d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "dd451485baab6f47e269a6def7d9113a98bfe5795a151e1ae7ed81d22943a773"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ss_125c_3v_1p8d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.243,
+      "engine_version": "47",
+      "deck": "grid_ss_125c_3v_1p8d_k14_100ps.spice",
+      "deck_sha256": "7df1ed7164c3bf41e72a295ac32e10e9486dfbd8898c564f5f59a65e48c3f8b9",
+      "stdout": "grid_ss_125c_3v_1p8d_k14_100ps/stdout.bin",
+      "stderr": "grid_ss_125c_3v_1p8d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "1ab8913161598a1ff184adbb8f0c35efeab47f74353940f71e3f43a52bc9fa93"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ss_125c_3p3v_1p8d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.246,
+      "engine_version": "47",
+      "deck": "grid_ss_125c_3p3v_1p8d_k14_100ps.spice",
+      "deck_sha256": "1cab384afbba7cca6536ffe21a0ff5931eab6dca48fda8393de1dcb853689c7a",
+      "stdout": "grid_ss_125c_3p3v_1p8d_k14_100ps/stdout.bin",
+      "stderr": "grid_ss_125c_3p3v_1p8d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "a7da581784a38ea4ee2c8c084341aee19244b0a18ab665f570f8dbbf9c7cccad"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ss_125c_5v_1p8d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.191,
+      "engine_version": "47",
+      "deck": "grid_ss_125c_5v_1p8d_k14_100ps.spice",
+      "deck_sha256": "46dce599b509e5d6a3af7cd57d9841db3794d120d2687367a5ebc75a2bc2781a",
+      "stdout": "grid_ss_125c_5v_1p8d_k14_100ps/stdout.bin",
+      "stderr": "grid_ss_125c_5v_1p8d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "6ca9b364172171dcaace3143ce84d60c60947439ed061b411d680521860a58b5"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ss_125c_5p5v_1p8d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.374,
+      "engine_version": "47",
+      "deck": "grid_ss_125c_5p5v_1p8d_k14_100ps.spice",
+      "deck_sha256": "ae0da9966dd0cbe68ffb366b1120062c30912181ef54545182fd47b3b904a82f",
+      "stdout": "grid_ss_125c_5p5v_1p8d_k14_100ps/stdout.bin",
+      "stderr": "grid_ss_125c_5p5v_1p8d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "8cb5187ebbcc02992d9eae3ee601991da4a61099f14511a4901cfb58cf6cbc2f"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ff_m40c_3v_1p8d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.06,
+      "engine_version": "47",
+      "deck": "grid_ff_m40c_3v_1p8d_k17_100ps.spice",
+      "deck_sha256": "12a3d91ce14128a3f4278147bd98013bc8f455dc232fbb7b2c85d9ab25655c3d",
+      "stdout": "grid_ff_m40c_3v_1p8d_k17_100ps/stdout.bin",
+      "stderr": "grid_ff_m40c_3v_1p8d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "4b0e7c79cdc275d191dcd1b231c3069596d61af1f6131b15bcc88b101a39156c"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ff_m40c_3p3v_1p8d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.098,
+      "engine_version": "47",
+      "deck": "grid_ff_m40c_3p3v_1p8d_k17_100ps.spice",
+      "deck_sha256": "11c81fbdde27808793c1a3b3250c82f58a5f94764a1d8cbb36dba32642afd325",
+      "stdout": "grid_ff_m40c_3p3v_1p8d_k17_100ps/stdout.bin",
+      "stderr": "grid_ff_m40c_3p3v_1p8d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "04a04b72c8a78d0652d1ee11bd50019646b7bdcdf150eb9b32b04615443e1502"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ff_m40c_5v_1p8d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.118,
+      "engine_version": "47",
+      "deck": "grid_ff_m40c_5v_1p8d_k17_100ps.spice",
+      "deck_sha256": "17a5a3ce6ba0e464f1ff917671fb3422d21110577a900b8ffaaa132d204bf041",
+      "stdout": "grid_ff_m40c_5v_1p8d_k17_100ps/stdout.bin",
+      "stderr": "grid_ff_m40c_5v_1p8d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "1945e0ab80d4d29f17389e220ee8cbaf3ef844c7ea907598ca3f505840efbd6a"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ff_m40c_5p5v_1p8d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.181,
+      "engine_version": "47",
+      "deck": "grid_ff_m40c_5p5v_1p8d_k17_100ps.spice",
+      "deck_sha256": "ab2115f957492b6d4072645e2de4eb150e6040b16d44806ee39cb046fb400e51",
+      "stdout": "grid_ff_m40c_5p5v_1p8d_k17_100ps/stdout.bin",
+      "stderr": "grid_ff_m40c_5p5v_1p8d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "b0a0ff69c9254beb918c14b2fbcd329e56669db2688d28efd626173717bed686"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ff_27c_3v_1p8d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.103,
+      "engine_version": "47",
+      "deck": "grid_ff_27c_3v_1p8d_k17_100ps.spice",
+      "deck_sha256": "5f593d4b93ef68b26e077abb8c2fff66765617b070e6ad39bb1aa1bd02cc6504",
+      "stdout": "grid_ff_27c_3v_1p8d_k17_100ps/stdout.bin",
+      "stderr": "grid_ff_27c_3v_1p8d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "70f5d129a425f276eab80a490db11bc10e0c4f7356154c6176c89a82ffc043ed"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ff_27c_3p3v_1p8d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.08,
+      "engine_version": "47",
+      "deck": "grid_ff_27c_3p3v_1p8d_k17_100ps.spice",
+      "deck_sha256": "f0d4555c93110b99c65d6aeabd37c063eacc51a0fd0955a685ee79ca3e0f196a",
+      "stdout": "grid_ff_27c_3p3v_1p8d_k17_100ps/stdout.bin",
+      "stderr": "grid_ff_27c_3p3v_1p8d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "eae4cba0b4c4d0d5be76bd71982c2dbee6c1a71c6dbd9c9e06bd6bcaef34ec78"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ff_27c_5v_1p8d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.055,
+      "engine_version": "47",
+      "deck": "grid_ff_27c_5v_1p8d_k17_100ps.spice",
+      "deck_sha256": "e93de2c8d9c5172f5d66c51ee68254d2b567aa988f351cc57035927390c0d7ec",
+      "stdout": "grid_ff_27c_5v_1p8d_k17_100ps/stdout.bin",
+      "stderr": "grid_ff_27c_5v_1p8d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "4aae09259d20e6b2aa07c9b5ab7a0e360a5d05e0e08af407d97453f042807d16"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ff_27c_5p5v_1p8d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.2,
+      "engine_version": "47",
+      "deck": "grid_ff_27c_5p5v_1p8d_k17_100ps.spice",
+      "deck_sha256": "b370749d01749509322f3af9b1084a72a64e31f8e1c32c57061aff2dd29ced2f",
+      "stdout": "grid_ff_27c_5p5v_1p8d_k17_100ps/stdout.bin",
+      "stderr": "grid_ff_27c_5p5v_1p8d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "c5f0221f5b91b862d5fde95966a2dfd75aa4a4488afc582468beb3efc0485847"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ff_125c_3v_1p8d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.322,
+      "engine_version": "47",
+      "deck": "grid_ff_125c_3v_1p8d_k17_100ps.spice",
+      "deck_sha256": "351dd96ce3a8828e6c95571bd1292d6084314bb2d970f9de6e7ab7fcc549f412",
+      "stdout": "grid_ff_125c_3v_1p8d_k17_100ps/stdout.bin",
+      "stderr": "grid_ff_125c_3v_1p8d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "05f40dfb562aa44f475a24fae0e68ebfaf53f21593b8d2dfae054cd1a66aab80"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ff_125c_3p3v_1p8d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 18.518,
+      "engine_version": "47",
+      "deck": "grid_ff_125c_3p3v_1p8d_k17_100ps.spice",
+      "deck_sha256": "600d4f02050731968f0d9def8793cbdd616d93b51da7d671556c668f989e13b7",
+      "stdout": "grid_ff_125c_3p3v_1p8d_k17_100ps/stdout.bin",
+      "stderr": "grid_ff_125c_3p3v_1p8d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "6dcac0f518e2d1ce8878c70253abdf618ecba160ae86f4633091102ba10a44f2"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ff_125c_5v_1p8d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.394,
+      "engine_version": "47",
+      "deck": "grid_ff_125c_5v_1p8d_k17_100ps.spice",
+      "deck_sha256": "db2b95ff63d881a16f5bedbe40cb3737090734d3d3e37d9c8a89b3ed62e0f3e9",
+      "stdout": "grid_ff_125c_5v_1p8d_k17_100ps/stdout.bin",
+      "stderr": "grid_ff_125c_5v_1p8d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "99bc54511e1709422534b37db0451f689398877ad675ee62499fe475a597b27a"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_ff_125c_5p5v_1p8d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.644,
+      "engine_version": "47",
+      "deck": "grid_ff_125c_5p5v_1p8d_k17_100ps.spice",
+      "deck_sha256": "abbe0642d223ee30aea96656e7f47f777d7ca242318e62b9090da91183150329",
+      "stdout": "grid_ff_125c_5p5v_1p8d_k17_100ps/stdout.bin",
+      "stderr": "grid_ff_125c_5p5v_1p8d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "11e92f64f827170aba489a360685e53ac94ae9350033fd477734327e7481eb05"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_sf_m40c_3v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.097,
+      "engine_version": "47",
+      "deck": "grid_sf_m40c_3v_1p8d_k15_100ps.spice",
+      "deck_sha256": "f3ab4bdc7614e5909dc8d31c46419739619328ad63c38f029f5dcf5a4e071548",
+      "stdout": "grid_sf_m40c_3v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_sf_m40c_3v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "0caffa2408c1ac9f60a0f71efccf6eefd564bb32334b0b15f2f99cc66beb9a79"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_sf_m40c_3p3v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.151,
+      "engine_version": "47",
+      "deck": "grid_sf_m40c_3p3v_1p8d_k15_100ps.spice",
+      "deck_sha256": "8ba60af15f3304581afd8e57c4c542e4350ae30291abcf43031e49cae455c223",
+      "stdout": "grid_sf_m40c_3p3v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_sf_m40c_3p3v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "8c0a648528f6e97f993ff8b30c678c2f938c22eb3d438d8d566be4f5c3cff814"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_sf_m40c_5v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 18.248,
+      "engine_version": "47",
+      "deck": "grid_sf_m40c_5v_1p8d_k15_100ps.spice",
+      "deck_sha256": "9978d34f03cb4a48965ae8afb7c7ffe5efebef8c5c9ec3f543bbb127001d16d6",
+      "stdout": "grid_sf_m40c_5v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_sf_m40c_5v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "368f3c99aecffa32419741de669f7dcdf97109ad6d47c1573d7c3f11dfdd824e"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_sf_m40c_5p5v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.187,
+      "engine_version": "47",
+      "deck": "grid_sf_m40c_5p5v_1p8d_k15_100ps.spice",
+      "deck_sha256": "1f7226caa59f06e7a7b216f0ca79c236fa9179fe934e4c79cfffd388aecbe9ac",
+      "stdout": "grid_sf_m40c_5p5v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_sf_m40c_5p5v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "8a9eae935048b0e1a1a1fe26c31caa1ce0c3d506adfda95bd027321f10cf5e69"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_sf_27c_3v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.217,
+      "engine_version": "47",
+      "deck": "grid_sf_27c_3v_1p8d_k15_100ps.spice",
+      "deck_sha256": "c993e9d3cdc20d615e933a49421d9f3c17c2d728560aae7af6db670b6b4d5049",
+      "stdout": "grid_sf_27c_3v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_sf_27c_3v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "42c1cfbb0355238f69e99fabe91f244ff2b1e122af060fc3b5b5fd738fbcb7b5"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_sf_27c_3p3v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.157,
+      "engine_version": "47",
+      "deck": "grid_sf_27c_3p3v_1p8d_k15_100ps.spice",
+      "deck_sha256": "c3ec5cff32caabd319f7259f98ba44fe5697477c225e038d2d6e83e05bdfe182",
+      "stdout": "grid_sf_27c_3p3v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_sf_27c_3p3v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "849e5791525e4b05cdd6e0a5a7ed2ebab315edc32aae60d05dd72c614f938059"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_sf_27c_5v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.198,
+      "engine_version": "47",
+      "deck": "grid_sf_27c_5v_1p8d_k15_100ps.spice",
+      "deck_sha256": "0ba47feb73e73b2ea4e0d975c925d37160c0dbe58563abcb6bfc82e3a4b15884",
+      "stdout": "grid_sf_27c_5v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_sf_27c_5v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "97fc8edf45979fcf586c4733c601cd738b1cc15391d83855ff534bc3cb6066c5"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_sf_27c_5p5v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.206,
+      "engine_version": "47",
+      "deck": "grid_sf_27c_5p5v_1p8d_k15_100ps.spice",
+      "deck_sha256": "9fb274cc582d698d4561832df1244cd4c6e79c1c59cae2f58997b38753b9ff49",
+      "stdout": "grid_sf_27c_5p5v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_sf_27c_5p5v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "d98262bd1a535e9d8b12dafdcdd4bc70cf6771db4241bcf82b2c6b89af0df233"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_sf_125c_3v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.384,
+      "engine_version": "47",
+      "deck": "grid_sf_125c_3v_1p8d_k15_100ps.spice",
+      "deck_sha256": "117589dea553c4b7a472b22bb8ab5bd075d21d6f1e8ee9ae4ff13e9c1951515d",
+      "stdout": "grid_sf_125c_3v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_sf_125c_3v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "e0d83c945e969aefc8b21f4fa1fd1771b26edcd8641511115811fe6b5ba75250"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_sf_125c_3p3v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.331,
+      "engine_version": "47",
+      "deck": "grid_sf_125c_3p3v_1p8d_k15_100ps.spice",
+      "deck_sha256": "2be39a101b824f052fa063c3a892754b8249575eecf4805dadc6f2e8bf6e03d4",
+      "stdout": "grid_sf_125c_3p3v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_sf_125c_3p3v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "e48d482b7c277fac5598464c1cb07a4f8c961613593c0ad69dc982cd6061cddd"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_sf_125c_5v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.203,
+      "engine_version": "47",
+      "deck": "grid_sf_125c_5v_1p8d_k15_100ps.spice",
+      "deck_sha256": "7b5db3ffa9276d38aedecc9d411886ae181a9f142960f73538245ced3f0f59cf",
+      "stdout": "grid_sf_125c_5v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_sf_125c_5v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "28a0d29ab2059a8278c6353dfa5b9277edf951a99f97e9e1586bff1d65fcc55f"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_sf_125c_5p5v_1p8d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.36,
+      "engine_version": "47",
+      "deck": "grid_sf_125c_5p5v_1p8d_k15_100ps.spice",
+      "deck_sha256": "231f209558e6e13a17d7fd24ccd429820a41165b4901e377719bd20e0e6c04df",
+      "stdout": "grid_sf_125c_5p5v_1p8d_k15_100ps/stdout.bin",
+      "stderr": "grid_sf_125c_5p5v_1p8d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "28ef185eacac8db7c97db750b2ca87a4d96135b6bf6c13a8da56330e0756c485"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_fs_m40c_3v_1p8d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.147,
+      "engine_version": "47",
+      "deck": "grid_fs_m40c_3v_1p8d_k16_100ps.spice",
+      "deck_sha256": "c2a7de7f1fb8f9aceb10cf2298cc75c4188b88fd13f68e35c07e97203fc24554",
+      "stdout": "grid_fs_m40c_3v_1p8d_k16_100ps/stdout.bin",
+      "stderr": "grid_fs_m40c_3v_1p8d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "3fa04ce3472f19c9acccce62990891508f3dd751b9391f2c77c74343709df693"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_fs_m40c_3p3v_1p8d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.111,
+      "engine_version": "47",
+      "deck": "grid_fs_m40c_3p3v_1p8d_k16_100ps.spice",
+      "deck_sha256": "9b944d3f5134ccc3cb32867616fcfd24df4daa022e6a3368c157772e9c8477ed",
+      "stdout": "grid_fs_m40c_3p3v_1p8d_k16_100ps/stdout.bin",
+      "stderr": "grid_fs_m40c_3p3v_1p8d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "46449b8f5d50be0e123e7d801dede5959ad81431a06f296ec0da5db351bc22d9"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_fs_m40c_5v_1p8d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.175,
+      "engine_version": "47",
+      "deck": "grid_fs_m40c_5v_1p8d_k16_100ps.spice",
+      "deck_sha256": "84f5081f36088ae9fbaae2f7f53b5ea83b619f55649a7c6adb07bab88d0b52fa",
+      "stdout": "grid_fs_m40c_5v_1p8d_k16_100ps/stdout.bin",
+      "stderr": "grid_fs_m40c_5v_1p8d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "ded0781ba70bc1c68f5117485ebe19a9a41e0c661f94fe6c404239cd597be267"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_fs_m40c_5p5v_1p8d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.254,
+      "engine_version": "47",
+      "deck": "grid_fs_m40c_5p5v_1p8d_k16_100ps.spice",
+      "deck_sha256": "2c235b40569eab1cee29939ed9965a68d9ad61adcd24e5490d16c9735343a4ab",
+      "stdout": "grid_fs_m40c_5p5v_1p8d_k16_100ps/stdout.bin",
+      "stderr": "grid_fs_m40c_5p5v_1p8d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "dd9915f1497484620058d72ede826ae45103fda89e1bd7f2cdba405600eb7b29"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_fs_27c_3v_1p8d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.649,
+      "engine_version": "47",
+      "deck": "grid_fs_27c_3v_1p8d_k16_100ps.spice",
+      "deck_sha256": "b57ebceada218bc2f9355227971aa3b227428031831ad9078e6340eab98072b0",
+      "stdout": "grid_fs_27c_3v_1p8d_k16_100ps/stdout.bin",
+      "stderr": "grid_fs_27c_3v_1p8d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "9069988723207c80a2137ebb8f12ac965e30836647fac55f50189bb72110453a"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_fs_27c_3p3v_1p8d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.61,
+      "engine_version": "47",
+      "deck": "grid_fs_27c_3p3v_1p8d_k16_100ps.spice",
+      "deck_sha256": "58d130ddcea0e8becf7d82c0674b2244f4aef89bd716750a1a20db1a41adcd3b",
+      "stdout": "grid_fs_27c_3p3v_1p8d_k16_100ps/stdout.bin",
+      "stderr": "grid_fs_27c_3p3v_1p8d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "de28079bedb63c75534a30dae781a173e6d307586e875b3bab4e5519cadad027"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_fs_27c_5v_1p8d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.158,
+      "engine_version": "47",
+      "deck": "grid_fs_27c_5v_1p8d_k16_100ps.spice",
+      "deck_sha256": "48930de1dab73742405dbb1aae2f8b2e3e3aa209bdbb2f8ac6a57180f92177be",
+      "stdout": "grid_fs_27c_5v_1p8d_k16_100ps/stdout.bin",
+      "stderr": "grid_fs_27c_5v_1p8d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "f87a4d8a68766e5569dbba389e5cf376f913c032252eac2eaee5a0997b923502"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_fs_27c_5p5v_1p8d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.288,
+      "engine_version": "47",
+      "deck": "grid_fs_27c_5p5v_1p8d_k16_100ps.spice",
+      "deck_sha256": "cf609610979c9cb15df636593950dec8e4f62ddf43ed12182234e2700352932c",
+      "stdout": "grid_fs_27c_5p5v_1p8d_k16_100ps/stdout.bin",
+      "stderr": "grid_fs_27c_5p5v_1p8d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "73fcf86a29941bc62eac99a2995fc169ebc0e81a73b5c376594850cd29ce6bec"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_fs_125c_3v_1p8d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.453,
+      "engine_version": "47",
+      "deck": "grid_fs_125c_3v_1p8d_k16_100ps.spice",
+      "deck_sha256": "89ea0af4096fa33fe00cf381a425268ccdd20ee14e41ffc4279dc1ec8754867d",
+      "stdout": "grid_fs_125c_3v_1p8d_k16_100ps/stdout.bin",
+      "stderr": "grid_fs_125c_3v_1p8d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "f5f1019b50179e5594ba88256bfd16f466aa8dcc13a3f2570f952463aeee46a9"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_fs_125c_3p3v_1p8d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.423,
+      "engine_version": "47",
+      "deck": "grid_fs_125c_3p3v_1p8d_k16_100ps.spice",
+      "deck_sha256": "acbfb056e6ef33eb9ba3e4e31f83e5b966105000317e35a83f6783a9783659e9",
+      "stdout": "grid_fs_125c_3p3v_1p8d_k16_100ps/stdout.bin",
+      "stderr": "grid_fs_125c_3p3v_1p8d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "fc20f9ddea36455d5fe3b5dcf2533088f393c7b72b2660b4af53e27b4a80d1f0"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_fs_125c_5v_1p8d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.472,
+      "engine_version": "47",
+      "deck": "grid_fs_125c_5v_1p8d_k16_100ps.spice",
+      "deck_sha256": "bd543291f66b3e9bd056402553775ad834d7a84fcbb6e830ab32d25edb84b540",
+      "stdout": "grid_fs_125c_5v_1p8d_k16_100ps/stdout.bin",
+      "stderr": "grid_fs_125c_5v_1p8d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "e3802ae4095e78c8822d42458bc8448a0e2ef1d040547be85a231f0133dfb091"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "grid_fs_125c_5p5v_1p8d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.434,
+      "engine_version": "47",
+      "deck": "grid_fs_125c_5p5v_1p8d_k16_100ps.spice",
+      "deck_sha256": "2458492716b7963ec5bf6c5cc20e0df436bc4ae7098281e51f0ed8c09db2c488",
+      "stdout": "grid_fs_125c_5p5v_1p8d_k16_100ps/stdout.bin",
+      "stderr": "grid_fs_125c_5p5v_1p8d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "187075dccfaa184443e4f1c6732e3d50de05d88fbee546d23360fbd72fbd5f6f"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_tt_m40c_3p3v_1p71d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.096,
+      "engine_version": "47",
+      "deck": "vddc_tt_m40c_3p3v_1p71d_k15_100ps.spice",
+      "deck_sha256": "3c4635efe4c7664aaebfd78c186d599ad839672d48f839d89f7e5b31fb82b9da",
+      "stdout": "vddc_tt_m40c_3p3v_1p71d_k15_100ps/stdout.bin",
+      "stderr": "vddc_tt_m40c_3p3v_1p71d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "1c9d62d101947cdf74bf9f4811677ec737cf477973162eca0abe738128ea85ff"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_tt_m40c_3p3v_1p89d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.17,
+      "engine_version": "47",
+      "deck": "vddc_tt_m40c_3p3v_1p89d_k15_100ps.spice",
+      "deck_sha256": "50e21a7979251b5240c525dee8744175f2cd4b72b9a091b9c066007d8a067cd2",
+      "stdout": "vddc_tt_m40c_3p3v_1p89d_k15_100ps/stdout.bin",
+      "stderr": "vddc_tt_m40c_3p3v_1p89d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "fd015c2338b94ae5b4661915bc452bf44e71c443966a694e5a7c0b9feb57b8d9"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_tt_27c_3p3v_1p71d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.288,
+      "engine_version": "47",
+      "deck": "vddc_tt_27c_3p3v_1p71d_k15_100ps.spice",
+      "deck_sha256": "d014b4ed749175eb5b8114b05baf195ff95ef0ab86572efcc104748dbfd8a555",
+      "stdout": "vddc_tt_27c_3p3v_1p71d_k15_100ps/stdout.bin",
+      "stderr": "vddc_tt_27c_3p3v_1p71d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "fa707bdf7413ebc00324fc950195d322104db1f52d2bad2b35daf4b9a2ac56c5"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_tt_27c_3p3v_1p89d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.315,
+      "engine_version": "47",
+      "deck": "vddc_tt_27c_3p3v_1p89d_k15_100ps.spice",
+      "deck_sha256": "9072af7c5946f1aa78becd4f3f135e0d7ab46ae71dd00c175f817a736204a67c",
+      "stdout": "vddc_tt_27c_3p3v_1p89d_k15_100ps/stdout.bin",
+      "stderr": "vddc_tt_27c_3p3v_1p89d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "eacecfdf93f3b4fd782137676e166186c425cec20dd20c68760106eb3cbe0539"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_tt_125c_3p3v_1p71d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.281,
+      "engine_version": "47",
+      "deck": "vddc_tt_125c_3p3v_1p71d_k15_100ps.spice",
+      "deck_sha256": "2dadbfd02d09b06013408b4cbb4509efe5e557aab4db57edf0f5045ab4eef5cb",
+      "stdout": "vddc_tt_125c_3p3v_1p71d_k15_100ps/stdout.bin",
+      "stderr": "vddc_tt_125c_3p3v_1p71d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "92692fcfc41a8e562f662d5165007d7ead838190018d5c00865830f00d158b4f"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_tt_125c_3p3v_1p89d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.238,
+      "engine_version": "47",
+      "deck": "vddc_tt_125c_3p3v_1p89d_k15_100ps.spice",
+      "deck_sha256": "53e5311f24e12fb80ac50cb42c81b33fae109d303a06f3910b5010966257781b",
+      "stdout": "vddc_tt_125c_3p3v_1p89d_k15_100ps/stdout.bin",
+      "stderr": "vddc_tt_125c_3p3v_1p89d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "55416a600ba96ce801cc1198a1f94793c0c47c0124fa22b3341dea4776b32327"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_ss_m40c_3p3v_1p71d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.211,
+      "engine_version": "47",
+      "deck": "vddc_ss_m40c_3p3v_1p71d_k14_100ps.spice",
+      "deck_sha256": "bb7ef602c7b52ac7192ba91dddc98d7629364e1fffa827a183d637f87d0d02fe",
+      "stdout": "vddc_ss_m40c_3p3v_1p71d_k14_100ps/stdout.bin",
+      "stderr": "vddc_ss_m40c_3p3v_1p71d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "3673e760311c587131913e4e4b4c38ddfee9a38728855fd46b0ac09e583707d7"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_ss_m40c_3p3v_1p89d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.138,
+      "engine_version": "47",
+      "deck": "vddc_ss_m40c_3p3v_1p89d_k14_100ps.spice",
+      "deck_sha256": "1fe9e5388fbca4c7c9b6ebe9646c1590b59b08d1b0f6e2b9c3cd18713079885c",
+      "stdout": "vddc_ss_m40c_3p3v_1p89d_k14_100ps/stdout.bin",
+      "stderr": "vddc_ss_m40c_3p3v_1p89d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "fcedaf289d24789c06b5007ffbfa1da633bcfcd94e61ca1f9a5ff7459dc183fc"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_ss_27c_3p3v_1p71d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.213,
+      "engine_version": "47",
+      "deck": "vddc_ss_27c_3p3v_1p71d_k14_100ps.spice",
+      "deck_sha256": "6d361d2a72c6ee8e2ac1039e76a08a3c7e37b7d5f2ecb903419df8c3c414b7ae",
+      "stdout": "vddc_ss_27c_3p3v_1p71d_k14_100ps/stdout.bin",
+      "stderr": "vddc_ss_27c_3p3v_1p71d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "3d0a680fa5ebd9b98bfad1017aabc84b115346792b5f81c28469f6e3a4c97953"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_ss_27c_3p3v_1p89d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.299,
+      "engine_version": "47",
+      "deck": "vddc_ss_27c_3p3v_1p89d_k14_100ps.spice",
+      "deck_sha256": "5fc315b48fa41a1c137d2d964a9aa68bea5d102f4af14588bde7c098abb237d2",
+      "stdout": "vddc_ss_27c_3p3v_1p89d_k14_100ps/stdout.bin",
+      "stderr": "vddc_ss_27c_3p3v_1p89d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "69dd55ba619c82f297f6598051a21283b6447794711138bd836211e2ad197b2d"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_ss_125c_3p3v_1p71d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.14,
+      "engine_version": "47",
+      "deck": "vddc_ss_125c_3p3v_1p71d_k14_100ps.spice",
+      "deck_sha256": "217d8246cb972262b83686048186c8fcee2f6215ef30a1602cfbeb6af87ce072",
+      "stdout": "vddc_ss_125c_3p3v_1p71d_k14_100ps/stdout.bin",
+      "stderr": "vddc_ss_125c_3p3v_1p71d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "8a478d1acd4c295354516a64944f2571363d29b2ac632d94b9d5091e16aaf441"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_ss_125c_3p3v_1p89d_k14_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.209,
+      "engine_version": "47",
+      "deck": "vddc_ss_125c_3p3v_1p89d_k14_100ps.spice",
+      "deck_sha256": "02b1933ca6133735b2b4af061d2dcd8de9c45728de1089ffc11503563a154fda",
+      "stdout": "vddc_ss_125c_3p3v_1p89d_k14_100ps/stdout.bin",
+      "stderr": "vddc_ss_125c_3p3v_1p89d_k14_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "681691aecaaac95a89d74ec6f179e3555a35899f79d74314b0fbef4fc38be072"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_ff_m40c_3p3v_1p71d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.276,
+      "engine_version": "47",
+      "deck": "vddc_ff_m40c_3p3v_1p71d_k17_100ps.spice",
+      "deck_sha256": "65b5130f7f2bc2adf3a27c5edf1618cb3f5bb73ea2342c0acaef07cf258c550d",
+      "stdout": "vddc_ff_m40c_3p3v_1p71d_k17_100ps/stdout.bin",
+      "stderr": "vddc_ff_m40c_3p3v_1p71d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "21be024c41dcc5639d518c9a51b00e8ee7b64629f3dc4735719dbd86149a6bf8"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_ff_m40c_3p3v_1p89d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.082,
+      "engine_version": "47",
+      "deck": "vddc_ff_m40c_3p3v_1p89d_k17_100ps.spice",
+      "deck_sha256": "0a567cf80a4441839990aa5c18b5921e63a87c85207027421daa630951da2434",
+      "stdout": "vddc_ff_m40c_3p3v_1p89d_k17_100ps/stdout.bin",
+      "stderr": "vddc_ff_m40c_3p3v_1p89d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "f351f307958db678b2cbc2db8475d402448f08e3e6bfb985effd2513682af1a7"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_ff_27c_3p3v_1p71d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.19,
+      "engine_version": "47",
+      "deck": "vddc_ff_27c_3p3v_1p71d_k17_100ps.spice",
+      "deck_sha256": "d63efe2fbdd7fbc06d5d6b2049f7a04e4b28791775b1d571fb698b913499fd49",
+      "stdout": "vddc_ff_27c_3p3v_1p71d_k17_100ps/stdout.bin",
+      "stderr": "vddc_ff_27c_3p3v_1p71d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "d5bf56eadf2dbf3c3a5c855c93cc587ae850272b95116a0ef2f7d8d056b6fff5"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_ff_27c_3p3v_1p89d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.444,
+      "engine_version": "47",
+      "deck": "vddc_ff_27c_3p3v_1p89d_k17_100ps.spice",
+      "deck_sha256": "6f32a6318f40ced75695acc11d0a3739e0f40aa4bf97434dc00191778c708688",
+      "stdout": "vddc_ff_27c_3p3v_1p89d_k17_100ps/stdout.bin",
+      "stderr": "vddc_ff_27c_3p3v_1p89d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "431121080343b3663543d5ead2b3cac27b9c4442f525957e7a69895e202dc58b"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_ff_125c_3p3v_1p71d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.559,
+      "engine_version": "47",
+      "deck": "vddc_ff_125c_3p3v_1p71d_k17_100ps.spice",
+      "deck_sha256": "400b13075a516cfb8945721752aeb15366c14731f4a65a9b8db9261622fcb566",
+      "stdout": "vddc_ff_125c_3p3v_1p71d_k17_100ps/stdout.bin",
+      "stderr": "vddc_ff_125c_3p3v_1p71d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "7f21fdf8924bf19708f64f6debf41291d3301eef6abd24c7937b25867de159dc"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_ff_125c_3p3v_1p89d_k17_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.591,
+      "engine_version": "47",
+      "deck": "vddc_ff_125c_3p3v_1p89d_k17_100ps.spice",
+      "deck_sha256": "767ab11f2751a41f71d506513c18ef0acc1fb35ea5e6c1edf078726efeeb3ba1",
+      "stdout": "vddc_ff_125c_3p3v_1p89d_k17_100ps/stdout.bin",
+      "stderr": "vddc_ff_125c_3p3v_1p89d_k17_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "f3b6f8ad3f3aff3a2b5feff45687a2ddc835663f2e91d7085a908a70935fb2ff"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_sf_m40c_3p3v_1p71d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.068,
+      "engine_version": "47",
+      "deck": "vddc_sf_m40c_3p3v_1p71d_k15_100ps.spice",
+      "deck_sha256": "8ad44a3feea67a5ce1ff550dfa69c8a2715707d0fa848b7039572cd5a67f72ad",
+      "stdout": "vddc_sf_m40c_3p3v_1p71d_k15_100ps/stdout.bin",
+      "stderr": "vddc_sf_m40c_3p3v_1p71d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "39ba7599f43b0aebd79d57c9609c16fb0879f2b08962692862b67438aae51af9"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_sf_m40c_3p3v_1p89d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.133,
+      "engine_version": "47",
+      "deck": "vddc_sf_m40c_3p3v_1p89d_k15_100ps.spice",
+      "deck_sha256": "2ab8c968d0a312f66d32e43bf865535f7e54cd21327dc7d6cdf413d96839da4e",
+      "stdout": "vddc_sf_m40c_3p3v_1p89d_k15_100ps/stdout.bin",
+      "stderr": "vddc_sf_m40c_3p3v_1p89d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "8f98fe5657516d41af3f1747cb8195a99b86641089ba8021e799d16b3354b75d"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_sf_27c_3p3v_1p71d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.2,
+      "engine_version": "47",
+      "deck": "vddc_sf_27c_3p3v_1p71d_k15_100ps.spice",
+      "deck_sha256": "7753bf5f5d42f3db0fb637d6a47db90e9af576d908e493bb662a1134362b7780",
+      "stdout": "vddc_sf_27c_3p3v_1p71d_k15_100ps/stdout.bin",
+      "stderr": "vddc_sf_27c_3p3v_1p71d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "ba4b56ac8604f54ba2c956a3aeef3248152d649b82df185a9c4ed9d499cbd4b3"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_sf_27c_3p3v_1p89d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.158,
+      "engine_version": "47",
+      "deck": "vddc_sf_27c_3p3v_1p89d_k15_100ps.spice",
+      "deck_sha256": "2d0076fd5d692d7f28477a08b02fb4e9327d71557a259a29e8cb39eee2171e73",
+      "stdout": "vddc_sf_27c_3p3v_1p89d_k15_100ps/stdout.bin",
+      "stderr": "vddc_sf_27c_3p3v_1p89d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "f3e3107a663b3ee981f771f5476a0d27079bf60aaec312a71092912ee1ff9a3b"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_sf_125c_3p3v_1p71d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.291,
+      "engine_version": "47",
+      "deck": "vddc_sf_125c_3p3v_1p71d_k15_100ps.spice",
+      "deck_sha256": "f0b0f1f8ee811b308ee2f68d0d96b62e024091b07c2d23def9e48b81bb789716",
+      "stdout": "vddc_sf_125c_3p3v_1p71d_k15_100ps/stdout.bin",
+      "stderr": "vddc_sf_125c_3p3v_1p71d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "37584e7f0f8e3079b2008b590229f1665d5d9c0088d9112078ec86dcf7effde8"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_sf_125c_3p3v_1p89d_k15_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.164,
+      "engine_version": "47",
+      "deck": "vddc_sf_125c_3p3v_1p89d_k15_100ps.spice",
+      "deck_sha256": "699ca26da02fbf00899f0224b059f173f2520429c3db545cf740e17a6b6ba1a0",
+      "stdout": "vddc_sf_125c_3p3v_1p89d_k15_100ps/stdout.bin",
+      "stderr": "vddc_sf_125c_3p3v_1p89d_k15_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "08d722193db28f6f81d26fac0c81ccc80faef11d6a14bcd87fdf8cdad6fd1845"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_fs_m40c_3p3v_1p71d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.25,
+      "engine_version": "47",
+      "deck": "vddc_fs_m40c_3p3v_1p71d_k16_100ps.spice",
+      "deck_sha256": "bbdfb60d6624694326925560433210aae0a3bd0ee0f83fafc54a80b6d9af9dbf",
+      "stdout": "vddc_fs_m40c_3p3v_1p71d_k16_100ps/stdout.bin",
+      "stderr": "vddc_fs_m40c_3p3v_1p71d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "c621c029320fe19606715209c9b6ddac4ec20987f53012934808ae4cabf4d4fc"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_fs_m40c_3p3v_1p89d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.18,
+      "engine_version": "47",
+      "deck": "vddc_fs_m40c_3p3v_1p89d_k16_100ps.spice",
+      "deck_sha256": "c0d2dcd269efb1340f7243e5900d3dffcecf81302e207e25bdd809ee4baaca4d",
+      "stdout": "vddc_fs_m40c_3p3v_1p89d_k16_100ps/stdout.bin",
+      "stderr": "vddc_fs_m40c_3p3v_1p89d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "9395507b6dbef01e9b15ae7e48c53396f272b129ae732298085af8f59f35508c"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_fs_27c_3p3v_1p71d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.31,
+      "engine_version": "47",
+      "deck": "vddc_fs_27c_3p3v_1p71d_k16_100ps.spice",
+      "deck_sha256": "a56d729f3a310fc7124fa847a084b9f3f4cc34ec87e8605b26a4d827603d21f8",
+      "stdout": "vddc_fs_27c_3p3v_1p71d_k16_100ps/stdout.bin",
+      "stderr": "vddc_fs_27c_3p3v_1p71d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "a52869d1891c4c2534bb13fc62474c53a5041192e66800d84227c1f9a7d5e84f"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_fs_27c_3p3v_1p89d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.361,
+      "engine_version": "47",
+      "deck": "vddc_fs_27c_3p3v_1p89d_k16_100ps.spice",
+      "deck_sha256": "b8b866697fdb4938edcf750b46703985b67f8d063476b6409d643acd25dc41be",
+      "stdout": "vddc_fs_27c_3p3v_1p89d_k16_100ps/stdout.bin",
+      "stderr": "vddc_fs_27c_3p3v_1p89d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "a5c255b1f7977c5f6d941913fe8a81497b902955e00463c91f79506d13bac537"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_fs_125c_3p3v_1p71d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.47,
+      "engine_version": "47",
+      "deck": "vddc_fs_125c_3p3v_1p71d_k16_100ps.spice",
+      "deck_sha256": "65f8c0b16cfcb1cb4ca13af9d42af2357bed73ca279f0e9a8a8f226b611b10aa",
+      "stdout": "vddc_fs_125c_3p3v_1p71d_k16_100ps/stdout.bin",
+      "stderr": "vddc_fs_125c_3p3v_1p71d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "a789cecab3206e3dd91403dc4b0f89f30e43ea7d97fab701d40980ae462d9ab2"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "vddc_fs_125c_3p3v_1p89d_k16_100ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 17.444,
+      "engine_version": "47",
+      "deck": "vddc_fs_125c_3p3v_1p89d_k16_100ps.spice",
+      "deck_sha256": "9bd52c2213204ad4b2b5afee42ecbea6e389c3b3f977856792d3e832e5eec6c3",
+      "stdout": "vddc_fs_125c_3p3v_1p89d_k16_100ps/stdout.bin",
+      "stderr": "vddc_fs_125c_3p3v_1p89d_k16_100ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "682e68057365481e5c446fbf7336342029a2c02b5cafb45ea9b393b8fd8a6106"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_tt_27c_3p3v_1p8d_k14_50ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.763,
+      "engine_version": "47",
+      "deck": "refine_tt_27c_3p3v_1p8d_k14_50ps.spice",
+      "deck_sha256": "2afaa423705a89aa63de36aa9e7f7668ad376fe8353e67a55d19c4c55435019d",
+      "stdout": "refine_tt_27c_3p3v_1p8d_k14_50ps/stdout.bin",
+      "stderr": "refine_tt_27c_3p3v_1p8d_k14_50ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "435d64e443cbb96c0064a6befd91a8047048a62c1b20b861599d23ca0984d7fa"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_tt_27c_3p3v_1p8d_k15_50ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.309,
+      "engine_version": "47",
+      "deck": "refine_tt_27c_3p3v_1p8d_k15_50ps.spice",
+      "deck_sha256": "6d3a3a36a7348eb27b9af49d94d9c610fe07bcf61a97c8436c6e8c191424671f",
+      "stdout": "refine_tt_27c_3p3v_1p8d_k15_50ps/stdout.bin",
+      "stderr": "refine_tt_27c_3p3v_1p8d_k15_50ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "8b5261e3286765bc310f19917b152ec381ac12c749ca4c5de1dc8434b7d51f0f"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_tt_27c_3p3v_1p8d_k16_50ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.552,
+      "engine_version": "47",
+      "deck": "refine_tt_27c_3p3v_1p8d_k16_50ps.spice",
+      "deck_sha256": "7e4c293cb9feadb2d3cdc4165ed8c4252678788e75378dcadc4c9dbc09a3ee97",
+      "stdout": "refine_tt_27c_3p3v_1p8d_k16_50ps/stdout.bin",
+      "stderr": "refine_tt_27c_3p3v_1p8d_k16_50ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "ec947dc2329b49670a0ba1c813c54d3589d27e842b78802de703905586750b75"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_ss_27c_3p3v_1p8d_k13_50ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.192,
+      "engine_version": "47",
+      "deck": "refine_ss_27c_3p3v_1p8d_k13_50ps.spice",
+      "deck_sha256": "27f9dd0b64b972220bab2b853387cc1e54665f786b166939c58da8fed7fcdab7",
+      "stdout": "refine_ss_27c_3p3v_1p8d_k13_50ps/stdout.bin",
+      "stderr": "refine_ss_27c_3p3v_1p8d_k13_50ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "c32bf59ac7cc47fa3ef6ae2dc5235f1e4b1cfa8d7a7db17cdad863852749e420"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_ss_27c_3p3v_1p8d_k14_50ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.27,
+      "engine_version": "47",
+      "deck": "refine_ss_27c_3p3v_1p8d_k14_50ps.spice",
+      "deck_sha256": "877e921ed4eb2b19f7af48e6bb2517b4cf678f741a72e7e7d95b4a959907c762",
+      "stdout": "refine_ss_27c_3p3v_1p8d_k14_50ps/stdout.bin",
+      "stderr": "refine_ss_27c_3p3v_1p8d_k14_50ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "0887e5c47524fd3c06e7348601aa5d0d8bf8ac555de1037a8bad01cd79a351f4"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_ss_27c_3p3v_1p8d_k15_50ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.366,
+      "engine_version": "47",
+      "deck": "refine_ss_27c_3p3v_1p8d_k15_50ps.spice",
+      "deck_sha256": "818304ffeb050fc7ffd6f8c3bff4b38817b90cafe02a4b9b0f4fddba709c674c",
+      "stdout": "refine_ss_27c_3p3v_1p8d_k15_50ps/stdout.bin",
+      "stderr": "refine_ss_27c_3p3v_1p8d_k15_50ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "8e45bdc3719f9a5ad1ffb713d25b15d89db5824bf51f3ef09a40885e6c43fb83"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_ff_27c_3p3v_1p8d_k16_50ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.102,
+      "engine_version": "47",
+      "deck": "refine_ff_27c_3p3v_1p8d_k16_50ps.spice",
+      "deck_sha256": "1d7bcc501413fe572d50a61017208bca4ec4d5bdd19c34c2ea536f42fbbd3fc4",
+      "stdout": "refine_ff_27c_3p3v_1p8d_k16_50ps/stdout.bin",
+      "stderr": "refine_ff_27c_3p3v_1p8d_k16_50ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "899b392a24fbe4cdf2be0287bacc9332b08575607bb71574d2b63b42d92cace2"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_ff_27c_3p3v_1p8d_k17_50ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.099,
+      "engine_version": "47",
+      "deck": "refine_ff_27c_3p3v_1p8d_k17_50ps.spice",
+      "deck_sha256": "c3896ac62fe679ef2cfd98707dd6fcf4a4c2e6ea663dbe53e23e21f23a7545f4",
+      "stdout": "refine_ff_27c_3p3v_1p8d_k17_50ps/stdout.bin",
+      "stderr": "refine_ff_27c_3p3v_1p8d_k17_50ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "056ffd7d1dc4093535b28d0edce6eb891aac96f909d8be6e10d856b410c3d07e"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_ff_27c_3p3v_1p8d_k18_50ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.161,
+      "engine_version": "47",
+      "deck": "refine_ff_27c_3p3v_1p8d_k18_50ps.spice",
+      "deck_sha256": "ec3c18d0fa15106b3c6db688608dd64b2b0e70226a8a979eb15086ac9294aea8",
+      "stdout": "refine_ff_27c_3p3v_1p8d_k18_50ps/stdout.bin",
+      "stderr": "refine_ff_27c_3p3v_1p8d_k18_50ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "3c95c5ccc5c0490afcf691dd65ee19907255b0a138bd091a39d4069cc38ff42f"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_sf_27c_3p3v_1p8d_k14_50ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.603,
+      "engine_version": "47",
+      "deck": "refine_sf_27c_3p3v_1p8d_k14_50ps.spice",
+      "deck_sha256": "4583a2bfd89e876bd76cef9288d135b5bdee7e6fe8b2085d12353137e6bf8047",
+      "stdout": "refine_sf_27c_3p3v_1p8d_k14_50ps/stdout.bin",
+      "stderr": "refine_sf_27c_3p3v_1p8d_k14_50ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "b9d8a09595a402adf8ad756985b1135d8cd42867f1902a30e33d28b2753436df"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_sf_27c_3p3v_1p8d_k15_50ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.303,
+      "engine_version": "47",
+      "deck": "refine_sf_27c_3p3v_1p8d_k15_50ps.spice",
+      "deck_sha256": "77f8b8cf4a7b830d2bb06e9c9b0c5a3b18e0814589e0abc18af88ee151462215",
+      "stdout": "refine_sf_27c_3p3v_1p8d_k15_50ps/stdout.bin",
+      "stderr": "refine_sf_27c_3p3v_1p8d_k15_50ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "402745f24aa0f0f0b60094da27420a043133d1cc93fa520fa974a6476e6a46f9"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_sf_27c_3p3v_1p8d_k16_50ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.253,
+      "engine_version": "47",
+      "deck": "refine_sf_27c_3p3v_1p8d_k16_50ps.spice",
+      "deck_sha256": "5cbb50be9afb2c24d4c0b4e4d18ea2f3a41e6fcd00820c2de614a567735c1564",
+      "stdout": "refine_sf_27c_3p3v_1p8d_k16_50ps/stdout.bin",
+      "stderr": "refine_sf_27c_3p3v_1p8d_k16_50ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "58069d1c19a1fb6d9abd72c6227590b4dea787bfbe4b9bc3f24a8f3c59ceb8dd"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_fs_27c_3p3v_1p8d_k15_50ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.155,
+      "engine_version": "47",
+      "deck": "refine_fs_27c_3p3v_1p8d_k15_50ps.spice",
+      "deck_sha256": "ac4d32937aa1f859097ab6a118e4867aca92d1d1693e7fd52f73b0f3843478f7",
+      "stdout": "refine_fs_27c_3p3v_1p8d_k15_50ps/stdout.bin",
+      "stderr": "refine_fs_27c_3p3v_1p8d_k15_50ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "524d44ef92cdd1fb681d890ef3bb8aa66c4a23db6f11dde3929e0dd681612171"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_fs_27c_3p3v_1p8d_k16_50ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.468,
+      "engine_version": "47",
+      "deck": "refine_fs_27c_3p3v_1p8d_k16_50ps.spice",
+      "deck_sha256": "57c2ab966e20d968b5b15011a16d6df187ffdec19ac058ed4b84a6d4f10674e9",
+      "stdout": "refine_fs_27c_3p3v_1p8d_k16_50ps/stdout.bin",
+      "stderr": "refine_fs_27c_3p3v_1p8d_k16_50ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "68b4ac90646b7242b22d28c128986d9970d289b8b5f71a496bc5da87168868e2"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_fs_27c_3p3v_1p8d_k17_50ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.328,
+      "engine_version": "47",
+      "deck": "refine_fs_27c_3p3v_1p8d_k17_50ps.spice",
+      "deck_sha256": "f14313a340a65ad297025bf6a28dbf93f7f9f32b9bb76b0753881c4e32859fc6",
+      "stdout": "refine_fs_27c_3p3v_1p8d_k17_50ps/stdout.bin",
+      "stderr": "refine_fs_27c_3p3v_1p8d_k17_50ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "ccbf0abb93b209aab87556490656058860ac09618036af0d6641a23de3a2694a"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "refine_tt_27c_3p3v_1p8d_k15_25ps",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 59.968,
+      "engine_version": "47",
+      "deck": "refine_tt_27c_3p3v_1p8d_k15_25ps.spice",
+      "deck_sha256": "c49cb75f4a6327febd8b7dce9e1784d6273416e4b9813e2f89fdf7f5a0b55805",
+      "stdout": "refine_tt_27c_3p3v_1p8d_k15_25ps/stdout.bin",
+      "stderr": "refine_tt_27c_3p3v_1p8d_k15_25ps/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": "16c2a7e2856241420d8d1139f4d28f9bad754b01fb434d8166f7a4ccda2f7d31"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "oscillator.spice": "d6340ca999339b26a5c597abf32f00907030afea55c41d4cae08470a4362b4b5"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    }
+  ],
+  "outdir": {
+    "path": null,
+    "scope": "external"
+  },
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "ngspice_binary": "/usr/local/bin/ngspice",
+    "klt_version": "0.10.9",
+    "max_workers": 8,
+    "threads_per_worker": 1,
+    "ngspice_init": {
+      "source": "request",
+      "lines": [
+        "set num_threads=1",
+        "set ngbehavior=hsa",
+        "set ng_nomodcheck",
+        "option noinit",
+        "option klu"
+      ],
+      "sha256": "sha256:66694fa9954968312f16654c11fa95e73585d1332fc6ad1bc3361f1aed8a641a"
+    },
+    "engine_host": "worker",
+    "remote": {
+      "provider": "aws-batch-fleet",
+      "job_id": "klt-sim-2e883f468d25",
+      "capacity": "spot",
+      "image_profile": "sim",
+      "region": "us-east-1",
+      "instance_type": "c7i.4xlarge",
+      "lifecycle": "spot",
+      "spot": true,
+      "state": "done",
+      "exit_code": "0",
+      "concurrency": "1",
+      "physical_cores": "8",
+      "elapsed_seconds": 314,
+      "runner_klt_version": "0.10.9",
+      "client_klt_version": "0.10.16.dev285+gf591fef18ab6",
+      "runner_compatibility": "match",
+      "runner_request_features": {
+        "required": [
+          "options.ngspice_init",
+          "decks[] options.ngspice_init",
+          "decks"
+        ],
+        "missing": [],
+        "status": "supported"
+      },
+      "worker_environment": {
+        "capture": "ok",
+        "simulator": {
+          "requested_binary": "ngspice",
+          "binary_source": "PATH",
+          "selected_path": "/usr/local/bin/ngspice",
+          "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Sat Dec 26 16:39:28 UTC 2026\n******\n",
+          "version_probe": "ok",
+          "binary_sha256": "8b94cdad49b3cf0e3ff5ce20421ac44e9051e6aa4f1756d1d6144542ac3aaa3c",
+          "binary_kind": "binary"
+        },
+        "pdk": {
+          "variant": "sky130A",
+          "root": "/opt/pdk",
+          "stamp_scheme": "sources-sha256",
+          "stamp_sha256": "4ca10280ae9f293aa1ff69f0060a52e0026929111bda881503717469b429ce67",
+          "stamp_text": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+          "models_staged": false,
+          "stamp_scope": "executed",
+          "install": null,
+          "store_layout": "flat"
+        },
+        "cpu_model": "Intel(R) Xeon(R) Platinum 8488C",
+        "omp_num_threads": null,
+        "image_manifest": null,
+        "model_inputs": null,
+        "model_inputs_closure": null,
+        "diagnostics": [],
+        "pdk_stamp_comparison": {
+          "status": "match",
+          "required": true
+        },
+        "ngspice_init": {
+          "source": "request",
+          "lines": [
+            "set num_threads=1",
+            "set ngbehavior=hsa",
+            "set ng_nomodcheck",
+            "option noinit",
+            "option klu"
+          ],
+          "sha256": "sha256:66694fa9954968312f16654c11fa95e73585d1332fc6ad1bc3361f1aed8a641a"
+        },
+        "threads_per_worker": 1
+      },
+      "runner_model_inputs": null,
+      "capacity_wait": {
+        "requested_s": 3400.0,
+        "source": "flag",
+        "waited_s": 76.019,
+        "attempts": 3
+      },
+      "client_submitted_at": "2026-12-29T21:00:40.743925Z",
+      "client_launched_at": "2026-12-29T21:22:24.039975Z",
+      "client_status_terminal_at": "2026-12-29T21:27:44.142181Z",
+      "client_collected_at": "2026-12-29T21:28:11.278007Z",
+      "job_ceiling": {
+        "basis": "caller_job_timeout",
+        "unit_count": 106,
+        "per_unit_timeout_s": 900.0,
+        "overhead_s": 0.0,
+        "job_bound_s": 3600.0,
+        "max_job_seconds": 3600.0,
+        "max_job_seconds_source": "fleet_config",
+        "exceeds_ceiling": false,
+        "check": "warn",
+        "max_units_per_job": 106,
+        "recommended_hosts": 1,
+        "image_profile": "sim"
+      },
+      "models_lib_comparison": {
+        "status": "not_comparable",
+        "reason": "runner_hash_unavailable"
+      }
+    },
+    "engine_build": {
+      "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Sat Dec 26 16:39:28 UTC 2026\n******",
+      "binary_sha256": "8b94cdad49b3cf0e3ff5ce20421ac44e9051e6aa4f1756d1d6144542ac3aaa3c",
+      "probe": "ok",
+      "reason": null,
+      "binary_kind": "binary",
+      "launcher_target": null,
+      "launcher_target_sha256": null
+    }
+  }
+}

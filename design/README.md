@@ -153,8 +153,10 @@ the ranges it reaches, the costs of this size and the alternatives not committed
 ## Oscillator and PWM ramp (issue #42): design note
 
 Characterization bench: [`sim/oscillator/`](../sim/oscillator/README.md).
-**No characterization record exists yet**, so nothing below is evidence about
-the trim range, PVT drift or startup. `FSW` and `TRIM-F` stay Proposed.
+Record [`20261229-194825-5cefab0`](../sim/oscillator/records/20261229-194825-5cefab0.md)
+(C-full, typical R and C) covers trim range, PVT drift, ramp, startup, current
+and terminals; the bench README summarizes it, misses included. `FSW` and
+`TRIM-F` stay Proposed.
 
 ### Interface
 
@@ -206,7 +208,8 @@ There is no enable: the block runs whenever `VDDC` is up, and `RAMP` follows
 - **Process sensitivity.** The library ties the narrow poly resistor's width
   to the MOS corner's poly CD. Design probes of an earlier revision moved by
   about ±3 % between `ss` and `ff` with the R/C sections typical, enough to
-  miss a trim endpoint on those sections. The sweep has to confirm this.
+  miss a trim endpoint on those sections. The sweep confirms it: `ss` misses
+  the 1.40 MHz end and `ff` the 2.60 MHz end.
 
 ### Assumptions and bench loading
 
