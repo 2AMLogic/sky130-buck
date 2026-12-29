@@ -4,9 +4,27 @@ Standalone simulation of [`design/oscillator`](../../design/README.md#oscillator
 for the 2.0 MHz target tier. It is design-stage evidence: `FSW` and `TRIM-F`
 stay Proposed and no spec row is graded.
 
-**Status: no record yet.** The fleet refused the trim-sweep job for capacity
-on 2026-12-29 (`batch_concurrency_cap`, then `batch_no_capacity` on the shared
-vCPU budget), so the sweeps of issue #42 have not been run.
+**Status: no record yet.** On 2026-12-29 the trim-sweep job did not get fleet
+capacity (`batch_concurrency_cap`, then `batch_no_capacity` on the shared vCPU
+budget, then a submit still waiting to launch when it was cancelled), so none of
+the sweeps have been run.
+
+## Open items of issue #42
+
+The circuit, its netlist, its design note and this bench are committed. That
+covers the first "Done when" item of issue #42. The issue stays open for the
+rest, each of which needs a record under `records/`:
+
+- [ ] Trim sweep: all 32 codes at each of the five process sections, the
+  comparison with the trim targets and the selected code per section.
+- [ ] Frequency and error terms at all 60 C-full points, compared with
+  DR-0001 §5.3 and the ±15% target.
+- [ ] Ramp swing, gain, linearity and reset time across the grid.
+- [ ] Settled supply current and its comparison with the 5 µA allocation.
+- [ ] Cold startup at every C-full point, the deliberate-fault demonstration
+  and the signed terminal checks.
+- [ ] The append-only record itself, with commands, provenance, per-point
+  results and misses. `FSW` and `TRIM-F` stay Proposed.
 
 ## Run
 
