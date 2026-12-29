@@ -23,7 +23,7 @@ def _sha(text: str) -> str:
 def _klt_version() -> str:
     """Reprocessing a bundle only needs klt for local version provenance."""
     try:
-        version = subprocess.check_output(["klt", "--version"], text=True, timeout=10)
+        version = subprocess.check_output(["klt", "--version"], text=True, timeout=60)
     except (OSError, subprocess.SubprocessError, UnicodeError):
         return "unknown"
     return version.strip() or "unknown"
