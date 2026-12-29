@@ -92,12 +92,17 @@ class Amplifier:
     a0: float = 1.0e6
     fp_hz: float | None = None
     ideal: bool = False
+    #: parallel first-order sections ``((gain, pole_hz), ...)``:
+    #: A(s) = sum gain / (1 + s / (2 pi pole_hz)). Replaces a0/fp_hz when set.
+    sections: tuple = ()
 
     @property
     def gbw_hz(self) -> float | None:
         return None if self.fp_hz is None else self.a0 * self.fp_hz
 
     def gain(self, s: complex) -> complex:
+        if self.sections:
+            return sum(g / (1.0 + s / (TWO_PI * fp)) for g, fp in self.sections)
         if self.fp_hz is None:
             return complex(self.a0)
         return self.a0 / (1.0 + s / (TWO_PI * self.fp_hz))
@@ -118,11 +123,21 @@ class Compensator:
     r3: float
     c3: float
     vramp: float = 1.0
+    #: VIN feedforward: when set, the ramp height is ``kff`` times the die VIN
+    #: (vin_d - gnd_d) and ``vramp`` is ignored
+    kff: float | None = None
+    #: corner of the first-order lag on the sensed die VIN: an integrating ramp
+    #: averages VIN over the cycle (group delay T/2, i.e. fsw / pi)
+    ff_hz: float = FSW_HZ / math.pi
+    #: parasitic capacitance from the inverting input to die ground (sensitivity)
+    c_fbn: float = 0.0
 
     def describe(self) -> dict[str, float]:
-        return {
+        ramp = ({"vramp_v": self.vramp} if self.kff is None else
+                {"kff_v_per_v": self.kff, "ff_sense_corner_hz": self.ff_hz})
+        return {**ramp,
             "r1_ohm": self.r1, "rz_ohm": self.rz, "c1_f": self.c1, "c2_f": self.c2,
-            "r3_ohm": self.r3, "c3_f": self.c3, "vramp_v": self.vramp,
+            "r3_ohm": self.r3, "c3_f": self.c3,
             "fz1_hz": 1.0 / (TWO_PI * self.rz * self.c1),
             "fz2_hz": 1.0 / (TWO_PI * (self.r1 + self.r3) * self.c3),
             "fp1_hz": (self.c1 + self.c2) / (TWO_PI * self.rz * self.c1 * self.c2),
@@ -243,6 +258,7 @@ class Linearization:
     vin_d_dc: float
     vc_dc: float
     vsw_dc: float
+    ff: bool = False   # small-signal with an ideal VIN-proportional ramp
 
 
 @dataclass
@@ -559,6 +575,8 @@ class AveragedBuck:
     NODES = ("vpin", "vin_d", "sw_d", "sw", "out", "m_cout", "m_cin", "gnd_d",
              "fbb", "fbd", "fbi", "x", "xd", "fbn", "z", "vref", "vc", "vcm")
     #: independent energy-storage elements of the circuit (degree of det)
+    #: (22 to 23 with the sectioned amplifier and the feedforward lag; the 32
+    #: interpolation points still exceed it)
     STATES = 18
 
     def __init__(self, fixture: Fixture, op: OperatingPoint, comp: Compensator, amp: Amplifier = IDEAL_AMP,
@@ -632,16 +650,45 @@ class AveragedBuck:
         n.resistor("fbn", "z", cp.rz)
         n.capacitor("z", "vc", cp.c1)
         n.capacitor("fbn", "vc", cp.c2)
+        if cp.c_fbn:
+            n.capacitor("fbn", "gnd_d", cp.c_fbn)
         n.voltage_source("Vref", "vref", "gnd_d", vref)
         ctrl = "vcm" if (not closed and self.cut == "vc") else "vc"   # modulator control input
+        # v(sw) = duty * vin. With a VIN-proportional ramp the duty also
+        # follows -duty * v(ff) / vin, v(ff) the lagged die VIN, so below the
+        # sense corner the supply term cancels and the input current is that of
+        # a constant-power load.
+        supply = lin.duty
         n.voltage_source("Bsw", "sw_d", "gnd_d", 0.0,
-                         control=[(ctrl, lin.km), ("gnd_d", -lin.km), ("vin_d", lin.duty), ("gnd_d", -lin.duty)])
+                         control=[(ctrl, lin.km), ("gnd_d", -lin.km), ("vin_d", supply), ("gnd_d", -supply)])
+        if lin.ff:
+            # (1 + s/wff) xff = v(vin_d) - v(gnd_d)
+            k = n.branch("Xff")
+            n._add(k, k, 1.0, 1.0 / (TWO_PI * cp.ff_hz))
+            n._add(k, n.node("vin_d"), -1.0)
+            n._add(k, n.node("gnd_d"), 1.0)
+            n._add(n.branch("Bsw"), k, lin.duty)
+            n.cccs("vin_d", "gnd_d", "Xff", -lin.duty * lin.i_sw_dc / lin.vin_d_dc)
         n.cccs("vin_d", "gnd_d", "L_sw", lin.duty)
         n.vccs("vin_d", "gnd_d", ctrl, "gnd_d", lin.gi)
         # error amplifier: present in both the closed and the broken circuit
         # (the cut is at its input, so the compensator = amplifier + Zf stays
         # one block of the loop)
-        if self.amp.ideal:
+        if self.amp.sections and not self.amp.ideal:
+            # (1 + s/wk) xk = gk (v(vref) - v(fbn)); v(vc) - v(gnd_d) = sum xk
+            ia, ib = n.node("vc"), n.node("gnd_d")
+            out = n.branch("Eop")
+            n._add(ia, out, 1.0)
+            n._add(ib, out, -1.0)
+            n._add(out, ia, 1.0)
+            n._add(out, ib, -1.0)
+            for i, (g, fp) in enumerate(self.amp.sections):
+                k = n.branch("Eop%d" % i)
+                n._add(k, k, 1.0, 1.0 / (TWO_PI * fp))
+                n._add(k, n.node("vref"), -g)
+                n._add(k, n.node("fbn"), g)
+                n._add(out, k, -1.0)
+        elif self.amp.ideal:
             # nullor: v(fbn) = v(vref), output branch current unknown
             ia, ib = n.node("vc"), n.node("gnd_d")
             k = n.branch("Eop")
@@ -698,13 +745,15 @@ class AveragedBuck:
         if self.dc is not None:
             return self.dc
         fx, cp, op = self.fx, self.comp, self.op
-        vr = cp.vramp
+
+        def ramp(v: dict) -> float:
+            return cp.vramp if cp.kff is None else cp.kff * (v["vin_d"] - v["gnd_d"])
 
         def settle(vs: float, d0: float, d1: float) -> tuple[dict, dict, float, int]:
             # g(d) = v(vc) - v(gnd_d) - d * vramp
             def g(d: float) -> tuple[float, dict, dict]:
                 v, br = self._solve_given_duty(d, vs)
-                return v["vc"] - v["gnd_d"] - d * vr, v, br
+                return v["vc"] - v["gnd_d"] - d * ramp(v), v, br
             g0, v0, b0 = g(d0)
             g1, v1, b1 = g(d1)
             it = 2
@@ -715,7 +764,7 @@ class AveragedBuck:
                 d0, g0, v0, b0 = d1, g1, v1, b1
                 d1 = d2
                 g1, v1, b1 = g(d1)
-                if abs(g1) < 1e-15 * vr or abs(d1 - d0) < 1e-16:
+                if abs(g1) < 1e-15 * ramp(v1) or abs(d1 - d0) < 1e-16:
                     break
             return v1, b1, d1, it
 
@@ -732,8 +781,10 @@ class AveragedBuck:
             vs += err
             d_a, d_b = duty, duty * (1.0 + 1e-4)
         vg = v["gnd_d"]
+        vr = ramp(v)
         lin = Linearization(km=(v["vin_d"] - vg) / vr, duty=duty, gi=br["L_sw"] / vr, i_sw_dc=br["L_sw"],
-                            vin_d_dc=v["vin_d"] - vg, vc_dc=v["vc"] - vg, vsw_dc=v["sw_d"] - vg)
+                            vin_d_dc=v["vin_d"] - vg, vc_dc=v["vc"] - vg, vsw_dc=v["sw_d"] - vg,
+                            ff=cp.kff is not None)
         if not (0.0 < duty < 1.0):
             raise ValueError(f"duty {duty} outside (0, 1): the averaged CCM model is invalid here")
         residual = abs(v["sw_d"] - vg - duty * (v["vin_d"] - vg))
@@ -930,8 +981,10 @@ class AveragedBuck:
 def _even_odd(p: list) -> tuple[list, list]:
     """N(s) = Ne(s^2) + s No(s^2) -> (Ne, No) evaluated at x = -s^2, i.e.
     N(jw) = Ne_x(w^2) + j w No_x(w^2) with x = w^2."""
-    ne = [(-1.0) ** (k // 2) * p[k] for k in range(0, len(p), 2)]
-    no = [(-1.0) ** (k // 2) * p[k] for k in range(1, len(p), 2)]
+    # integer signs: a float sign factor would turn exact Fraction coefficients
+    # into floats, whose products underflow at high degree
+    ne = [(-1) ** (k // 2) * p[k] for k in range(0, len(p), 2)]
+    no = [(-1) ** (k // 2) * p[k] for k in range(1, len(p), 2)]
     return ne, no
 
 

@@ -1,0 +1,1432 @@
+{
+ "fixture": "typical",
+ "generated_utc": "20261229T024024Z",
+ "kind": "parasitic sensitivity (simulated averaged model)",
+ "rows": [
+  {
+   "c_fbn_f": 0.0,
+   "cases": {
+    "fail": 6,
+    "pass": 0,
+    "ungraded": 0
+   },
+   "compensator": {
+    "c1_f": 1.48e-11,
+    "c2_f": 3e-13,
+    "c3_f": 1.15e-12,
+    "ff_sense_corner_hz": 636619.7723675814,
+    "fp1_hz": 877261.246910954,
+    "fp2_hz": 4723399.409167394,
+    "fz1_hz": 17429.031395581864,
+    "fz2_hz": 30555.62729088483,
+    "kff_v_per_v": 0.1,
+    "midband_gain": 0.1371111111111111,
+    "r1_ohm": 4500000.0,
+    "r3_ohm": 29300.0,
+    "rz_ohm": 617000.0
+   },
+   "grades": {
+    "crossover_band": {
+     "fail": 6,
+     "pass": 0,
+     "ungraded": 0
+    },
+    "gain_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "phase_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "stable_poles": {
+     "fail": 0,
+     "pass": 6,
+     "ungraded": 0
+    }
+   },
+   "limiting": {
+    "fc_max_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 7837155400.0,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "fc_min_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 5458.1824,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "gm_min_db": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 3.94541,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "max_pole_re": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -22790.2,
+     "vin": 5.5,
+     "vout": 2.5
+    },
+    "pm_min_deg": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -119.847,
+     "vin": 3.0,
+     "vout": 2.5
+    }
+   },
+   "variation": "candidate",
+   "within_amplifier_data": {
+    "cases_with_contacts_above": 6,
+    "cases_with_unity_above": 2,
+    "f_max_hz": 100000000.0,
+    "meet": {
+     "crossover_band": 0,
+     "gain_margin": 6,
+     "phase_margin": 6,
+     "stable_poles": 6
+    },
+    "meet_all": 0
+   }
+  },
+  {
+   "c_fbn_f": 0.0,
+   "cases": {
+    "fail": 6,
+    "pass": 0,
+    "ungraded": 0
+   },
+   "compensator": {
+    "c1_f": 1.48e-11,
+    "c2_f": 1e-13,
+    "c3_f": 1.15e-12,
+    "ff_sense_corner_hz": 636619.7723675814,
+    "fp1_hz": 2596925.6779416976,
+    "fp2_hz": 4723399.409167394,
+    "fz1_hz": 17429.031395581864,
+    "fz2_hz": 30555.62729088483,
+    "kff_v_per_v": 0.1,
+    "midband_gain": 0.1371111111111111,
+    "r1_ohm": 4500000.0,
+    "r3_ohm": 29300.0,
+    "rz_ohm": 617000.0
+   },
+   "grades": {
+    "crossover_band": {
+     "fail": 6,
+     "pass": 0,
+     "ungraded": 0
+    },
+    "gain_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "phase_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "stable_poles": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    }
+   },
+   "limiting": {
+    "fc_max_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 7857329800.0,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "fc_min_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 5545.8449,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "gm_min_db": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -5.59316,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "max_pole_re": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 56090300.0,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "pm_min_deg": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -99.0636,
+     "vin": 3.0,
+     "vout": 2.5
+    }
+   },
+   "variation": "c2=100",
+   "within_amplifier_data": {
+    "cases_with_contacts_above": 6,
+    "cases_with_unity_above": 5,
+    "f_max_hz": 100000000.0,
+    "meet": {
+     "crossover_band": 0,
+     "gain_margin": 6,
+     "phase_margin": 6,
+     "stable_poles": 4
+    },
+    "meet_all": 0
+   }
+  },
+  {
+   "c_fbn_f": 0.0,
+   "cases": {
+    "fail": 6,
+    "pass": 0,
+    "ungraded": 0
+   },
+   "compensator": {
+    "c1_f": 1.48e-11,
+    "c2_f": 1.5000000000000002e-13,
+    "c3_f": 1.15e-12,
+    "ff_sense_corner_hz": 636619.7723675814,
+    "fp1_hz": 1737093.4624263258,
+    "fp2_hz": 4723399.409167394,
+    "fz1_hz": 17429.031395581864,
+    "fz2_hz": 30555.62729088483,
+    "kff_v_per_v": 0.1,
+    "midband_gain": 0.1371111111111111,
+    "r1_ohm": 4500000.0,
+    "r3_ohm": 29300.0,
+    "rz_ohm": 617000.0
+   },
+   "grades": {
+    "crossover_band": {
+     "fail": 6,
+     "pass": 0,
+     "ungraded": 0
+    },
+    "gain_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "phase_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "stable_poles": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    }
+   },
+   "limiting": {
+    "fc_max_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 7847566300.0,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "fc_min_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 5523.6487,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "gm_min_db": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -2.07333,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "max_pole_re": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 16791500.0,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "pm_min_deg": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -104.143,
+     "vin": 3.0,
+     "vout": 2.5
+    }
+   },
+   "variation": "c2=150",
+   "within_amplifier_data": {
+    "cases_with_contacts_above": 6,
+    "cases_with_unity_above": 2,
+    "f_max_hz": 100000000.0,
+    "meet": {
+     "crossover_band": 0,
+     "gain_margin": 6,
+     "phase_margin": 6,
+     "stable_poles": 4
+    },
+    "meet_all": 0
+   }
+  },
+  {
+   "c_fbn_f": 0.0,
+   "cases": {
+    "fail": 6,
+    "pass": 0,
+    "ungraded": 0
+   },
+   "compensator": {
+    "c1_f": 1.48e-11,
+    "c2_f": 2e-13,
+    "c3_f": 1.15e-12,
+    "ff_sense_corner_hz": 636619.7723675814,
+    "fp1_hz": 1307177.3546686398,
+    "fp2_hz": 4723399.409167394,
+    "fz1_hz": 17429.031395581864,
+    "fz2_hz": 30555.62729088483,
+    "kff_v_per_v": 0.1,
+    "midband_gain": 0.1371111111111111,
+    "r1_ohm": 4500000.0,
+    "r3_ohm": 29300.0,
+    "rz_ohm": 617000.0
+   },
+   "grades": {
+    "crossover_band": {
+     "fail": 6,
+     "pass": 0,
+     "ungraded": 0
+    },
+    "gain_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "phase_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "stable_poles": {
+     "fail": 0,
+     "pass": 6,
+     "ungraded": 0
+    }
+   },
+   "limiting": {
+    "fc_max_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 7842510400.0,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "fc_min_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 5501.6411,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "gm_min_db": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 0.424496,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "max_pole_re": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -22877.4,
+     "vin": 5.5,
+     "vout": 2.5
+    },
+    "pm_min_deg": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -109.231,
+     "vin": 3.0,
+     "vout": 2.5
+    }
+   },
+   "variation": "c2=200",
+   "within_amplifier_data": {
+    "cases_with_contacts_above": 6,
+    "cases_with_unity_above": 2,
+    "f_max_hz": 100000000.0,
+    "meet": {
+     "crossover_band": 0,
+     "gain_margin": 6,
+     "phase_margin": 6,
+     "stable_poles": 6
+    },
+    "meet_all": 0
+   }
+  },
+  {
+   "c_fbn_f": 0.0,
+   "cases": {
+    "fail": 6,
+    "pass": 0,
+    "ungraded": 0
+   },
+   "compensator": {
+    "c1_f": 1.48e-11,
+    "c2_f": 2.5e-13,
+    "c3_f": 1.15e-12,
+    "ff_sense_corner_hz": 636619.7723675814,
+    "fp1_hz": 1049227.6900140282,
+    "fp2_hz": 4723399.409167394,
+    "fz1_hz": 17429.031395581864,
+    "fz2_hz": 30555.62729088483,
+    "kff_v_per_v": 0.1,
+    "midband_gain": 0.1371111111111111,
+    "r1_ohm": 4500000.0,
+    "r3_ohm": 29300.0,
+    "rz_ohm": 617000.0
+   },
+   "grades": {
+    "crossover_band": {
+     "fail": 6,
+     "pass": 0,
+     "ungraded": 0
+    },
+    "gain_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "phase_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "stable_poles": {
+     "fail": 0,
+     "pass": 6,
+     "ungraded": 0
+    }
+   },
+   "limiting": {
+    "fc_max_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 7839357800.0,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "fc_min_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 5479.8198,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "gm_min_db": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 2.36214,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "max_pole_re": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -22833.7,
+     "vin": 5.5,
+     "vout": 2.5
+    },
+    "pm_min_deg": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -114.438,
+     "vin": 3.0,
+     "vout": 2.5
+    }
+   },
+   "variation": "c2=250",
+   "within_amplifier_data": {
+    "cases_with_contacts_above": 6,
+    "cases_with_unity_above": 2,
+    "f_max_hz": 100000000.0,
+    "meet": {
+     "crossover_band": 0,
+     "gain_margin": 6,
+     "phase_margin": 6,
+     "stable_poles": 6
+    },
+    "meet_all": 0
+   }
+  },
+  {
+   "c_fbn_f": 0.0,
+   "cases": {
+    "fail": 6,
+    "pass": 0,
+    "ungraded": 0
+   },
+   "compensator": {
+    "c1_f": 1.48e-11,
+    "c2_f": 3.6000000000000003e-13,
+    "c3_f": 1.15e-12,
+    "ff_sense_corner_hz": 636619.7723675814,
+    "fp1_hz": 733955.8776583917,
+    "fp2_hz": 4723399.409167394,
+    "fz1_hz": 17429.031395581864,
+    "fz2_hz": 30555.62729088483,
+    "kff_v_per_v": 0.1,
+    "midband_gain": 0.1371111111111111,
+    "r1_ohm": 4500000.0,
+    "r3_ohm": 29300.0,
+    "rz_ohm": 617000.0
+   },
+   "grades": {
+    "crossover_band": {
+     "fail": 6,
+     "pass": 0,
+     "ungraded": 0
+    },
+    "gain_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "phase_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "stable_poles": {
+     "fail": 0,
+     "pass": 6,
+     "ungraded": 0
+    }
+   },
+   "limiting": {
+    "fc_max_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 7835195600.0,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "fc_min_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 5432.4569,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "gm_min_db": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 5.52873,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "max_pole_re": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -22738.2,
+     "vin": 5.5,
+     "vout": 2.5
+    },
+    "pm_min_deg": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -126.741,
+     "vin": 3.0,
+     "vout": 2.5
+    }
+   },
+   "variation": "c2=360",
+   "within_amplifier_data": {
+    "cases_with_contacts_above": 6,
+    "cases_with_unity_above": 2,
+    "f_max_hz": 100000000.0,
+    "meet": {
+     "crossover_band": 0,
+     "gain_margin": 6,
+     "phase_margin": 6,
+     "stable_poles": 6
+    },
+    "meet_all": 0
+   }
+  },
+  {
+   "c_fbn_f": 0.0,
+   "cases": {
+    "fail": 6,
+    "pass": 0,
+    "ungraded": 0
+   },
+   "compensator": {
+    "c1_f": 1.48e-11,
+    "c2_f": 6.000000000000001e-13,
+    "c3_f": 1.15e-12,
+    "ff_sense_corner_hz": 636619.7723675814,
+    "fp1_hz": 447345.1391532678,
+    "fp2_hz": 4723399.409167394,
+    "fz1_hz": 17429.031395581864,
+    "fz2_hz": 30555.62729088483,
+    "kff_v_per_v": 0.1,
+    "midband_gain": 0.1371111111111111,
+    "r1_ohm": 4500000.0,
+    "r3_ohm": 29300.0,
+    "rz_ohm": 617000.0
+   },
+   "grades": {
+    "crossover_band": {
+     "fail": 6,
+     "pass": 0,
+     "ungraded": 0
+    },
+    "gain_margin": {
+     "fail": 1,
+     "pass": 5,
+     "ungraded": 0
+    },
+    "phase_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "stable_poles": {
+     "fail": 0,
+     "pass": 6,
+     "ungraded": 0
+    }
+   },
+   "limiting": {
+    "fc_max_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 7828810700.0,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "fc_min_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 5332.091,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "gm_min_db": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 9.96513,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "max_pole_re": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -22531.8,
+     "vin": 5.5,
+     "vout": 2.5
+    },
+    "pm_min_deg": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -177.397,
+     "vin": 3.0,
+     "vout": 2.5
+    }
+   },
+   "variation": "c2=600",
+   "within_amplifier_data": {
+    "cases_with_contacts_above": 6,
+    "cases_with_unity_above": 2,
+    "f_max_hz": 100000000.0,
+    "meet": {
+     "crossover_band": 0,
+     "gain_margin": 6,
+     "phase_margin": 6,
+     "stable_poles": 6
+    },
+    "meet_all": 0
+   }
+  },
+  {
+   "c_fbn_f": 2.0000000000000003e-14,
+   "cases": {
+    "fail": 6,
+    "pass": 0,
+    "ungraded": 0
+   },
+   "compensator": {
+    "c1_f": 1.48e-11,
+    "c2_f": 3e-13,
+    "c3_f": 1.15e-12,
+    "ff_sense_corner_hz": 636619.7723675814,
+    "fp1_hz": 877261.246910954,
+    "fp2_hz": 4723399.409167394,
+    "fz1_hz": 17429.031395581864,
+    "fz2_hz": 30555.62729088483,
+    "kff_v_per_v": 0.1,
+    "midband_gain": 0.1371111111111111,
+    "r1_ohm": 4500000.0,
+    "r3_ohm": 29300.0,
+    "rz_ohm": 617000.0
+   },
+   "grades": {
+    "crossover_band": {
+     "fail": 6,
+     "pass": 0,
+     "ungraded": 0
+    },
+    "gain_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "phase_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "stable_poles": {
+     "fail": 0,
+     "pass": 6,
+     "ungraded": 0
+    }
+   },
+   "limiting": {
+    "fc_max_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 7836439000.0,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "fc_min_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 5458.1952,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "gm_min_db": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 4.50508,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "max_pole_re": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -22790.3,
+     "vin": 5.5,
+     "vout": 2.5
+    },
+    "pm_min_deg": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -122.123,
+     "vin": 3.0,
+     "vout": 2.5
+    }
+   },
+   "variation": "c_fbn=20fF",
+   "within_amplifier_data": {
+    "cases_with_contacts_above": 6,
+    "cases_with_unity_above": 2,
+    "f_max_hz": 100000000.0,
+    "meet": {
+     "crossover_band": 0,
+     "gain_margin": 6,
+     "phase_margin": 6,
+     "stable_poles": 6
+    },
+    "meet_all": 0
+   }
+  },
+  {
+   "c_fbn_f": 5e-14,
+   "cases": {
+    "fail": 6,
+    "pass": 0,
+    "ungraded": 0
+   },
+   "compensator": {
+    "c1_f": 1.48e-11,
+    "c2_f": 3e-13,
+    "c3_f": 1.15e-12,
+    "ff_sense_corner_hz": 636619.7723675814,
+    "fp1_hz": 877261.246910954,
+    "fp2_hz": 4723399.409167394,
+    "fz1_hz": 17429.031395581864,
+    "fz2_hz": 30555.62729088483,
+    "kff_v_per_v": 0.1,
+    "midband_gain": 0.1371111111111111,
+    "r1_ohm": 4500000.0,
+    "r3_ohm": 29300.0,
+    "rz_ohm": 617000.0
+   },
+   "grades": {
+    "crossover_band": {
+     "fail": 6,
+     "pass": 0,
+     "ungraded": 0
+    },
+    "gain_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "phase_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "stable_poles": {
+     "fail": 0,
+     "pass": 6,
+     "ungraded": 0
+    }
+   },
+   "limiting": {
+    "fc_max_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 7835487200.0,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "fc_min_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 5458.2144,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "gm_min_db": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 5.2823,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "max_pole_re": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -22790.4,
+     "vin": 5.5,
+     "vout": 2.5
+    },
+    "pm_min_deg": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -125.633,
+     "vin": 3.0,
+     "vout": 2.5
+    }
+   },
+   "variation": "c_fbn=50fF",
+   "within_amplifier_data": {
+    "cases_with_contacts_above": 6,
+    "cases_with_unity_above": 2,
+    "f_max_hz": 100000000.0,
+    "meet": {
+     "crossover_band": 0,
+     "gain_margin": 6,
+     "phase_margin": 6,
+     "stable_poles": 6
+    },
+    "meet_all": 0
+   }
+  },
+  {
+   "c_fbn_f": 1e-13,
+   "cases": {
+    "fail": 6,
+    "pass": 0,
+    "ungraded": 0
+   },
+   "compensator": {
+    "c1_f": 1.48e-11,
+    "c2_f": 3e-13,
+    "c3_f": 1.15e-12,
+    "ff_sense_corner_hz": 636619.7723675814,
+    "fp1_hz": 877261.246910954,
+    "fp2_hz": 4723399.409167394,
+    "fz1_hz": 17429.031395581864,
+    "fz2_hz": 30555.62729088483,
+    "kff_v_per_v": 0.1,
+    "midband_gain": 0.1371111111111111,
+    "r1_ohm": 4500000.0,
+    "r3_ohm": 29300.0,
+    "rz_ohm": 617000.0
+   },
+   "grades": {
+    "crossover_band": {
+     "fail": 6,
+     "pass": 0,
+     "ungraded": 0
+    },
+    "gain_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "phase_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "stable_poles": {
+     "fail": 0,
+     "pass": 6,
+     "ungraded": 0
+    }
+   },
+   "limiting": {
+    "fc_max_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 7834136200.0,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "fc_min_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 5458.2464,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "gm_min_db": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 6.44066,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "max_pole_re": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -22790.5,
+     "vin": 5.5,
+     "vout": 2.5
+    },
+    "pm_min_deg": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -131.829,
+     "vin": 3.0,
+     "vout": 2.5
+    }
+   },
+   "variation": "c_fbn=100fF",
+   "within_amplifier_data": {
+    "cases_with_contacts_above": 6,
+    "cases_with_unity_above": 2,
+    "f_max_hz": 100000000.0,
+    "meet": {
+     "crossover_band": 0,
+     "gain_margin": 6,
+     "phase_margin": 6,
+     "stable_poles": 6
+    },
+    "meet_all": 0
+   }
+  },
+  {
+   "c_fbn_f": 3.0000000000000003e-13,
+   "cases": {
+    "fail": 6,
+    "pass": 0,
+    "ungraded": 0
+   },
+   "compensator": {
+    "c1_f": 1.48e-11,
+    "c2_f": 3e-13,
+    "c3_f": 1.15e-12,
+    "ff_sense_corner_hz": 636619.7723675814,
+    "fp1_hz": 877261.246910954,
+    "fp2_hz": 4723399.409167394,
+    "fz1_hz": 17429.031395581864,
+    "fz2_hz": 30555.62729088483,
+    "kff_v_per_v": 0.1,
+    "midband_gain": 0.1371111111111111,
+    "r1_ohm": 4500000.0,
+    "r3_ohm": 29300.0,
+    "rz_ohm": 617000.0
+   },
+   "grades": {
+    "crossover_band": {
+     "fail": 6,
+     "pass": 0,
+     "ungraded": 0
+    },
+    "gain_margin": {
+     "fail": 1,
+     "pass": 5,
+     "ungraded": 0
+    },
+    "phase_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "stable_poles": {
+     "fail": 0,
+     "pass": 6,
+     "ungraded": 0
+    }
+   },
+   "limiting": {
+    "fc_max_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 7828839400.0,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "fc_min_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 5458.3745,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "gm_min_db": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 9.95918,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "max_pole_re": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -22791.1,
+     "vin": 5.5,
+     "vout": 2.5
+    },
+    "pm_min_deg": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -177.358,
+     "vin": 3.0,
+     "vout": 2.5
+    }
+   },
+   "variation": "c_fbn=300fF",
+   "within_amplifier_data": {
+    "cases_with_contacts_above": 6,
+    "cases_with_unity_above": 2,
+    "f_max_hz": 100000000.0,
+    "meet": {
+     "crossover_band": 0,
+     "gain_margin": 6,
+     "phase_margin": 6,
+     "stable_poles": 6
+    },
+    "meet_all": 0
+   }
+  },
+  {
+   "c_fbn_f": 0.0,
+   "cases": {
+    "fail": 6,
+    "pass": 0,
+    "ungraded": 0
+   },
+   "compensator": {
+    "c1_f": 1.1840000000000001e-11,
+    "c2_f": 3e-13,
+    "c3_f": 1.15e-12,
+    "ff_sense_corner_hz": 636619.7723675814,
+    "fp1_hz": 881618.5047598493,
+    "fp2_hz": 4723399.409167394,
+    "fz1_hz": 21786.289244477328,
+    "fz2_hz": 30555.62729088483,
+    "kff_v_per_v": 0.1,
+    "midband_gain": 0.1371111111111111,
+    "r1_ohm": 4500000.0,
+    "r3_ohm": 29300.0,
+    "rz_ohm": 617000.0
+   },
+   "grades": {
+    "crossover_band": {
+     "fail": 6,
+     "pass": 0,
+     "ungraded": 0
+    },
+    "gain_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "phase_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "stable_poles": {
+     "fail": 0,
+     "pass": 6,
+     "ungraded": 0
+    }
+   },
+   "limiting": {
+    "fc_max_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 7837155400.0,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "fc_min_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 6949.7986,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "gm_min_db": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 3.94541,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "max_pole_re": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -27777.1,
+     "vin": 5.5,
+     "vout": 2.5
+    },
+    "pm_min_deg": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -119.847,
+     "vin": 3.0,
+     "vout": 2.5
+    }
+   },
+   "variation": "c1-20%",
+   "within_amplifier_data": {
+    "cases_with_contacts_above": 6,
+    "cases_with_unity_above": 2,
+    "f_max_hz": 100000000.0,
+    "meet": {
+     "crossover_band": 0,
+     "gain_margin": 6,
+     "phase_margin": 6,
+     "stable_poles": 6
+    },
+    "meet_all": 0
+   }
+  },
+  {
+   "c_fbn_f": 0.0,
+   "cases": {
+    "fail": 6,
+    "pass": 0,
+    "ungraded": 0
+   },
+   "compensator": {
+    "c1_f": 1.776e-11,
+    "c2_f": 3e-13,
+    "c3_f": 1.15e-12,
+    "ff_sense_corner_hz": 636619.7723675814,
+    "fp1_hz": 874356.4083450236,
+    "fp2_hz": 4723399.409167394,
+    "fz1_hz": 14524.192829651554,
+    "fz2_hz": 30555.62729088483,
+    "kff_v_per_v": 0.1,
+    "midband_gain": 0.1371111111111111,
+    "r1_ohm": 4500000.0,
+    "r3_ohm": 29300.0,
+    "rz_ohm": 617000.0
+   },
+   "grades": {
+    "crossover_band": {
+     "fail": 6,
+     "pass": 0,
+     "ungraded": 0
+    },
+    "gain_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "phase_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "stable_poles": {
+     "fail": 0,
+     "pass": 6,
+     "ungraded": 0
+    }
+   },
+   "limiting": {
+    "fc_max_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 7837155400.0,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "fc_min_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 4510.1611,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "gm_min_db": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 3.94541,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "max_pole_re": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -19309.6,
+     "vin": 5.5,
+     "vout": 2.5
+    },
+    "pm_min_deg": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -119.847,
+     "vin": 3.0,
+     "vout": 2.5
+    }
+   },
+   "variation": "c1+20%",
+   "within_amplifier_data": {
+    "cases_with_contacts_above": 6,
+    "cases_with_unity_above": 2,
+    "f_max_hz": 100000000.0,
+    "meet": {
+     "crossover_band": 0,
+     "gain_margin": 6,
+     "phase_margin": 6,
+     "stable_poles": 6
+    },
+    "meet_all": 0
+   }
+  },
+  {
+   "c_fbn_f": 0.0,
+   "cases": {
+    "fail": 6,
+    "pass": 0,
+    "ungraded": 0
+   },
+   "compensator": {
+    "c1_f": 1.48e-11,
+    "c2_f": 3e-13,
+    "c3_f": 9.2e-13,
+    "ff_sense_corner_hz": 636619.7723675814,
+    "fp1_hz": 877261.246910954,
+    "fp2_hz": 5904249.2614592435,
+    "fz1_hz": 17429.031395581864,
+    "fz2_hz": 38194.53411360604,
+    "kff_v_per_v": 0.1,
+    "midband_gain": 0.1371111111111111,
+    "r1_ohm": 4500000.0,
+    "r3_ohm": 29300.0,
+    "rz_ohm": 617000.0
+   },
+   "grades": {
+    "crossover_band": {
+     "fail": 6,
+     "pass": 0,
+     "ungraded": 0
+    },
+    "gain_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "phase_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "stable_poles": {
+     "fail": 0,
+     "pass": 6,
+     "ungraded": 0
+    }
+   },
+   "limiting": {
+    "fc_max_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 7837155900.0,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "fc_min_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 5422.7428,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "gm_min_db": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 3.94566,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "max_pole_re": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -23200.4,
+     "vin": 5.5,
+     "vout": 2.5
+    },
+    "pm_min_deg": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -119.839,
+     "vin": 3.0,
+     "vout": 2.5
+    }
+   },
+   "variation": "c3-20%",
+   "within_amplifier_data": {
+    "cases_with_contacts_above": 6,
+    "cases_with_unity_above": 2,
+    "f_max_hz": 100000000.0,
+    "meet": {
+     "crossover_band": 0,
+     "gain_margin": 6,
+     "phase_margin": 6,
+     "stable_poles": 6
+    },
+    "meet_all": 0
+   }
+  },
+  {
+   "c_fbn_f": 0.0,
+   "cases": {
+    "fail": 6,
+    "pass": 0,
+    "ungraded": 0
+   },
+   "compensator": {
+    "c1_f": 1.48e-11,
+    "c2_f": 3e-13,
+    "c3_f": 1.38e-12,
+    "ff_sense_corner_hz": 636619.7723675814,
+    "fp1_hz": 877261.246910954,
+    "fp2_hz": 3936166.1743061617,
+    "fz1_hz": 17429.031395581864,
+    "fz2_hz": 25463.022742404024,
+    "kff_v_per_v": 0.1,
+    "midband_gain": 0.1371111111111111,
+    "r1_ohm": 4500000.0,
+    "r3_ohm": 29300.0,
+    "rz_ohm": 617000.0
+   },
+   "grades": {
+    "crossover_band": {
+     "fail": 6,
+     "pass": 0,
+     "ungraded": 0
+    },
+    "gain_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "phase_margin": {
+     "fail": 2,
+     "pass": 4,
+     "ungraded": 0
+    },
+    "stable_poles": {
+     "fail": 0,
+     "pass": 6,
+     "ungraded": 0
+    }
+   },
+   "limiting": {
+    "fc_max_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 7837155000.0,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "fc_min_hz": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 5502.6302,
+     "vin": 3.0,
+     "vout": 2.5
+    },
+    "gm_min_db": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": 3.94524,
+     "vin": 3.0,
+     "vout": 1.8
+    },
+    "max_pole_re": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -22389.4,
+     "vin": 5.5,
+     "vout": 2.5
+    },
+    "pm_min_deg": {
+     "fixture": "typical",
+     "iload": 0.25,
+     "value": -119.853,
+     "vin": 3.0,
+     "vout": 2.5
+    }
+   },
+   "variation": "c3+20%",
+   "within_amplifier_data": {
+    "cases_with_contacts_above": 6,
+    "cases_with_unity_above": 2,
+    "f_max_hz": 100000000.0,
+    "meet": {
+     "crossover_band": 0,
+     "gain_margin": 6,
+     "phase_margin": 6,
+     "stable_poles": 6
+    },
+    "meet_all": 0
+   }
+  }
+ ]
+}
