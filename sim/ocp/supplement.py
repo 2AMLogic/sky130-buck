@@ -24,7 +24,7 @@ if which=='static':
         # static-only unit: same slope ramp and measurements, plus its stress screen
         d=d.replace("\n.endc","\n"+"\n".join(r.stress_all("st",ocp,hb))+"\n.endc")
         decks['pt-'+r.point_id(*p)]=th(d)
-    for p in [("tt",27.0,3.3),("ss",125.0,3.0),("ff",-40.0,5.5)]:
+    for p in r.PLANT_POINTS:
         decks['plant-'+r.point_id(*p)]=th(r.point_deck(*p,("half_bridge.spice","ocp_planted.spice"),ocp,hb,dynamic=False))
 else:
     cells=[(c,t,r.MC_VIN) for c in r.MC_CORNERS for t in r.TEMPS]

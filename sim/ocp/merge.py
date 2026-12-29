@@ -108,6 +108,19 @@ def from_record(old: str) -> str:
                  ["python3 sim/ocp/run_ocp.py", *jobs, f"python3 sim/ocp/merge.py --from-record {old}"], old)
 
 
+def requested_draws(work: Path, tag: str) -> int:
+    """Count the OCP copies in each submitted mismatch deck, including failed units."""
+    request = json.loads((work / f"{tag}.request.json").read_text())
+    counts = set()
+    for entry in request["decks"]:
+        if entry["id"].startswith("mc-"):
+            deck = (work / entry["deck"]).read_text()
+            counts.add(sum(line.startswith("Xo_") for line in deck.splitlines()))
+    if len(counts) != 1 or 0 in counts:
+        raise ValueError(f"{tag}: expected a single positive mismatch draw count, got {sorted(counts)}")
+    return counts.pop()
+
+
 def from_workspaces(first: str, static: str, mc: str) -> str:
     reports, logs = {}, {}
     reports["points"], logs = load(Path(first) / "ocp-out", "points")
@@ -116,12 +129,11 @@ def from_workspaces(first: str, static: str, mc: str) -> str:
         reports["static-supplement"], extra = load(Path(static) / "static-out", "static-supplement")
         logs.update({k: v for k, v in extra.items() if logs.get(k, {}).get("status") != "pass"})
         commands.append("python3 sim/ocp/supplement.py static <first workspace>")
-    draws = 100
+    draws = requested_draws(Path(first), "ocp") if mc == "-" else requested_draws(Path(mc), "mc")
     if mc != "-":
         reports["mismatch"], extra = load(Path(mc) / "mc-out", "mismatch")
         logs.update(extra)
         commands.append("python3 sim/ocp/supplement.py mc <first workspace>")
-        draws = 40
     commands.append(f"python3 sim/ocp/merge.py <first workspace> {'<static>' if static != '-' else '-'} "
                     f"{'<mc>' if mc != '-' else '-'}")
     files = {n: (Path(first) / "ocp" / n).read_text() for n in NETLISTS}

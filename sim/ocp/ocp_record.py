@@ -20,6 +20,15 @@ def _sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def _klt_version() -> str:
+    """Reprocessing a bundle only needs klt for local version provenance."""
+    try:
+        version = subprocess.check_output(["klt", "--version"], text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return "unknown"
+    return version.strip() or "unknown"
+
+
 def _f(x, scale=1.0, nd=3) -> str:
     return "--" if x is None else f"{x * scale:.{nd}f}"
 
@@ -135,9 +144,8 @@ def write(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_l
         (frozen / name).write_text((r.EXPERIMENT / name).read_text())
 
     exc = aggregate_excursions(points)
-    klt = subprocess.run(["klt", "--version"], capture_output=True, text=True).stdout.strip()
     data = {"record_id": record_id, "written_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(),
-            "git": git, "klt": klt, "environments": envs,
+            "git": git, "klt": _klt_version(), "environments": envs,
             "netlist_sha256": {n: _sha(t) for n, t in files.items()},
             "assumptions": {"iref_a": r.IREF_A, "ibias_a": r.IBIAS_A, "iref_tol_frac": r.IREF_TOL},
             "points": points, "mismatch": mc, "planted": planted, "excursions": exc,
@@ -189,7 +197,7 @@ def render(d: dict, args) -> str:
           if d.get("supersedes") else []),
         "", "## Command and provenance", "",
         "```", *d["commands"], "```", "",
-        f"- klt on the submitting host: `{d['klt']}`",
+        f"- klt on the record-writing host: `{d['klt']}`",
     ]
     for name, e in d["environments"].items():
         out.append(f"- fleet `{name}`: job `{e['job_id']}`, {e['ngspice']}, PDK {e['pdk']['version']}"

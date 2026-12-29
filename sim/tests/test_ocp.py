@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -16,6 +17,7 @@ sys.path.insert(0, str(SIM / "ocp"))
 import merge  # noqa: E402
 import ocp_record  # noqa: E402
 import run_ocp  # noqa: E402
+from harness.report import INCOMPLETE_MARKER  # noqa: E402
 
 FIRST = run_ocp.EXPERIMENT / "corners" / "20261229-134016-b1824ec"
 
@@ -74,6 +76,20 @@ class OcpBenchTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             ocp_record.check_simulator(reports, [logs], pins)
 
+    def test_requested_draws_come_from_submitted_decks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            for tag, count in (("ocp", 7), ("mc", 3)):
+                deck = run_ocp.mc_deck("tt", 27.0, 3.3, ("half_bridge_mm.spice", "ocp.spice"), count, 1000)
+                (work / f"{tag}.spice").write_text(deck)
+                request = {"decks": [{"id": "mc-tt_27c_3p3v", "deck": f"{tag}.spice"}]}
+                (work / f"{tag}.request.json").write_text(json.dumps(request))
+                self.assertEqual(merge.requested_draws(work, tag), count)
+
+    def test_klt_version_preserves_successful_output(self):
+        with mock.patch.object(ocp_record.subprocess, "check_output", return_value="klt 0.10.10\n"):
+            self.assertEqual(ocp_record._klt_version(), "klt 0.10.10")
+
     def test_reprocessing_without_a_nominal_keeps_other_points(self):
         load = merge.load_record
 
@@ -89,12 +105,19 @@ class OcpBenchTest(unittest.TestCase):
                 (experiment / name).write_text("")
             (experiment / "corners").mkdir()
             (experiment / "corners" / FIRST.name).symlink_to(FIRST)
-            with mock.patch.object(run_ocp, "EXPERIMENT", experiment), \
+            with mock.patch.dict(os.environ, PATH=tmp), \
+                    mock.patch.object(run_ocp, "EXPERIMENT", experiment), \
                     mock.patch.object(merge, "load_record", without_nominal):
                 rid = merge.from_record(FIRST.name)
             self.assertNotEqual(rid, FIRST.name)
-            text = (experiment / "corners" / rid / "results.json").read_text()
+            bundle = experiment / "corners" / rid
+            self.assertFalse((bundle / INCOMPLETE_MARKER).exists())
+            self.assertEqual((experiment / "records" / "LATEST").read_text().strip(), rid)
+            self.assertIn("klt on the record-writing host: `unknown`",
+                          (experiment / "records" / f"{rid}.md").read_text())
+            text = (bundle / "results.json").read_text()
             data = json.loads(text, parse_constant=self.fail)  # no NaN tokens
+            self.assertEqual(data["klt"], "unknown")
             self.assertEqual(data["supersedes"], FIRST.name)
             self.assertEqual(sum(p["static"]["i_trip_a"] is not None for p in data["points"]), 31)
             self.assertIsNone(data["planted"][0]["predicted_a"])
