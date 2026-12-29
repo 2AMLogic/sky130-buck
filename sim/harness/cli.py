@@ -718,7 +718,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_osc = sub.add_parser("oscillator", help="characterize the design/ oscillator and PWM ramp "
                                               "(sim/oscillator/) on the fleet and write its record")
     p_osc.add_argument("--quick", action="store_true", help="one local nominal point; writes no record")
-    p_osc.add_argument("--wait-for-capacity", type=int, default=600, help="seconds to wait for fleet capacity")
+    p_osc.add_argument("--wait-for-capacity", type=_int_at_least(0), default=600, help="seconds to wait for fleet capacity")
     p_osc.add_argument("--workdir", help="scratch parent (default: sim/oscillator/_build/)")
     p_osc.add_argument("--allow-toolchain-drift", action="store_true")
     p_osc.add_argument("--resume", help="scratch workspace of an interrupted run; finished jobs are reused")
