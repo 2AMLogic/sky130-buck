@@ -62,6 +62,7 @@ from pathlib import Path
 from . import HARNESS_VERSION
 from . import buck as buck_mod
 from . import erroramp as erroramp_mod
+from . import oscillator as oscillator_mod
 from . import powerstage as powerstage_mod
 from . import toolchain as toolchain_mod
 from . import vdrv as vdrv_mod
@@ -576,6 +577,12 @@ def cmd_erroramp_offset(args: argparse.Namespace) -> int:
     )
 
 
+def cmd_oscillator(args: argparse.Namespace) -> int:
+    """Characterize the design/ oscillator and PWM ramp (sim/oscillator/)."""
+    return oscillator_mod.run(quick=args.quick, capacity_wait_s=args.wait_for_capacity, workdir=args.workdir,
+                              allow_toolchain_drift=args.allow_toolchain_drift, resume=args.resume)
+
+
 def cmd_powerstage(args: argparse.Namespace) -> int:
     """Characterize the design/ half bridge (sim/powerstage/) and write its record.
 
@@ -707,6 +714,15 @@ def build_parser() -> argparse.ArgumentParser:
                             help="proceed despite toolchain drift (printed as a warning; "
                                  "malformed pins still fail)")
     p_selftest.set_defaults(func=cmd_selftest)
+
+    p_osc = sub.add_parser("oscillator", help="characterize the design/ oscillator and PWM ramp "
+                                              "(sim/oscillator/) on the fleet and write its record")
+    p_osc.add_argument("--quick", action="store_true", help="one local nominal point; writes no record")
+    p_osc.add_argument("--wait-for-capacity", type=_int_at_least(0), default=600, help="seconds to wait for fleet capacity")
+    p_osc.add_argument("--workdir", help="scratch parent (default: sim/oscillator/_build/)")
+    p_osc.add_argument("--allow-toolchain-drift", action="store_true")
+    p_osc.add_argument("--resume", help="scratch workspace of an interrupted run; finished jobs are reused")
+    p_osc.set_defaults(func=cmd_oscillator)
 
     p_ps = sub.add_parser("powerstage", help="characterize the design/ half bridge "
                                                "(sim/powerstage/) and write its record")

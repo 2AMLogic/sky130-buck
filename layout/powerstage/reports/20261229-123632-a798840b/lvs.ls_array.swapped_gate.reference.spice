@@ -1,0 +1,4 @@
+* derived from design/half_bridge/half_bridge.spice (body tied to source)
+.subckt ls_array D G S
+X1 G D S S sky130_fd_pr__nfet_g5v0d10v5 w=10000 l=0.5
+.ends ls_array
