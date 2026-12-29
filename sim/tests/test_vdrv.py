@@ -161,7 +161,10 @@ class LoopBenchTests(unittest.TestCase):
         dut, body = tb.captured_netlist().decode().split(".ends\n", 1)
         self.assertEqual(dut.replace(vdrv.AC_BREAK[1], vdrv.AC_BREAK[0]) + ".ends\n",
                          vdrv.dut_block().rstrip("\n") + "\n")
-        self.assertIn("Vinj xdut.fb_in fb_buf DC 0 AC 1", body)
+        self.assertIn("Vinj xdut.fb_in xdut.fb DC 0 AC 1", body)
+        self.assertIn("Iinj 0 xdut.fb DC 0 AC 0", body)
+        self.assertEqual(tb.analyses.count("alter @iinj[acmag] = 1"), len(vdrv.AC_LOADS_A))
+        self.assertEqual(tb.analyses.count("alter @vinj[acmag] = 1"), len(vdrv.AC_LOADS_A))
         for tag, amps in vdrv.AC_LOADS_A.items():
             self.assertIn(f"alter iload dc = {amps:g}", tb.analyses)
             self.assertEqual(tb.checks[f"{tag}_pm_deg"]["min"], vdrv.AC_PM_MIN_DEG)

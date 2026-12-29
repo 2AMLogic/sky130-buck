@@ -640,30 +640,25 @@ def _ramp_experiment(mode: str, step: float = RAMP_STEP_S) -> Testbench:
 AC_LOADS_A = {"noload": 0.0, "ls": 0.16e-3, "both": 0.7e-3}
 #: Loop-margin screen of this bench (a design criterion, not a spec row).
 AC_PM_MIN_DEG = 45.0
-#: Stand-in for M_IN1's gate capacitance on the divider tap (W 10 x L 2 um at
-#: about 3 fF/um2 plus overlap, rounded up).
-AC_GATE_F = 100e-15
 #: The one card edit the loop bench makes: the OTA's feedback gate moves to
 #: its own node so a series source can sit between it and the divider tap.
 AC_BREAK = ("XM_IN1 EA_D1 FB ", "XM_IN1 EA_D1 FB_IN ")
 
 
 def _ac_experiment() -> Testbench:
-    """Small-signal loop gain, broken between the divider tap and the OTA's
-    feedback gate (which draws no DC current). A unity buffer copies the tap,
-    so the DC point is unchanged, and a series AC source drives the gate. The
-    gate's capacitance, which the buffer would hide from the tap, is put back
-    as AC_GATE_F. T = -v(fb)/v(fb_in). (A bare series source is wrong at high
-    frequency: it divides between the gate and tap capacitances.)"""
+    """Double injection at the feedback gate. A zero-DC series voltage
+    source closes the original wire. Drive that source, then drive a shunt
+    current at the divider side, leaving both port impedances in circuit.
+    The two excitations use the same transistor operating point.
+    """
     block = dut_block()
     if block.count(AC_BREAK[0]) != 1:
         raise ValueError(f"the loop bench needs exactly one {AC_BREAK[0]!r} card")
     stimulus = [
         "Vvin vin 0 {vdd_val}", f"Vref vref 0 {VREF_V:g}",
         f"Xdut {' '.join('0' if p == 'vgnd' else p for p in dut_ports())} {DUT_SUBCKT}",
-        "Efb fb_buf 0 xdut.fb 0 1",
-        "Vinj xdut.fb_in fb_buf DC 0 AC 1",
-        f"Cgate xdut.fb 0 {AC_GATE_F:g}",
+        "Vinj xdut.fb_in xdut.fb DC 0 AC 1",
+        "Iinj 0 xdut.fb DC 0 AC 0",
         "Iload vdrv 0 DC 0",
         _nodeset() + f" v(xdut.fb_in)={{min(vdd_val,{VDRV_TARGET_V:g})*{VREF_V / VDRV_TARGET_V:g}}}",
     ]
@@ -674,11 +669,29 @@ def _ac_experiment() -> Testbench:
         lines += [
             f"alter iload dc = {amps:g}",
             "op",
-            f"let {tag}_rail = v(vdrv)",
-            "ac dec 50 1 1g",
-            "let lg = -v(xdut.fb)/v(xdut.fb_in)",
+            f"let const.{tag}_rail_v = v(vdrv)",
+            f"let const.{tag}_ea_v = v(xdut.ea_out)",
+            "alter @vinj[acmag] = 1",
+            "alter @iinj[acmag] = 0",
+            "ac dec 100 1 1g",
+            "let const.gate_v = v(xdut.fb_in)",
+            "let const.tap_v = v(xdut.fb)",
+            "alter @vinj[acmag] = 0",
+            "alter @iinj[acmag] = 1",
+            "ac dec 100 1 1g",
+            # With unit current injected into the tap, -i(Vinj) flows
+            # into the gate. For unit series voltage gate_v - tap_v = 1.
+            # Thus 1/(1+T) = gate_v - i(Vinj). Use -tap_v in the numerator
+            # to avoid subtracting nearly equal voltages in dropout.
+            "let lg = (i(Vinj) - tap_v)/(gate_v - i(Vinj))",
             "let lg_db = db(lg)",
             "let lg_ph = 180/pi*cph(lg)",
+            "let lg_re = real(lg)",
+            "let lg_im = imag(lg)",
+            "set nobreak",
+            f"echo BEGIN_LOOP {tag}",
+            "print lg_re lg_im",
+            f"echo END_LOOP {tag}",
             "let pm_v = (180 + lg_ph)*(lg_db ge 0) + 999*(lg_db lt 0)",
             "let fu_v = real(frequency)*(lg_db ge 0)",
             "let gm_v = lg_db*(lg_ph le -180) - 999*(lg_ph gt -180)",
@@ -693,7 +706,7 @@ def _ac_experiment() -> Testbench:
         # `let m_<name>` can see them
         lines += [f"let const.{tag}_{name} = {tag}_{name}"
                   for name in ("gain_db", "fu_hz", "pm_deg", "g180_db", "sens_db")]
-        for name in ("gain_db", "fu_hz", "pm_deg", "g180_db", "sens_db"):
+        for name in ("rail_v", "ea_v", "gain_db", "fu_hz", "pm_deg", "g180_db", "sens_db"):
             exprs[f"{tag}_{name}"] = f"{tag}_{name}"
         checks[f"{tag}_pm_deg"] = {"min": AC_PM_MIN_DEG, "description": "loop-margin screen of this bench"}
         checks[f"{tag}_g180_db"] = {"max": -6.0, "description": "loop-margin screen: 6 dB gain margin"}
@@ -709,11 +722,13 @@ def _ac_experiment() -> Testbench:
             "Averaged small-signal loop gain of design/vdrv_clamp.sch at DC load currents of "
             + ", ".join(f"{a * 1e3:g} mA" for a in AC_LOADS_A.values())
             + " (no load; the average of the LS charge; the average of both charges). The DUT copy "
-            "has one edit: M_IN1's gate is on its own node. A unity buffer copies the divider tap "
-            f"to it through a series AC source; {AC_GATE_F * 1e15:g} fF on the tap stands for the "
-            "gate capacitance. "
-            "T = -v(fb)/v(fb_in). pm_deg is the minimum of 180 + phase(T) over every frequency "
-            "with |T| >= 1 (999: |T| never reaches 1, fu 0 Hz); g180_db the largest |T| where the "
+            "has one edit: M_IN1's gate is split from FB and reconnected by a 0 V DC source. "
+            "Drive that series source with 1 V AC and measure tap_v and gate_v. Then short the "
+            "source, inject 1 A AC into the tap, and measure i(Vinj) from gate to tap. "
+            "T = (i(Vinj) - tap_v)/(gate_v - i(Vinj)), including port loading in both directions. "
+            "Complex T is printed from 1 Hz to 1 GHz for crossing interpolation. The scalar "
+            "pm_deg is a screening minimum over |T| >= 1 (999: no sampled gain >= 1, fu 0 Hz); "
+            "g180_db the largest |T| where the "
             "phase is at or beyond -180 deg (-999: never reached); sens_db the peak of |1/(1+T)|. "
             "It does not model the pulsed, large-signal behaviour. "
             f"VREF is an ideal {VREF_V:g} V."
@@ -758,6 +773,10 @@ def _tb(**fields) -> Testbench:
             ],
         },
     }
+    if fields["name"] == "vdrv-clamp-loop-ac":
+        manifest["evidence"]["data_provenance"] = fields["netlist_provenance"]
+        manifest["evidence"]["extra"]["fragment_sha256_covers"] = (
+            "DUT with M_IN1 gate split for double injection, plus stimulus")
     if "vdrv_excess_v" in fields["measure"]:
         manifest["evidence"]["notes"].append(
             "The 5.5 V check uses the maximum of VDRV minus 5.5 V before ngspice "
