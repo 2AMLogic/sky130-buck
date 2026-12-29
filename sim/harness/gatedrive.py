@@ -520,8 +520,8 @@ def run_gatedrive(*, backend: str = "batch", quick: bool = False, plant: bool = 
                   workdir: str = "", allow_toolchain_drift: bool = False,
                   capacity_wait_s: int = 600, jobs: int | None = None, out=None) -> int:
     """Exit 0: every point completed, passed the integrity check and (in a
-    record run or ``plant``) the negative control showed overlap. 1 otherwise;
-    3 on toolchain drift. A full klt sim run writes a record."""
+    record run or ``plant``) the negative control showed overlap. 1 on a
+    failed run; 2 if the bench inputs cannot be read; 3 on toolchain drift. A full klt sim run writes a record."""
     out = out if out is not None else sys.stdout
     try:
         devices = device_table()

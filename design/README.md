@@ -82,8 +82,24 @@ values live in its record. No spec row is claimed.
   coefficient, ngspice can converge to a non-physical DC solution (a divider
   node hundreds of volts negative). Benches set `.nodeset` on `VSSH` and the
   two divider nodes and check the rail and the reference current.
-- **Sizes are not optimized.** Edges are about 1 ns, faster than the 5 ns
-  DR-0001 assumed, at correspondingly higher peak current.
+- **Sizes are not optimized.** Nothing here meets or claims a spec row.
+
+### Findings ([record 20261229-165932-11dc50a](../sim/gatedrive/records/20261229-165932-11dc50a.md))
+
+For a later sizing or decision record to resolve:
+
+- **Dead time and overlap.** 113 of 3600 commutation edges are below the 3 ns
+  floor of proposed row `DT` and show gate overlap, at worst 0.158 ns. Dead
+  time spans -0.37 to 16.45 ns.
+- **Edge times.** They vary widely. Some rising-command turn-on edges at
+  `VIN` of 5 V and above take tens of ns
+  ([per corner](../sim/gatedrive/records/20261229-165932-11dc50a.md#both-commutations-by-corner)).
+- **Signed windows.** Several spec §0.6 bounds are exceeded, including
+  `XM_LS_P2` VGS at -5.71 V against -5.5 V and `XM_HGDET_N` VGS at 5.82 V
+  against 5.5 V ([table](../sim/gatedrive/records/20261229-165932-11dc50a.md#signed-device-windows-spec-06)).
+- **Drive rail.** Peak `VIN - HG` reaches 5.44 V at `VIN` 5.5 V, above the
+  5.0 V drive limit, and the late-period screen marks decks there as still
+  varying ([rail](../sim/gatedrive/records/20261229-165932-11dc50a.md#vssh-rail-and-power-gate-drive)).
 
 ## Sizing
 
