@@ -23,6 +23,8 @@ Only 32 of the 60 points completed. `supplement.py` (static-only units for the
 rest, the planted error and the mismatch cells) did not get fleet capacity in
 time, so it has produced no evidence yet. `merge.py` writes a record from a
 first run's workspace plus any supplement workspaces, or reprocesses a
-published bundle (`--from-record`), always under a fresh ID. A future full run should
+published bundle (`--from-record`), always under a fresh ID. Across jobs, a
+unit's result is replaced only by one at least as useful, and `results.json`
+`log_sources` records which job supplied each unit. A future full run should
 put the static and dynamic parts in separate units, set `num_threads=1`, and
 split the request with `batch.max_units_per_job`.

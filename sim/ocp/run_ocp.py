@@ -365,7 +365,10 @@ def values(log: str) -> dict[str, float]:
     """``m_*`` values from prints and ``meas`` lines (failed meas absent)."""
     out = parse_measurements(log)
     for m in re.finditer(r"(?m)^m_(\S+)\s*=\s*([-+0-9.eE]+)", log):
-        out[m.group(1)] = float(m.group(2))
+        try:
+            out[m.group(1)] = float(m.group(2))
+        except ValueError:  # number cut off at the end of a partial log
+            pass
     return {k.removeprefix("m_"): v for k, v in out.items()}
 
 
@@ -374,16 +377,17 @@ def values(log: str) -> dict[str, float]:
 def analyze_point(corner, temp, vin, st: dict, dy: dict | None) -> dict:
     res = {"corner": corner, "temp": temp, "vin": vin, "static": {}, "dynamic": {}, "excursions": []}
     s = res["static"]
+    s["i_trip_a"] = st.get("i_trip")
     if "i_trip" in st:
-        s["i_trip_a"] = st["i_trip"]
-        s["d_trip_v"] = st["d_trip"]
-        s["vsd_main_v"] = st["vm_trip"]
-        s["vsd_sense_v"] = st["vs_trip"]
-        s["vsd_mismatch_v"] = st["vm_trip"] - st["vs_trip"]
-        s["ron_main_ohm"] = st["vm_trip"] / st["i_trip"]
+        # A partial log can stop after any line: each value stands on its own.
+        vm, vs = st.get("vm_trip"), st.get("vs_trip")
+        s["d_trip_v"] = st.get("d_trip")
+        s["vsd_main_v"] = vm
+        s["vsd_sense_v"] = vs
+        s["vsd_mismatch_v"] = None if vm is None or vs is None else vm - vs
+        s["ron_main_ohm"] = None if vm is None else vm / st["i_trip"]
         s["in_window"] = WINDOW_A[0] <= st["i_trip"] <= WINDOW_A[1]
     else:
-        s["i_trip_a"] = None
         s["unexcited"] = "raw already high at ramp end" if st.get("raw_start", 0) > vin / 2 else "no crossing"
     s["transfer"] = [
         {"i_a": a, "d_v": st.get(f"tf{n}_d"), "vsd_main_v": st.get(f"tf{n}_vm"), "vsd_sense_v": st.get(f"tf{n}_vs")}
@@ -391,12 +395,15 @@ def analyze_point(corner, temp, vin, st: dict, dy: dict | None) -> dict:
     s["blank_from_hg_s"] = st["blank_t"] - 1.0025e-6 if "blank_t" in st else None
     # ``i_q`` of older logs sampled the shared VIN source: not a standing current.
     s["static_current_a"] = abs(st["i_q_st"]) if math.isfinite(st.get("i_q_st", math.nan)) else None
-    if dy is None:
+    # Dynamic observations are independent of the static trip; only quantities
+    # measured from the trip crossing need it. Missing is ``None``, never a pass or a miss.
+    if not any(n.split("_")[0] in (*RAMPS, "nrm", *ABOVE) for n in dy):
         return res
+    crossed = "i_trip" in st
     d = res["dynamic"]
     for k, slope in RAMPS.items():
         r = {"slope_a_per_us": slope / 1e6}
-        tx, toc, ts = dy.get(f"{k}_tx"), dy.get(f"{k}_toc"), dy.get(f"{k}_ts")
+        tx, toc, ts = dy.get(f"{k}_tx") if crossed else None, dy.get(f"{k}_toc"), dy.get(f"{k}_ts")
         r["early_oc_v"] = dy.get(f"{k}_oc_early")
         r["i_at_oc_a"] = dy.get(f"{k}_i_oc")
         r["delay_s"] = toc - tx if tx and toc else None
@@ -404,19 +411,24 @@ def analyze_point(corner, temp, vin, st: dict, dy: dict | None) -> dict:
         r["left_of_50ns_s"] = 50e-9 - r["delay_s"] if r["delay_s"] is not None else None
         d[k] = r
     thg = dy.get("nrm_thg")
+    oc_max = dy.get("nrm_oc_max")
     d["normal"] = {
-        "oc_max_v": dy.get("nrm_oc_max"), "raw_max_v": dy.get("nrm_raw_max"),
-        "false_trip": dy.get("nrm_oc_max", vin) > 0.1 * vin,
+        "oc_max_v": oc_max, "raw_max_v": dy.get("nrm_raw_max"),
+        "false_trip": None if oc_max is None else oc_max > 0.1 * vin,
         "raw_high_at_end_of_pulse_v": dy.get("nrm_raw_late"),
         "blank_s": dy["nrm_tblk"] - thg if thg and "nrm_tblk" in dy else None,
         "raw_settle_s": dy["nrm_traw"] - thg if thg and "nrm_traw" in dy else None,
     }
     for k, amps in ABOVE.items():
         thg, tb, toc, tx = (dy.get(f"{k}_{n}") for n in ("thg", "tblk", "toc", "tx"))
+        # the SW screen is printed after every measurement: without it, an
+        # absent OC time may only mean the log stopped first
+        ran = f"s__{k}__swmin" in dy
         d[k] = {"i_a": amps,
+                "asserted": True if toc is not None else False if ran else None,
                 "oc_from_hg_s": toc - thg if toc and thg else None,
                 "blank_from_hg_s": tb - thg if tb and thg else None,
-                "oc_from_crossing_s": toc - tx if toc and tx else None}
+                "oc_from_crossing_s": toc - tx if crossed and toc and tx else None}
     return res
 
 
@@ -428,8 +440,9 @@ def excursions(vals: dict, vin: float) -> list[dict]:
     """Out-of-window device terminals (and SW) in one deck's results.
 
     A ``__tlim`` duration is time past the spec limit. A ``__tout`` duration
-    (older logs) is time past the limit plus ``MARGINAL_V``, so zero there
-    means the duration past the limit itself is unknown."""
+    (older logs) is time past the limit plus ``MARGINAL_V``: the time past the
+    limit itself is then unknown, and a positive ``__tout`` is only kept as
+    ``time_past_marginal_s``, a lower bound on it."""
     found = []
     for key, v in vals.items():
         parts = key.split("__")
@@ -444,14 +457,15 @@ def excursions(vals: dict, vin: float) -> list[dict]:
         if past > ROUNDOFF_V:
             found.append({"run": run_of(inst), "inst": inst, "device": dev, "pair": pair, "min_v": lo, "max_v": hi,
                           "past_limit_v": past, "marginal": past <= MARGINAL_V,
-                          "time_outside_s": None if kind == "tout" and v == 0 else v})
+                          "time_outside_s": v if kind == "tlim" else None,
+                          "time_past_marginal_s": v if kind == "tout" and v > 0 else None})
     for key, v in vals.items():
         if key.endswith("__swmin") and v < SW_WINDOW[0] or key.endswith("__swmax") and v > SW_WINDOW[1]:
             k = key.split("__")[1]
             past = max(SW_WINDOW[0] - v, v - SW_WINDOW[1])
             found.append({"run": run_of(k), "inst": f"sw_{k}", "device": "SW node", "pair": "sw", "min_v": v,
                           "max_v": v, "past_limit_v": past, "marginal": past <= MARGINAL_V,
-                          "time_outside_s": None})
+                          "time_outside_s": None, "time_past_marginal_s": None})
     return found
 
 
@@ -581,11 +595,10 @@ def record_run(args) -> int:
         mc_logs = {point_id(*p): logs[f"mc-{point_id(*p)}"] for p in cells}
         pl_logs = {point_id(*p): logs[f"plant-{point_id(*p)}"] for p in plant_points}
         st = {p: values(st_logs[point_id(*p)]["log"]) for p in grid}
-        dy = {p: st[p] for p in grid if "i_trip" in st[p]}
 
         predicted = planted_predictions(st)
 
-        write_record(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_logs,
+        write_record(args, record_id, bundle, git, pins, grid, cells, st, st, st_logs, mc_logs,
                      pl_logs, predicted, reports, files)
     except BaseException as exc:
         mark_incomplete(bundle, f"{type(exc).__name__}: {exc}")

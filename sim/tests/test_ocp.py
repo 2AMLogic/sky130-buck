@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import gzip
 import json
 import os
 import sys
@@ -20,6 +22,25 @@ import run_ocp  # noqa: E402
 from harness.report import INCOMPLETE_MARKER  # noqa: E402
 
 FIRST = run_ocp.EXPERIMENT / "corners" / "20261229-134016-b1824ec"
+
+
+@contextlib.contextmanager
+def scratch_experiment():
+    """A throwaway sim/ocp that holds the first record's bundle."""
+    with tempfile.TemporaryDirectory() as tmp:
+        experiment = Path(tmp)
+        (experiment / "records").mkdir()
+        for name in ("run_ocp.py", "ocp_record.py", "supplement.py", "merge.py"):
+            (experiment / name).write_text("")
+        (experiment / "corners").mkdir()
+        (experiment / "corners" / FIRST.name).symlink_to(FIRST)
+        with mock.patch.object(run_ocp, "EXPERIMENT", experiment):
+            yield tmp, experiment
+
+
+def mc_log(draws: int) -> str:
+    return "".join(f"m_isns__{k} = {26e-5 + k * 1e-7}\nm_vsd__{k} = {0.2 + k * 1e-4}\n"
+                   f"m_im__{k} = {0.9 + k * 1e-3}\nm_swt__{k} = {3.1 - k * 1e-4}\n" for k in range(draws))
 
 
 class OcpBenchTest(unittest.TestCase):
@@ -52,6 +73,25 @@ class OcpBenchTest(unittest.TestCase):
         (found,) = run_ocp.excursions({base + "min": -11.005, base + "max": 0.0, base + "tout": 0.0}, 5.5)
         self.assertTrue(found["marginal"])
         self.assertIsNone(found["time_outside_s"])
+
+    def test_legacy_duration_is_only_a_bound_past_the_marginal_threshold(self):
+        base = "s__xo_nrm__xm_bal__vds__"
+        (old,) = run_ocp.excursions({base + "min": 0.008, base + "max": 0.012, base + "tout": 1.155e-9}, 5.5)
+        self.assertEqual((old["time_outside_s"], old["time_past_marginal_s"]), (None, 1.155e-9))
+        (new,) = run_ocp.excursions({base + "min": 0.008, base + "max": 0.012, base + "tlim": 3.45e-6}, 5.5)
+        points = [{"corner": "ff", "temp": -40.0, "vin": v, "excursions": [e]} for v, e in ((5.5, old), (5.0, new))]
+        (worst,) = ocp_record.aggregate_excursions(points)
+        # one unknown exact duration leaves the longest unknown, not the other point's value
+        self.assertEqual((worst["max_time_outside_s"], worst["max_time_past_marginal_s"]), (None, 1.155e-9))
+
+    def test_false_trip_is_kept_without_a_static_crossing(self):
+        dy = {"nrm_oc_max": 3.35133, "nrm_tblk": 1.3e-7, "nrm_thg": 1.0e-7}
+        res = run_ocp.analyze_point("tt", 27.0, 3.3, {}, dy)
+        self.assertIsNone(res["static"]["i_trip_a"])
+        self.assertTrue(res["dynamic"]["normal"]["false_trip"])
+        self.assertAlmostEqual(res["dynamic"]["normal"]["blank_s"], 3e-8)
+        self.assertIsNone(res["dynamic"]["r05"]["delay_s"])
+        self.assertIsNone(res["dynamic"]["a15"]["asserted"])
 
     def test_sw_out_of_window_aggregates(self):
         found = run_ocp.excursions({"s__nrm__swmin": -1.01}, 3.3)
@@ -98,13 +138,7 @@ class OcpBenchTest(unittest.TestCase):
             logs["pt-tt_27c_3p3v"].update(status="error", log="")
             return reports, logs
 
-        with tempfile.TemporaryDirectory() as tmp:
-            experiment = Path(tmp)
-            (experiment / "records").mkdir()
-            for name in ("run_ocp.py", "ocp_record.py", "supplement.py", "merge.py"):
-                (experiment / name).write_text("")
-            (experiment / "corners").mkdir()
-            (experiment / "corners" / FIRST.name).symlink_to(FIRST)
+        with scratch_experiment() as (tmp, experiment):
             with mock.patch.dict(os.environ, PATH=tmp), \
                     mock.patch.object(run_ocp, "EXPERIMENT", experiment), \
                     mock.patch.object(merge, "load_record", without_nominal):
@@ -121,6 +155,64 @@ class OcpBenchTest(unittest.TestCase):
             self.assertEqual(data["supersedes"], FIRST.name)
             self.assertEqual(sum(p["static"]["i_trip_a"] is not None for p in data["points"]), 31)
             self.assertIsNone(data["planted"][0]["predicted_a"])
+
+    def test_partial_unit_log_does_not_block_publication(self):
+        load = merge.load_record
+
+        def truncated(bundle):
+            reports, logs = load(bundle)
+            entry = logs["pt-tt_27c_3p3v"]
+            head, sep, tail = entry["log"].partition("\nm_i_trip")
+            entry.update(status="error", log=head + sep + tail.split("\n")[0] + "\n")
+            return reports, logs
+
+        with scratch_experiment() as (_, experiment), mock.patch.object(merge, "load_record", truncated):
+            rid = merge.from_record(FIRST.name)
+            data = json.loads((experiment / "corners" / rid / "results.json").read_text())
+        (point,) = [p for p in data["points"] if (p["corner"], p["temp"], p["vin"]) == ("tt", 27.0, 3.3)]
+        self.assertIsNotNone(point["static"]["i_trip_a"])
+        self.assertIsNone(point["static"]["d_trip_v"])
+        self.assertIsNone(point["static"]["vsd_mismatch_v"])
+        self.assertEqual(point["dynamic"], {})
+
+    def test_failed_retry_keeps_the_measured_mismatch_cell_and_its_source(self):
+        unit = "mc-tt_27c_3p3v"
+        logs = {unit: {"status": "pass", "log": mc_log(5), "job": "all", "unit": unit, "requested": 5}}
+        merge.adopt(logs, {unit: {"status": "error", "log": "", "job": "mismatch", "unit": unit, "requested": 3}})
+        self.assertEqual((logs[unit]["job"], logs[unit]["requested"]), ("all", 5))
+
+        load = merge.load_record
+
+        def with_retry(bundle):
+            reports, loaded = load(bundle)
+            if bundle.name == FIRST.name:
+                reports = {"all": reports["points"]}
+                for entry in loaded.values():
+                    entry["job"] = "all"
+                loaded[unit] = dict(logs[unit])
+                # the injected log needs the pinned engine a finished unit reports
+                done = next(u for u in reports["all"]["units"] if u["status"] == "pass")
+                for u in reports["all"]["units"]:
+                    if u["id"] == unit:
+                        u.update(status="pass", engine_version=done["engine_version"])
+                retry = json.loads(json.dumps(reports["all"]))
+                retry["environment"]["remote"]["job_id"] = "retry"
+                reports["mismatch"] = retry
+            return reports, loaded
+
+        with scratch_experiment() as (_, experiment):
+            with mock.patch.object(merge, "load_record", with_retry):
+                rid = merge.from_record(FIRST.name)
+            bundle = experiment / "corners" / rid
+            data = json.loads((bundle / "results.json").read_text())
+            reloaded = merge.load_record(bundle)[1][unit]
+            # a first job published under run_ocp.py's report name is still found as parent
+            (experiment / "corners" / FIRST.name).unlink()
+            job = json.loads(gzip.decompress((bundle / "klt-sim-report-all.json.gz").read_bytes()))
+            self.assertEqual(merge.published(job["environment"]["remote"]["job_id"]), rid)
+        (cell,) = [m for m in data["mismatch"] if (m["corner"], m["temp"]) == ("tt", 27.0)]
+        self.assertEqual((len(cell["draws"]), cell["requested"], cell["source_job"]), (5, 5, "all"))
+        self.assertEqual((reloaded["job"], reloaded["requested"]), ("all", 5))
 
 
 if __name__ == "__main__":

@@ -45,12 +45,17 @@ def aggregate_excursions(points: list[dict]) -> list[dict]:
         for e in p["excursions"]:
             key = (e["run"], e["inst"].split("_", 1)[1], e["device"], e["pair"])
             w = worst.setdefault(key, {"run": key[0], "inst": key[1], "device": key[2], "pair": key[3],
-                                       "min_v": e["min_v"], "max_v": e["max_v"], "max_time_outside_s": None,
-                                       "past_limit_v": 0.0, "points": set()})
+                                       "min_v": e["min_v"], "max_v": e["max_v"], "max_time_outside_s": 0.0,
+                                       "max_time_past_marginal_s": None, "past_limit_v": 0.0, "points": set()})
             w["min_v"] = min(w["min_v"], e["min_v"])
             w["max_v"] = max(w["max_v"], e["max_v"])
-            if e["time_outside_s"] is not None:
-                w["max_time_outside_s"] = max(w["max_time_outside_s"] or 0.0, e["time_outside_s"])
+            # one unknown duration makes the longest one unknown
+            if e["time_outside_s"] is None or w["max_time_outside_s"] is None:
+                w["max_time_outside_s"] = None
+            else:
+                w["max_time_outside_s"] = max(w["max_time_outside_s"], e["time_outside_s"])
+            if e.get("time_past_marginal_s") is not None:
+                w["max_time_past_marginal_s"] = max(w["max_time_past_marginal_s"] or 0.0, e["time_past_marginal_s"])
             w["past_limit_v"] = max(w["past_limit_v"], e["past_limit_v"])
             w["points"].add(r.point_id(p["corner"], p["temp"], p["vin"]))
     out = []
@@ -92,10 +97,6 @@ def write(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_l
         res = r.analyze_point(*p, st[p], dy.get(p))
         res["excursions"] = r.excursions(st[p], p[2])
         res["unit_status"] = st_logs[r.point_id(*p)]["status"]
-        # A unit cut off part-way leaves a partial log: a missing value there is
-        # "not run", never a miss or a false trip.
-        if "a20_tx" not in st[p] and "nrm_oc_max" not in st[p] or "r53_oc_early" not in st[p]:
-            res["dynamic"] = {}
         if res["unit_status"] != "pass" and res["static"]["i_trip_a"] is None:
             res["static"]["unexcited"] = f"unit {res['unit_status']}, no result"
         points.append(res)
@@ -105,7 +106,7 @@ def write(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_l
         log = mc_logs[r.point_id(*p)]
         draws = r.analyze_mc(log["log"])
         entry = {"corner": p[0], "temp": p[1], "vin": p[2], "unit_status": log["status"],
-                 "requested": args.draws, "draws": draws}
+                 "source_job": log.get("job"), "requested": log.get("requested", args.draws), "draws": draws}
         if len(draws) > 1:
             entry.update(r.mc_stats(draws, p[2]))
         mc.append(entry)
@@ -148,6 +149,8 @@ def write(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_l
             "git": git, "klt": _klt_version(), "environments": envs,
             "netlist_sha256": {n: _sha(t) for n, t in files.items()},
             "assumptions": {"iref_a": r.IREF_A, "ibias_a": r.IBIAS_A, "iref_tol_frac": r.IREF_TOL},
+            "log_sources": {e["unit"]: {k: e[k] for k in ("job", "status", "requested") if k in e}
+                            for group in (st_logs, mc_logs, pl_logs) for e in group.values()},
             "points": points, "mismatch": mc, "planted": planted, "excursions": exc,
             "commands": commands or ["python3 sim/ocp/run_ocp.py"], "supersedes": supersedes}
     data = finite(data)
@@ -181,8 +184,8 @@ def render(d: dict, args) -> str:
         "converter, no series-inductor current or §0.2 bias inductor, no inductor peak, no latch or gate driver), "
         "so it is **not an `OCP` grade**. Trip currents are main PMOS source current.",
         "",
-        f"**Completeness**: {done} of {len(pts)} point units completed; {with_dyn} have the dynamic "
-        f"measurements (delay, blanking, false trip, above-trip pulses); "
+        f"**Completeness**: {done} of {len(pts)} point units completed; {with_dyn} have dynamic "
+        f"measurements (delay, blanking, false trip, above-trip pulses; a partial log supplies only some); "
         f"{sum('trip_mean_a' in m for m in d['mismatch'])} of {len(d['mismatch'])} mismatch cells and "
         f"{sum(p['planted_a'] is not None for p in d['planted'])} of {len(d['planted'])} planted-error points "
         "have a result. "
@@ -190,10 +193,10 @@ def render(d: dict, args) -> str:
                    for n, e in d["environments"].items())
         + " Missing values are `null` in `results.json`. A killed unit reports no engine version, which "
         "shows below as an `unknown` drift; publication checks the units that supplied measurements.",
-        *(["", f"**Supersedes**: `{d['supersedes']}` (kept unchanged). This record corrects its processing: "
-           "it adds the above-trip pulse delays to the timing budget, withdraws its `static_current_a` values "
-           "(sampled on the shared VIN source under the dynamic loads; now `null`, not re-measured), writes "
-           "valid JSON and lists excursions against the spec 0.6 limits without the 10 mV allowance."]
+        *(["", f"**Supersedes**: `{d['supersedes']}` (kept unchanged). This record was written by `merge.py` "
+           "from the fleet jobs listed below. Durations from logs that timed excursions against a limit plus "
+           f"{r.MARGINAL_V * 1000:.0f} mV are reported only against that threshold, and `static_current_a` is "
+           "`null` where a log has no isolated supply probe."]
           if d.get("supersedes") else []),
         "", "## Command and provenance", "",
         "```", *d["commands"], "```", "",
@@ -248,7 +251,8 @@ def render(d: dict, args) -> str:
     for n, a in enumerate(r.TRANSFER_A):
         rows = [s["transfer"][n] for s in st]
         out.append(f"| {a} | {_rng([t['d_v'] for t in rows], 1e3, 1)} | "
-                   + _rng([None if t['vsd_main_v'] is None else t['vsd_main_v'] - t['vsd_sense_v'] for t in rows],
+                   + _rng([None if None in (t['vsd_main_v'], t['vsd_sense_v']) else t['vsd_main_v'] - t['vsd_sense_v']
+                        for t in rows],
                           1e3, 1) + " |")
     slopes = [(s["transfer"][3]["d_v"] - s["transfer"][1]["d_v"]) / (r.TRANSFER_A[3] - r.TRANSFER_A[1])
               for s in st if s["transfer"][3]["d_v"] is not None and s["transfer"][1]["d_v"] is not None]
@@ -280,20 +284,23 @@ def render(d: dict, args) -> str:
             + ". The ramp rows apply only to crossings after blanking. The integrated `OCP` grade stays open."]
     early = [p for p in pts if p["dynamic"] and any(
         (p["dynamic"][k]["early_oc_v"] or 0) > 0.1 * p["vin"] for k in r.RAMPS)]
-    out += ["", f"Points where `OC` was already high before a fast ramp started: {len(early)}.",
+    observed = sum(any(x[k]["early_oc_v"] is not None for k in r.RAMPS) for x in dyn)
+    false = [x["normal"]["false_trip"] for x in dyn if x["normal"]["false_trip"] is not None]
+    out += ["", f"Points where `OC` was already high before a fast ramp started: {len(early)} of {observed} observed.",
             "", "## Blanking, false trip and pulses that start above threshold", "",
             "Blanking: `BLANKOK` is the HS gate signal delayed by a weak NMOS discharging a MIM capacitor; "
             "`OC` = comparator decision AND `BLANKOK`. It resets as soon as the HS gate returns high.", "",
             f"- blanking from the HG 50 % crossing: {_rng([x['normal']['blank_s'] for x in dyn], 1e9, 1)} ns",
             f"- normal turn-on at {r.RATED_PEAK_A} A (two pulses, two turn-offs): `OC` asserted at "
-            f"{sum(x['normal']['false_trip'] for x in dyn)} of {len(dyn)} points; "
+            f"{sum(false)} of {len(false)} points; "
             f"max V(OC) {_rng([x['normal']['oc_max_v'] for x in dyn])} V",
             f"- unblanked comparator decision during the rated-load pulses: max V(RAW) "
             f"{_rng([x['normal']['raw_max_v'] for x in dyn])} V (what blanking and the AND gate have to mask)", ""]
     out += ["| pulse current A | OC asserted / points | OC after HG 50 % ns |", "|---|---|---|"]
     for k, amps in r.ABOVE.items():
         rows = [x[k] for x in dyn]
-        out.append(f"| {amps} | {sum(x['oc_from_hg_s'] is not None for x in rows)} / {len(rows)} | "
+        seen = [x["asserted"] for x in rows if x["asserted"] is not None]
+        out.append(f"| {amps} | {sum(seen)} / {len(seen)} | "
                    f"{_rng([x['oc_from_hg_s'] for x in rows], 1e9, 1)} |")
     out += ["", "A pulse current below a point's trip level does not assert `OC`; that is a miss only if the "
             "trip level is above the pulse current (see the trip table).",
@@ -301,7 +308,9 @@ def render(d: dict, args) -> str:
             f"VDS, VGS and VBS of every MOS instance, drawn terminals, all four transient classes at all points, "
             f"through switching edges; every excursion past the spec limit is listed (worst over points and "
             f"instances), and those within {r.MARGINAL_V * 1000:.0f} mV are flagged `marginal`: observed, but "
-            "not convergence-checked. A duration of `--` was not measured. Dynamic-class coverage is only the points with dynamic measurements; static-only points "
+            "not convergence-checked. A duration of `--` is unknown: the time past the limit itself was not "
+            f"measured. The `+{r.MARGINAL_V * 1000:.0f} mV` column is time past the limit plus that allowance, "
+            "a lower bound only. Dynamic-class coverage is only the points with dynamic measurements; static-only points "
             "cover the slow ramp and its turn-on edge. No `*_01v8` device is in either netlist (the script refuses one). MIM capacitor voltage "
             "is not in §0.6 and is bounded by VIN."]
     over = []
@@ -319,18 +328,21 @@ def render(d: dict, args) -> str:
                 f"{wrong[1]:.2f} V ({wrong[2]['device']} {wrong[2]['pair']}). `xls` VDS below 0 V is the body-diode "
                 "stand-in conducting. **`VABS` is open**: these are listed, not dispositioned."]
     if d["excursions"]:
-        out += ["", "| device | pair | instance | run | min V | max V | past limit mV | longest time outside ns | points |",
-                "|---|---|---|---|---|---|---|---|---|"]
+        out += ["", "| device | pair | instance | run | min V | max V | past limit mV | longest time outside limit ns "
+                f"| longest time past limit +{r.MARGINAL_V * 1000:.0f} mV ns | points |",
+                "|---|---|---|---|---|---|---|---|---|---|"]
         for e in d["excursions"]:
             flag = " marginal" if e["past_limit_v"] <= r.MARGINAL_V else ""
             out.append(f"| {e['device']} | {e['pair']} | {e['inst']} | {e['run']} | {e['min_v']:.3f} | "
                        f"{e['max_v']:.3f} | {e['past_limit_v'] * 1e3:.3f}{flag} | "
-                       f"{_f(e['max_time_outside_s'], 1e9, 1)} | {e['points']} |")
+                       f"{_f(e['max_time_outside_s'], 1e9, 1)} | {_f(e['max_time_past_marginal_s'], 1e9, 1)} | "
+                       f"{e['points']} |")
     else:
         out += ["", "No excursion."]
 
     out += ["", "## Largest contributors to trip current", "",
-            f"Mismatch: PDK `*_mm` sections, {args.draws} dies per cell, VIN {r.MC_VIN} V. Each die has its own "
+            f"Mismatch: PDK `*_mm` sections, "
+            f"{'/'.join(str(n) for n in sorted({m['requested'] for m in d['mismatch']}))} dies requested per cell, VIN {r.MC_VIN} V. Each die has its own "
             "draw for every device; the three columns come from the same dies. The committed half bridge gives "
             "the main device `m=300` without `mult`, so the draw used a scratch copy with `mult=300` (area of "
             "all units). DC only: no layout gradient, metal resistance or thermal term.", "",
