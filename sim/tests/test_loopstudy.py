@@ -12,6 +12,7 @@ sys.path.insert(0, str(SIM / "loop-study"))
 import run_study as S  # noqa: E402
 import screen as SC  # noqa: E402
 from harness import loopstudy as L  # noqa: E402
+from harness import looptran as T  # noqa: E402
 from harness import rational as R  # noqa: E402
 
 LIMITS = dict(fc_band=(100e3, 200e3), pm_min=45.0, gm_min=10.0)
@@ -92,6 +93,94 @@ class TestReferenceChecks(unittest.TestCase):
         checks = SC.reference_checks(S.candidate())
         for name in ("lc_resonance", "dc_plant_gain", "displaced_zero"):
             self.assertTrue(checks[name]["ok"], name)
+
+
+class TestTrailingMean(unittest.TestCase):
+    """Spec 0.4 continuous trailing mean on synthetic traces."""
+
+    #: window 2; y is 0 at every knot and knot shifted by the window except
+    #: that it turns between them
+    T_V = ([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0], [0.0, 0.0, 0.0, 0.0, 2.0, -2.0, 0.0, 0.0])
+
+    def test_interior_excursion_between_knots_is_found(self):
+        t, v = self.T_V
+        pieces = T.trailing_mean_pieces(t, v, 2.0)
+        # between t = 4 and 5, y'(t) = (v(t) - v(t - 2)) / 2 = 1 - 2 (t - 4):
+        # y is 0.5 at both knots and 0.75 at t = 4.5
+        at_knots = [p[2] for p in pieces if p[0] in (4.0, 5.0)]
+        self.assertEqual(at_knots, [0.5, 0.5])
+        self.assertAlmostEqual(T.peak_deviation([p for p in pieces if p[1] <= 5.0], 0.0, 4.0), 0.75)
+        # a band that holds both knot values is still left between them
+        out = T.last_outside([p for p in pieces if p[1] <= 5.0], 0.0, 0.6, 4.0)
+        self.assertAlmostEqual(out, 4.5 + math.sqrt(0.15), places=6)
+        self.assertIsNone(T.last_outside([p for p in pieces if p[1] <= 5.0], 0.0, 0.75, 4.0))  # edge is inside
+
+    def test_recovery_needs_confirmation(self):
+        t, v = self.T_V
+        pieces = T.trailing_mean_pieces(t, v, 2.0)
+        self.assertEqual(T.recovery(pieces, 0.0, 10.0, 4.0, 1.0), (0.0, None))
+        self.assertIsNone(T.recovery(pieces, 0.0, 0.55, 4.0, 40.0)[0])
+
+    def test_integral_form_is_exact_at_knots(self):
+        t = [0.0, 1.0, 2.0, 3.0]
+        q = [0.0, 1.0, 3.0, 6.0]
+        self.assertEqual([p[2] for p in T.integral_mean_pieces(t, q, 2)], [1.5])
+
+
+class TestAgreement(unittest.TestCase):
+    def test_inclusive_30_percent_passes(self):
+        iv = T.margin((10.0, 10.0), (13.0, 13.0))
+        self.assertEqual(iv, (0, 0))
+        self.assertEqual(T.grade_margin([iv] * 3, True)["grade"], "pass")
+
+    def test_more_than_30_percent_fails(self):
+        iv = T.margin((10.0, 10.0), (13.01, 13.01))
+        self.assertEqual(T.grade_margin([iv] * 3, True)["grade"], "fail")
+
+    def test_interval_spanning_the_limit_is_ungraded(self):
+        iv = T.margin((10.0, 10.0), (12.99, 13.01))
+        self.assertEqual(T.grade_margin([iv] * 3, True)["grade"], "ungraded")
+
+    @staticmethod
+    def cycles(valley=0.1, pulses=1):
+        good = {"k": 0, "pulses": 1, "t_off": 1.0, "il_min": 0.1}
+        return [good, {"k": 1, "pulses": pulses, "t_off": 1.0, "il_min": valley}]
+
+    def test_skipped_pulse_or_1_ma_valley_leaves_comparison_ungraded(self):
+        iv = [T.margin((10.0, 10.0), (10.0, 10.0))] * 3
+        self.assertIs(T.mode_check(self.cycles(), 0)["ok"], True)
+        for bad in (self.cycles(pulses=0), self.cycles(valley=1e-3)):
+            check = T.mode_check(bad, 0)
+            self.assertIs(check["ok"], False)
+            self.assertEqual(T.grade_margin(iv, check["ok"])["grade"], "ungraded")
+
+
+class TestFeedforwardModel(unittest.TestCase):
+    """The #40 candidate on the all-typical case."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.amp, cls.fit = S.fitted_amplifier()
+        cls.fx = next(f for f in L.fixtures() if f.kind == "typical")
+
+    def test_amplifier_fit_tracks_the_committed_trace(self):
+        self.assertLess(self.fit["max_error"]["all"]["gain_db"], 0.2)
+        self.assertLess(self.fit["max_error"]["all"]["phase_deg"], 0.5)
+
+    def test_contacts_resolve_and_model_matches_direct_solves(self):
+        bench = L.AveragedBuck(self.fx, L.OperatingPoint(1.8, 3.3, 0.25), S.candidate_ff(), self.amp)
+        model = bench.rational()
+        an = bench.analyze(model)
+        self.assertEqual(an.unresolved, [])
+        self.assertEqual(an.stable, "stable")
+        self.assertLess(model.verify, L.MODEL_REL_TOL)
+
+    def test_feedforward_removes_vin_from_low_frequency_gain(self):
+        gains = []
+        for vin in (3.0, 5.5):
+            bench = L.AveragedBuck(self.fx, L.OperatingPoint(1.8, vin, 0.25), S.candidate_ff(), self.amp)
+            gains.append(abs(bench.evaluate_loop(2j * math.pi * 1e3)))
+        self.assertLess(abs(gains[1] / gains[0] - 1), 0.02)
 
 
 if __name__ == "__main__":

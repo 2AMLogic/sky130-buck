@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import cmath
 import math
+from decimal import Context, Decimal
 from fractions import Fraction
 
 Poly = list
@@ -78,6 +79,14 @@ def poly_eval(a: Poly, x):
     return acc
 
 
+def _float(x) -> float:
+    """``float(x)`` for a non-negative exact number, inf when out of range."""
+    try:
+        return float(x)
+    except OverflowError:
+        return math.inf
+
+
 def poly_eval_abs(a: Poly, x) -> float:
     """sum |c_k| |x|^k``: the first-order coefficient-perturbation scale.
     Evaluated in logs so the extreme coefficients of the bench (1e-150 in
@@ -88,7 +97,7 @@ def poly_eval_abs(a: Poly, x) -> float:
     lx = math.log(ax)
     terms = []
     for k, c in enumerate(a):
-        c = abs(float(c))
+        c = _float(abs(c))
         if c:
             terms.append(math.log(c) + k * lx)
     if not terms:
@@ -169,10 +178,34 @@ def primitive(p: Poly) -> list[int]:
     return [c // content for c in ints]
 
 
+#: precision of the filtered sign test and its cache of converted coefficients
+_CTX = Context(prec=60, Emax=999999999, Emin=-999999999)
+_EPS = Decimal("1e-58")
+_DEC: dict[int, tuple] = {}
+
+
 def sign_at(p: list[int], x: Fraction) -> int:
-    """Exact sign of an integer polynomial at ``x`` without rational
-    arithmetic: the sign of den^deg * p(num/den), den > 0."""
+    """Exact sign of an integer polynomial at ``x``.
+
+    A 60-digit Horner evaluation decides it when the value exceeds a rigorous
+    rounding bound (coefficient, argument and operation rounding, at most
+    ``(4 n + 4)`` units on ``sum |c_k| |x|^k``); otherwise integer arithmetic
+    on den^deg * p(num/den) does."""
     num, den = x.numerator, x.denominator
+    cached = _DEC.get(id(p))
+    if cached is None or cached[0] is not p:
+        if len(_DEC) > 256:
+            _DEC.clear()
+        cached = _DEC[id(p)] = (p, [_CTX.create_decimal(c) for c in reversed(p)])
+    xd = _CTX.divide(Decimal(num), Decimal(den))
+    ax = abs(xd)
+    val = mag = Decimal(0)
+    fma = _CTX.fma
+    for c in cached[1]:
+        val = fma(val, xd, c)
+        mag = fma(mag, ax, abs(c))
+    if abs(val) > mag * _EPS * (4 * len(p) + 4):
+        return _sign(val)
     acc, power = 0, 1
     for c in reversed(p):
         acc = acc * num + c * power
@@ -222,10 +255,20 @@ def sturm_count(seq: list[Poly], a: Fraction, b: Fraction) -> int | None:
 
 
 def root_bound(p: Poly) -> Fraction:
-    """Cauchy bound on the magnitude of every root of ``p``."""
+    """Fujiwara bound, rounded up to a power of two, above the magnitude of
+    every root of ``p``: 2 max |c_{n-k} / c_n|^(1/k). Far tighter than the
+    Cauchy bound when the coefficients span hundreds of decades."""
     p = poly_to_fractions(p)
     lead = abs(p[-1])
-    return 1 + max((abs(c) / lead for c in p[:-1]), default=Fraction(0))
+    n = len(p) - 1
+    exp = 0
+    for i, c in enumerate(p[:-1]):
+        if c:
+            q = abs(c) / lead
+            # q < 2 ** bits
+            bits = q.numerator.bit_length() - q.denominator.bit_length() + 1
+            exp = max(exp, -(-bits // (n - i)))
+    return Fraction(2) ** (exp + 1)
 
 
 class Root:
@@ -320,7 +363,7 @@ def isolate_real_roots(p: Poly, *, rel_tol: float = 1e-12, max_intervals: int = 
         simple = (sign_at(exact_p, a) > 0) != (sign_at(exact_p, b) > 0)
         lo, hi = a, b
         flo = sign_at(sf, lo)
-        while float(hi - lo) > rel_tol * float(max(abs(lo), abs(hi), 1e-300)) and hi > lo:
+        while hi - lo > Fraction(rel_tol) * max(abs(lo), abs(hi)) and hi > lo:
             m = (lo + hi) / 2
             fm = sign_at(sf, m)
             if fm == 0:
@@ -331,7 +374,7 @@ def isolate_real_roots(p: Poly, *, rel_tol: float = 1e-12, max_intervals: int = 
             else:
                 hi = m
         value = (lo + hi) / 2
-        slope = float(abs(poly_eval(dp, value))) if simple else float(abs(poly_eval(poly_deriv(dp), value)))
+        slope = _float(abs(poly_eval(dp, value) if simple else poly_eval(poly_deriv(dp), value)))
         roots.append(Root(a, b, simple, value, slope))
     roots.sort(key=lambda r: r.value)
     return roots
