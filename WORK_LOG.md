@@ -10,6 +10,25 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-28
+
+- **PR #37**: Share the non-finite JSON constant hook between limits and testbench manifests
+- **PR #36**: Use ordered worker returns in the simulation grid runner
+- **PR #35**: design(error_amp): PMOS-input error amplifier and its characterization at the 0.6 V tap
+- **PR #34**: design: draw the half bridge and characterize it over C-full
+- **PR #33**: design: VDRV gate-drive rail clamp, benches and records (closes #25)
+- **PR #32**: layout(smoke): run the PDK's sky130A.lydrc with FEOL on and record the thick-oxide DRC
+- **PR #31**: wip(sim): averaged type-III loop-gain model and spec 0.4 contact analysis (#26)
+- **PR #17**: Close T1 item 10: wire package.json scripts, attest repo hygiene, commit signoff report
+- **Issue #15** (closed): Close T1 item 10: wire the package.json scripts, attest repo hygiene and commit a graded signoff report
+- **Issue #24** (closed): Draw the power stage from the sizing in DR-0001 and measure on-resistance and gate charge over the 60 corners
+- **Issue #25** (closed): Design the gate-drive rail clamp that keeps the power gates at or below 5.0 V for VIN from 3.0 to 5.5 V
+- **Issue #26** (closed): Choose the type-III compensation with an averaged converter model and show the margins over the external-part range
+- **Issue #27** (closed): Run the PDK's own KLayout deck on the 5 V device smoke, so the thick-oxide rules are checked
+- **Issue #28** (closed): Design the error amplifier for the 0.6 V feedback point and measure its offset, gain and supply current
+- **Issue #29** (closed): Share the non-finite JSON constant hook between simulation limits and testbench manifests
+- **Issue #30** (closed): Use ordered worker returns in the simulation grid runner
+
 ### 2026-12-27
 
 - **PR #22**: refactor(sim): resolve the smoke's corner selection once
