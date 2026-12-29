@@ -83,7 +83,24 @@ stability rests on amplifier behaviour at GHz, which is extrapolated.
 3480 cases, §0.4 root-isolated contacts, Routh test on the reclosed circuit.
 No case is ungraded. Each case records its contacts, margins and dispositions.
 
-@@ACTABLE@@
+Fixed baseline (`records/20261229T031619Z-baseline-161ad3f29c64.json`) and feedforward candidate, same method:
+
+| Passes of 3480 | fixed/nullor | ff |
+|---|---|---|
+| Crossover wholly in 100-200 kHz | 0 | 256 |
+| Phase margin >= 45 deg | 77 | 2158 |
+| Gain margin >= 10 dB | 2158 | 2642 |
+| Stable reclosed poles (Routh) | 2738 | 3336 |
+| All four | 0 | 256 |
+| Failing at least one / ungraded | 3480 / 0 | 3224 / 0 |
+
+**Read the improvement with care.** It changes the ramp, the amplifier and the
+compensation values together, so it is not attributable to any one of them.
+Much of it is the loss of GHz contacts that an infinite-bandwidth amplifier
+creates. With contacts above 100 MHz left out (a diagnostic, not a grade) the
+ideal-amplifier baseline does **better**: all four in 910 cases against 256,
+and crossover in band in 1918 against 256. The finite amplifier costs
+crossover.
 
 By setpoint (passes of 1160):
 
@@ -116,7 +133,66 @@ verification are outside it.
 
 ### Averaged and ideal-switch load ramps
 
-@@TRAN@@
+`run_transient.py`, record `records/20261229T032225Z-tran-3489c81fdf27.json`.
+Steps of 237.5 <-> 250 mA at 1 A/us, both PWM trigger phases.
+
+**Points and fixtures.** Both use C 8 uF, DCR 100 mohm, ESR 3 mohm, input ESR
+3 mohm, ESL 1 nH, wires 0.1 ohm / 2 nH, 3 pF winding, 0.5 pF pads, 4.7 uF input
+capacitor, 50 mohm feed.
+
+| Point | VOUT / VIN | L | fsw |
+|---|---|---|---|
+| nominal | 1.8 / 3.3 V | 2.2 uH | 2.0 MHz |
+| near boundary (DR-0001 §6) | 2.5 / 5.5 V | 1.76 uH | 1.7 MHz |
+
+**Method.** Both models use the AC candidate's circuit, amplifier sections,
+feedforward lag and load history (`harness/looptran.py`).
+
+- This is **not ngspice**. The circuit is linear between switching events, so
+  states are advanced by matrix exponentials; events are located to h/65536.
+- Switched model: ideal switch (10 mohm), no dead time, one latched pulse per
+  clock, comparator blanked for 20 ns.
+- Averaged model: duty solved at every knot, linear between knots.
+- h = T/200, T/400, T/800. 600 cycles to settle, 600 after the step.
+- The trailing mean follows §0.4 on the averaged trace. The switched VOUT has
+  volt-scale ringing from the ideal edges that the grid cannot resolve, so its
+  trailing mean comes from the **exact integral** of VOUT at the knots, linear
+  between them. The between-knot error is **estimated** from second differences.
+- §0.4 edge-refinement windows are not used. The settling bound uses the
+  slowest averaged-model pole, so it is model based and not a proof.
+
+**CCM.** In all 8 runs the refined switched trace has one pulse per clock and
+valley above +1 mA, over 640 cycles from the pre-step windows to the end.
+Smallest valley: 138 mA nominal, 2.7 mA near boundary.
+
+**Results** (T/800; limit |S - A| <= 0.3 A). A is averaged, S switched.
+
+| Point | Step (mA) | Trigger | Peak A / S (mV) | Peak | Recovery A / S (us) | Recovery |
+|---|---|---|---|---|---|---|
+| nominal | 237.5 to 250 | turn-on | 3.94 / 3.97 | pass | 31.54 / 41.29 | **fail** |
+| nominal | 237.5 to 250 | turn-off | 3.94 / 3.98 | pass | 31.54 / 41.07 | ungraded |
+| nominal | 250 to 237.5 | turn-on | 3.94 / 3.98 | pass | 31.54 / 38.80 | pass |
+| nominal | 250 to 237.5 | turn-off | 3.94 / 3.97 | pass | 31.54 / 39.00 | ungraded |
+| near boundary | 237.5 to 250 | turn-on | 3.41 / 3.26 | ungraded | 30.58 / 80.62 | **fail** |
+| near boundary | 237.5 to 250 | turn-off | 3.41 / 3.24 | ungraded | 30.58 / 80.64 | **fail** |
+| near boundary | 250 to 237.5 | turn-on | 3.41 / 3.25 | ungraded | 30.57 / 38.62 | pass |
+| near boundary | 250 to 237.5 | turn-off | 3.41 / 3.25 | ungraded | 30.57 / 38.62 | pass |
+
+Peak: 4 pass, 4 ungraded. Recovery: 3 pass, 3 fail, 2 ungraded.
+
+- **Supported bounds** (margin M = 0.3 A - |S - A|; per-resolution intervals
+  are in the record). Peak uncertainty is under 5 uV averaged, 0.28 to 0.43 mV
+  switched nominal and 0.94 to 1.08 mV near boundary, where M spans zero
+  (lowest about -0.23 mV, highest 1.02 mV).
+- **Recovery is marginal at nominal**: S/A is 1.23 to 1.31. The two ungraded
+  runs are an interval spanning the limit (turn-off, up) and a final entry that
+  moved 0.44 us between T/400 and T/800 (turn-off, down).
+- The recovery band is about +/-0.4 mV. Unbalanced edge ringing moves the
+  continuous mean by amounts of that order, so switched final entry is
+  sensitive to it. The 80 us near-boundary results have not been traced to a
+  cause.
+- The models agree on settled VOUT to within 0.25 mV.
+
 
 ## Baseline (#26)
 

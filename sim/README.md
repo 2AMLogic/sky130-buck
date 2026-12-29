@@ -67,7 +67,7 @@ the reduced coverage.
 
 ## Loop study
 
-`loop-study/` holds the averaged type-III compensation study (issue #26). See
+`loop-study/` holds the type-III compensation study (issues #26 and #40). See
 [`loop-study/README.md`](loop-study/README.md) for how to rerun it.
 
 ## Corner wiring
