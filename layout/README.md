@@ -14,6 +14,7 @@ toolchain, pinned and proven on the two 5 V devices the power stage must use.
 | `smoke/reports/<record-id>/` | Append-only evidence: one directory per run, `findings.md` and `record.json` beside every raw report, the stream, the references and the request documents. `smoke/reports/LATEST` names the newest. |
 | `smoke/run_pdk_drc.py` | The thick-oxide check the curated deck cannot give: runs the PDK's own `sky130A.lydrc` with `FEOL`, `BEOL` and `OFFGRID` all on, on the smoke layout of the record `smoke/reports/LATEST` names and on a planted `hvdifftap.14` violation, beside the curated deck and the two PDK routes that miss it. The gate takes zero violations on the layout with every thick-oxide rule id the deck declares present in the report, and the planted violation caught. `coverage_unknown` is recorded as itself. |
 | `smoke/reports/pdk-drc/<record-id>/` | Append-only evidence for that runner, the same shape; `smoke/reports/pdk-drc/LATEST` names the newest. |
+| `powerstage/` | The power-switch tile and the 30 mm / 10 mm arrays: geometry, both DRC decks, LVS with planted faults, effective R_on with metal included, current density and area. Characterization only. See [the section below](#power-switch-tile-and-array). |
 | `tests/` | Hermetic `unittest`: the pin against a stand-in `klt`, and the committed record re-derived from its raw reports. No `klt`, no PDK; CI runs them. |
 
 ## The pin
@@ -219,3 +220,20 @@ or a disclosed `clean_partial`) and `sky130A.lydrc` with `FEOL = true`. Keep
 the planted `hvdifftap.14` fixture as the negative control on every run.
 Check `hv.poly.6` and `hvi.2a` against the DRM by hand, and read every other
 `hv*` id as declared, not as proven faithful.
+
+## Power-switch tile and array
+
+`powerstage/geometry.py` describes one PMOS and one NMOS tile (50 fingers of
+W = 5 um, L = 0.5 um, tap ring tied to source) and arrays them to 30 mm
+(6 x 20 tiles) and 10 mm (4 x 10) with met3-met5 straps.
+`powerstage/network.py` solves the drawn conductors as a resistor network.
+`powerstage/run_powerstage.py` runs everything and writes
+`powerstage/reports/<record-id>/`; `reports/LATEST` names the newest, and its
+`findings.md` holds the numbers, the measurement terminals and what was not
+checked. Large text reports and the array streams are gzipped. It takes about
+seven minutes:
+
+```
+uvx --from klayout-tools==0.10.10 --with numpy --with scipy \
+    python layout/powerstage/run_powerstage.py --klt "uvx --from klayout-tools==0.10.10 klt"
+```

@@ -1,0 +1,9 @@
+{
+  "schema": "klt.drc.request/1",
+  "file": "hs_array.gds",
+  "engine": "klayout",
+  "top": "hs_array",
+  "deck_file": "sky130A.feol.lydrc",
+  "timeout_s": 900,
+  "portable_paths": true
+}

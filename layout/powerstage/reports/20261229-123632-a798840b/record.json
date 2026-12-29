@@ -1,0 +1,1306 @@
+{
+  "schema_version": 1,
+  "kind": "powerstage-tile-array-characterization",
+  "record_id": "20261229-123632-a798840b",
+  "created_utc": "2026-12-29T12:41:43+00:00",
+  "klt": {
+    "version": "0.10.10",
+    "git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
+    "dirty": false,
+    "is_release": true,
+    "git_tag": "v0.10.10",
+    "klayout_version": "0.30.14",
+    "commands": [
+      "layers",
+      "stats",
+      "diff",
+      "economy",
+      "cells",
+      "cell-hash",
+      "clip",
+      "inspect",
+      "components",
+      "cut",
+      "drc",
+      "precheck",
+      "socket-check",
+      "interface-check",
+      "reset-coverage",
+      "power-intent",
+      "lef-abstract",
+      "ring-check",
+      "seam-check",
+      "corner-matrix",
+      "keepout-check",
+      "route",
+      "fill",
+      "array-check",
+      "tap-distance",
+      "layout-metrics",
+      "render",
+      "pdk",
+      "deck",
+      "env-provenance",
+      "evidence",
+      "artifact",
+      "version",
+      "extract",
+      "lvs",
+      "netlist",
+      "synthesize",
+      "arith-gen",
+      "techmap",
+      "equiv",
+      "formal",
+      "erc",
+      "functional-verification",
+      "place-and-route",
+      "wave",
+      "sta",
+      "characterize",
+      "liberty",
+      "eval",
+      "gen",
+      "gen-compose",
+      "layout-plan",
+      "draw",
+      "sim",
+      "sim-merge",
+      "sim-plan",
+      "pex",
+      "size",
+      "report",
+      "signoff",
+      "trajectory",
+      "kb",
+      "mom",
+      "em",
+      "power",
+      "yield",
+      "yield-samples",
+      "yield-csv",
+      "yield-campaign",
+      "yield-sensitivity",
+      "yield-threshold",
+      "design-centering",
+      "mcp"
+    ]
+  },
+  "pdk": {
+    "variant": "sky130A",
+    "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+  },
+  "numpy": "2.6.0",
+  "scipy": "1.18.1",
+  "netlist_sha256": "341c64026bad81bb8910311177b2812c4deb0201238e831c3aa44b4540589b2f",
+  "netlist_cards": {
+    "XHS": {
+      "model": "sky130_fd_pr__pfet_g5v0d10v5",
+      "l": 0.5,
+      "nets": [
+        "SW",
+        "HG",
+        "VIN",
+        "VIN"
+      ],
+      "card_w": 100.0,
+      "nf": 10,
+      "m": 300,
+      "total_w_um": 30000.0
+    },
+    "XLS": {
+      "model": "sky130_fd_pr__nfet_g5v0d10v5",
+      "l": 0.5,
+      "nets": [
+        "SW",
+        "LG",
+        "VGND",
+        "VGND"
+      ],
+      "card_w": 100.0,
+      "nf": 10,
+      "m": 100,
+      "total_w_um": 10000.0
+    }
+  },
+  "pdk_deck": {
+    "source": "sky130A.lydrc",
+    "source_sha256": "81cf4f998fc6fb6925ccc8618afba3dc8530058db1d0e31dc1f6ad5299e52372",
+    "derived_sha256": "efa5c6c99d43d7311219f4ca62e8ae27d726f816aa967941eac5dffe4d0b7f30",
+    "change": "--- sky130A.lydrc\n+++ sky130A.feol.lydrc\n@@ -46 +46 @@\n-FEOL    = false # front-end-of-line checks\n+FEOL    = true # front-end-of-line checks\n"
+  },
+  "resistances": {
+    "sheet_ohm_sq": {
+      "li": 12.8,
+      "m1": 0.125,
+      "m2": 0.125,
+      "m3": 0.047,
+      "m4": 0.047,
+      "m5": 0.0285
+    },
+    "diffusion_ohm_sq": {
+      "pfet": 191.0,
+      "nfet": 114.0
+    },
+    "cut_ohm": {
+      "mcon": 9.3,
+      "via1": 4.5,
+      "via2": 3.41,
+      "via3": 3.41,
+      "via4": 0.38
+    },
+    "licon_ohm": {
+      "pfet": 585.0,
+      "nfet": 185.0
+    }
+  },
+  "self_checks": [
+    {
+      "name": "uniform strap, 200 um x 46 um at 0.047 ohm/sq",
+      "expected_ohm": 0.20434782608695654,
+      "solved_ohm": 0.20434782608695165,
+      "relative_error": 2.3905227679162943e-14
+    },
+    {
+      "name": "64 parallel cuts of 4.5 ohm between near-ideal plates",
+      "expected_ohm": 0.0703125,
+      "solved_ohm": 0.07031257494786998,
+      "relative_error": 1.0659252619325975e-06
+    },
+    {
+      "name": "distributed ladder, two rails and a gate, opposite-end feed",
+      "expected_ohm": 115.65308838740862,
+      "solved_ohm": 115.65353492007229,
+      "relative_error": 3.860966186891322e-06
+    }
+  ],
+  "device": {
+    "conditions": {
+      "corner": "tt",
+      "temp_c": 27,
+      "gate_drive_v": 3.3,
+      "vds_v": 0.05
+    },
+    "ngspice": "47",
+    "hs": {
+      "drawn": {
+        "w_um": 5.0,
+        "nf": 1,
+        "ron_ohm": 1407.8058894714702,
+        "ron_w_ohm_um": 7039.029447357351
+      },
+      "card": {
+        "w_um": 100.0,
+        "nf": 10,
+        "ron_ohm": 68.8189565945077,
+        "ron_w_ohm_um": 6881.89565945077
+      }
+    },
+    "ls": {
+      "drawn": {
+        "w_um": 5.0,
+        "nf": 1,
+        "ron_ohm": 434.97929498555874,
+        "ron_w_ohm_um": 2174.896474927794
+      },
+      "card": {
+        "w_um": 100.0,
+        "nf": 10,
+        "ron_ohm": 21.55702047485805,
+        "ron_w_ohm_um": 2155.702047485805
+      }
+    }
+  },
+  "results": {
+    "hs": {
+      "tile": {
+        "1": {
+          "total_ohm": 33.505385064133456,
+          "metal_ohm": 5.194531546089188,
+          "device_ohm": 28.31085351804427,
+          "ideal_channel_ohm": 28.156117789429405,
+          "parts_ohm": {
+            "m1": 0.13286481788955182,
+            "li": 6.539457891457365e-05,
+            "m2": 1.5891345959205556,
+            "diffusion": 0.14845200772368913,
+            "licon": 3.3194311151731606,
+            "mcon": 0.052729262809787195,
+            "via1": 0.10030635971721809,
+            "channel": 28.16240150991382
+          },
+          "current_a": 0.0020833333333333333,
+          "max_density_ma_per_um": {
+            "m1": 0.6140506792544286,
+            "li": 0.004608585124266958,
+            "m2": 1.1236387721892038
+          },
+          "max_per_cut": {
+            "licon": {
+              "max_ma_per_cut": 0.006935209935985218,
+              "cuts": 714
+            },
+            "mcon": {
+              "max_ma_per_cut": 0.006793002531363239,
+              "cuts": 714
+            },
+            "via1": {
+              "max_ma_per_cut": 0.06780362960057916,
+              "cuts": 204
+            }
+          },
+          "nodes": 3137,
+          "resistors": 6062,
+          "gates": 50,
+          "gate_width_um": 250.0,
+          "current_balance_error": 1.2793941878691985e-11
+        },
+        "2": {
+          "total_ohm": 33.611396634565054,
+          "metal_ohm": 5.2532964003187175,
+          "device_ohm": 28.358100234246336,
+          "ideal_channel_ohm": 28.156117789429405,
+          "parts_ohm": {
+            "m1": 0.13099837475669274,
+            "li": 0.04441238461726882,
+            "m2": 1.6135342364628376,
+            "diffusion": 0.19829240944480414,
+            "licon": 3.30912861699327,
+            "mcon": 0.054981734833835436,
+            "via1": 0.10024105265481244,
+            "channel": 28.159807824479834
+          },
+          "current_a": 0.0020833333333333333,
+          "max_density_ma_per_um": {
+            "m1": 0.6189447582873796,
+            "li": 0.03722223908979764,
+            "m2": 1.1379035201649885
+          },
+          "max_per_cut": {
+            "licon": {
+              "max_ma_per_cut": 0.00640051591684362,
+              "cuts": 714
+            },
+            "mcon": {
+              "max_ma_per_cut": 0.008683607086790465,
+              "cuts": 714
+            },
+            "via1": {
+              "max_ma_per_cut": 0.06735993237209366,
+              "cuts": 204
+            }
+          },
+          "nodes": 6880,
+          "resistors": 11971,
+          "gates": 50,
+          "gate_width_um": 250.0,
+          "current_balance_error": 9.784060368949178e-12
+        }
+      },
+      "array": {
+        "1": {
+          "total_ohm": 0.2833324755091562,
+          "metal_ohm": 0.047414889821808484,
+          "device_ohm": 0.23591758568734772,
+          "ideal_channel_ohm": 0.2346343149119117,
+          "parts_ohm": {
+            "m1": 5.128725322571117e-05,
+            "li": 3.8254270378948515e-07,
+            "m2": 4.655054602115089e-05,
+            "diffusion": 0.0012372292438493759,
+            "m3": 0.005045377151551917,
+            "m4": 0.00022993968376707174,
+            "m5": 0.011285125805057927,
+            "licon": 0.027667271287554994,
+            "mcon": 0.0004394658586101682,
+            "via1": 0.0007545603904362928,
+            "via2": 0.00036466256334844675,
+            "via3": 0.0005782185162696738,
+            "via4": 0.0009520482232613415,
+            "channel": 0.2346803564277344
+          },
+          "current_a": 0.25,
+          "max_density_ma_per_um": {
+            "m1": 0.1103161253245654,
+            "li": 0.0012364340035727096,
+            "m2": 0.1260533495291504,
+            "m3": 0.7909650492789351,
+            "m4": 0.6401416675891634,
+            "m5": 2.5689802290695116
+          },
+          "max_per_cut": {
+            "licon": {
+              "max_ma_per_cut": 0.006907142986300822,
+              "cuts": 85680
+            },
+            "mcon": {
+              "max_ma_per_cut": 0.006765150401281789,
+              "cuts": 85680
+            },
+            "via1": {
+              "max_ma_per_cut": 0.028108512173592483,
+              "cuts": 24480
+            },
+            "via2": {
+              "max_ma_per_cut": 0.025246319394127283,
+              "cuts": 39360
+            },
+            "via3": {
+              "max_ma_per_cut": 0.04289753137510482,
+              "cuts": 82656
+            },
+            "via4": {
+              "max_ma_per_cut": 0.9345134346441265,
+              "cuts": 4032
+            }
+          },
+          "nodes": 460680,
+          "resistors": 1000640,
+          "gates": 6000,
+          "gate_width_um": 30000.0,
+          "current_balance_error": 5.911681379905116e-11
+        },
+        "2": {
+          "total_ohm": 0.2841174667225321,
+          "metal_ohm": 0.04780625443711518,
+          "device_ohm": 0.2363112122854169,
+          "ideal_channel_ohm": 0.2346343149119117,
+          "parts_ohm": {
+            "m1": 5.113800559355035e-05,
+            "li": 0.0003700255081871562,
+            "m2": 5.0365371709404836e-05,
+            "diffusion": 0.0016525597410627611,
+            "m3": 0.005057193367354413,
+            "m4": 0.00023180122051180433,
+            "m5": 0.011427635928694332,
+            "licon": 0.027581531670871004,
+            "mcon": 0.0004581989051149694,
+            "via1": 0.000754274198826215,
+            "via2": 0.0003622082165777939,
+            "via3": 0.0005687287131968348,
+            "via4": 0.0008931533304776964,
+            "channel": 0.23465865253636103
+          },
+          "current_a": 0.25,
+          "max_density_ma_per_um": {
+            "m1": 0.11297421898007459,
+            "li": 0.03719364612809679,
+            "m2": 0.14984435951485536,
+            "m3": 0.8022261002942824,
+            "m4": 0.7822660789767338,
+            "m5": 2.6781523565228067
+          },
+          "max_per_cut": {
+            "licon": {
+              "max_ma_per_cut": 0.006373898548431965,
+              "cuts": 85680
+            },
+            "mcon": {
+              "max_ma_per_cut": 0.008648574214784979,
+              "cuts": 85680
+            },
+            "via1": {
+              "max_ma_per_cut": 0.02756329982967671,
+              "cuts": 24480
+            },
+            "via2": {
+              "max_ma_per_cut": 0.023187389239741465,
+              "cuts": 39360
+            },
+            "via3": {
+              "max_ma_per_cut": 0.04494541824008686,
+              "cuts": 82656
+            },
+            "via4": {
+              "max_ma_per_cut": 0.8679191647128328,
+              "cuts": 4032
+            }
+          },
+          "nodes": 1162762,
+          "resistors": 2193812,
+          "gates": 6000,
+          "gate_width_um": 30000.0,
+          "current_balance_error": 2.985340744892159e-11
+        }
+      },
+      "array_same_edge": {
+        "1": {
+          "total_ohm": 0.28412686181654373,
+          "metal_ohm": 0.048057655460344746,
+          "device_ohm": 0.236069206356199,
+          "ideal_channel_ohm": 0.2346343149119117,
+          "parts_ohm": {
+            "m1": 3.967869561598576e-05,
+            "li": 3.154843257127779e-07,
+            "m2": 4.7231155572640696e-05,
+            "diffusion": 0.0012379117131403987,
+            "m3": 0.004663463161050305,
+            "m4": 0.000220419617204914,
+            "m5": 0.012283294842553439,
+            "licon": 0.027685214024381097,
+            "mcon": 0.0004397700661705855,
+            "via1": 0.0007605858927420653,
+            "via2": 0.0003674469395414798,
+            "via3": 0.0005739987620609659,
+            "via4": 0.0009762368191255533,
+            "channel": 0.23483129462719057
+          },
+          "current_a": 0.25,
+          "max_density_ma_per_um": {
+            "m1": 0.11262275735927303,
+            "li": 0.0012641563761039561,
+            "m2": 0.1335415628677215,
+            "m3": 0.7857579290771242,
+            "m4": 0.618093183358759,
+            "m5": 2.570356491249415
+          },
+          "max_per_cut": {
+            "licon": {
+              "max_ma_per_cut": 0.007166940600376277,
+              "cuts": 85680
+            },
+            "mcon": {
+              "max_ma_per_cut": 0.007019607029332789,
+              "cuts": 85680
+            },
+            "via1": {
+              "max_ma_per_cut": 0.02876454230812779,
+              "cuts": 24480
+            },
+            "via2": {
+              "max_ma_per_cut": 0.02575189466000271,
+              "cuts": 39360
+            },
+            "via3": {
+              "max_ma_per_cut": 0.048287470598011285,
+              "cuts": 82656
+            },
+            "via4": {
+              "max_ma_per_cut": 0.9605322004648502,
+              "cuts": 4032
+            }
+          },
+          "nodes": 460680,
+          "resistors": 1000640,
+          "gates": 6000,
+          "gate_width_um": 30000.0,
+          "current_balance_error": 5.940331311359178e-11
+        }
+      }
+    },
+    "ls": {
+      "tile": {
+        "1": {
+          "total_ohm": 11.711776420834742,
+          "metal_ohm": 2.921129755486592,
+          "device_ohm": 8.790646665348149,
+          "ideal_channel_ohm": 8.699585899711176,
+          "parts_ohm": {
+            "m1": 0.13358499824381057,
+            "li": 7.881920400558859e-05,
+            "m2": 1.5828252995510104,
+            "diffusion": 0.08397075343986204,
+            "licon": 1.051525232493689,
+            "mcon": 0.052789056985792795,
+            "via1": 0.10032634900828359,
+            "channel": 8.706675911870343
+          },
+          "current_a": 0.0053124999999999995,
+          "max_density_ma_per_um": {
+            "m1": 1.5619125843826807,
+            "li": 0.01171577219035724,
+            "m2": 2.8653392856340765
+          },
+          "max_per_cut": {
+            "licon": {
+              "max_ma_per_cut": 0.018945587007716744,
+              "cuts": 714
+            },
+            "mcon": {
+              "max_ma_per_cut": 0.018421338545988018,
+              "cuts": 714
+            },
+            "via1": {
+              "max_ma_per_cut": 0.1732575746931319,
+              "cuts": 204
+            }
+          },
+          "nodes": 3137,
+          "resistors": 6062,
+          "gates": 50,
+          "gate_width_um": 250.0,
+          "current_balance_error": 3.7652521734523834e-12
+        },
+        "2": {
+          "total_ohm": 11.807371698821159,
+          "metal_ohm": 2.9854477458146267,
+          "device_ohm": 8.821923953006532,
+          "ideal_channel_ohm": 8.699585899711176,
+          "parts_ohm": {
+            "m1": 0.1316231032245598,
+            "li": 0.04445912430661749,
+            "m2": 1.6073064329119195,
+            "diffusion": 0.11685543864321865,
+            "licon": 1.0468641949714403,
+            "mcon": 0.05492715572636842,
+            "via1": 0.10026773467372124,
+            "channel": 8.705068514348792
+          },
+          "current_a": 0.0053124999999999995,
+          "max_density_ma_per_um": {
+            "m1": 1.5742602019172554,
+            "li": 0.0986603107534122,
+            "m2": 2.90171420309562
+          },
+          "max_per_cut": {
+            "licon": {
+              "max_ma_per_cut": 0.017286564260820345,
+              "cuts": 714
+            },
+            "mcon": {
+              "max_ma_per_cut": 0.022989510361912522,
+              "cuts": 714
+            },
+            "via1": {
+              "max_ma_per_cut": 0.17214472233372352,
+              "cuts": 204
+            }
+          },
+          "nodes": 6880,
+          "resistors": 11971,
+          "gates": 50,
+          "gate_width_um": 250.0,
+          "current_balance_error": 1.0067570626820122e-12
+        }
+      },
+      "array": {
+        "1": {
+          "total_ohm": 0.2659137051667951,
+          "metal_ohm": 0.04625093290462813,
+          "device_ohm": 0.21966277226216696,
+          "ideal_channel_ohm": 0.21748964749277938,
+          "parts_ohm": {
+            "m1": 0.00012364320842498275,
+            "li": 1.334990272827969e-06,
+            "m2": 0.0001260633853589382,
+            "diffusion": 0.0020986422991153882,
+            "m3": 0.0031833988097839236,
+            "m4": 0.00034983543444534466,
+            "m5": 0.009165802659927214,
+            "licon": 0.0262947923861211,
+            "mcon": 0.0013199971020990753,
+            "via1": 0.0022193172751471847,
+            "via2": 0.001068114713955659,
+            "via3": 0.0008399253316916054,
+            "via4": 0.0015587076074002754,
+            "channel": 0.21756412995716914
+          },
+          "current_a": 0.2125,
+          "max_density_ma_per_um": {
+            "m1": 0.22396921217900426,
+            "li": 0.0034467653058752904,
+            "m2": 0.24953076264933596,
+            "m3": 0.9729642450008656,
+            "m4": 0.845220687126846,
+            "m5": 3.4705102201022613
+          },
+          "max_per_cut": {
+            "licon": {
+              "max_ma_per_cut": 0.018152987772296663,
+              "cuts": 28560
+            },
+            "mcon": {
+              "max_ma_per_cut": 0.01764971528510216,
+              "cuts": 28560
+            },
+            "via1": {
+              "max_ma_per_cut": 0.0600940777733339,
+              "cuts": 8160
+            },
+            "via2": {
+              "max_ma_per_cut": 0.05123202800175333,
+              "cuts": 12960
+            },
+            "via3": {
+              "max_ma_per_cut": 0.0597722915707687,
+              "cuts": 29160
+            },
+            "via4": {
+              "max_ma_per_cut": 1.1809832806772045,
+              "cuts": 1620
+            }
+          },
+          "nodes": 153392,
+          "resistors": 334848,
+          "gates": 2000,
+          "gate_width_um": 10000.0,
+          "current_balance_error": 2.344192822641333e-11
+        },
+        "2": {
+          "total_ohm": 0.2679234880028408,
+          "metal_ohm": 0.04747855487559602,
+          "device_ohm": 0.2204449331272448,
+          "ideal_channel_ohm": 0.21748964749277938,
+          "parts_ohm": {
+            "m1": 0.00012494474170960892,
+            "li": 0.0011110741088335063,
+            "m2": 0.0001512891196012305,
+            "diffusion": 0.0029209551853280995,
+            "m3": 0.0031574880974296156,
+            "m4": 0.0003513502182585992,
+            "m5": 0.009439905772407756,
+            "licon": 0.026178303572247416,
+            "mcon": 0.001373444445399237,
+            "via1": 0.00221929051492992,
+            "via2": 0.001068041797337692,
+            "via3": 0.0008254116887158356,
+            "via4": 0.0014780107987255983,
+            "channel": 0.21752397792922387
+          },
+          "current_a": 0.2125,
+          "max_density_ma_per_um": {
+            "m1": 0.24449214993315688,
+            "li": 0.094670001670396,
+            "m2": 0.2755800025753679,
+            "m3": 0.9499157685763887,
+            "m4": 1.0070295923604826,
+            "m5": 3.4543010635770237
+          },
+          "max_per_cut": {
+            "licon": {
+              "max_ma_per_cut": 0.016558946424421763,
+              "cuts": 28560
+            },
+            "mcon": {
+              "max_ma_per_cut": 0.022035707563209054,
+              "cuts": 28560
+            },
+            "via1": {
+              "max_ma_per_cut": 0.06066473864466307,
+              "cuts": 8160
+            },
+            "via2": {
+              "max_ma_per_cut": 0.04702039257251642,
+              "cuts": 12960
+            },
+            "via3": {
+              "max_ma_per_cut": 0.061830730242603445,
+              "cuts": 29160
+            },
+            "via4": {
+              "max_ma_per_cut": 1.1031824816743794,
+              "cuts": 1620
+            }
+          },
+          "nodes": 386614,
+          "resistors": 730932,
+          "gates": 2000,
+          "gate_width_um": 10000.0,
+          "current_balance_error": 5.02541598471779e-11
+        }
+      },
+      "array_same_edge": {
+        "1": {
+          "total_ohm": 0.26760362700465945,
+          "metal_ohm": 0.047868523022658656,
+          "device_ohm": 0.2197351039820008,
+          "ideal_channel_ohm": 0.21748964749277938,
+          "parts_ohm": {
+            "m1": 0.00010907622926147518,
+            "li": 1.2499051627510656e-06,
+            "m2": 0.00012772398771254969,
+            "diffusion": 0.002099246148845541,
+            "m3": 0.0027216629343403656,
+            "m4": 0.0003401120224327683,
+            "m5": 0.01122535240595481,
+            "licon": 0.026303612113985447,
+            "mcon": 0.0013204649015566984,
+            "via1": 0.0022272161859190802,
+            "via2": 0.0010734207759278901,
+            "via3": 0.0008439295352740645,
+            "via4": 0.0015747020251307524,
+            "channel": 0.21763585782718117
+          },
+          "current_a": 0.2125,
+          "max_density_ma_per_um": {
+            "m1": 0.2274776735168793,
+            "li": 0.0034424472378371085,
+            "m2": 0.2736179945602884,
+            "m3": 0.9644918045393318,
+            "m4": 0.7565362443132472,
+            "m5": 3.4704264634776765
+          },
+          "max_per_cut": {
+            "licon": {
+              "max_ma_per_cut": 0.018605730076996677,
+              "cuts": 28560
+            },
+            "mcon": {
+              "max_ma_per_cut": 0.018089854746402373,
+              "cuts": 28560
+            },
+            "via1": {
+              "max_ma_per_cut": 0.06369051136480981,
+              "cuts": 8160
+            },
+            "via2": {
+              "max_ma_per_cut": 0.05282770020578007,
+              "cuts": 12960
+            },
+            "via3": {
+              "max_ma_per_cut": 0.059995144092938206,
+              "cuts": 29160
+            },
+            "via4": {
+              "max_ma_per_cut": 1.1849500702066373,
+              "cuts": 1620
+            }
+          },
+          "nodes": 153392,
+          "resistors": 334848,
+          "gates": 2000,
+          "gate_width_um": 10000.0,
+          "current_balance_error": 2.3798993863435362e-11
+        }
+      }
+    }
+  },
+  "em": {
+    "hs": {
+      "tile": [
+        {
+          "layer": "licon",
+          "unit": "mA/cut",
+          "peak": 0.006935209935985218,
+          "pdk_dc_limit": null,
+          "budget_0p8": null,
+          "verdict": "unchecked (no shipped limit)"
+        },
+        {
+          "layer": "li1",
+          "unit": "mA/um",
+          "peak": 0.03722223908979764,
+          "pdk_dc_limit": null,
+          "budget_0p8": null,
+          "verdict": "unchecked (no shipped limit)"
+        },
+        {
+          "layer": "mcon",
+          "unit": "mA/cut",
+          "peak": 0.008683607086790465,
+          "pdk_dc_limit": 0.36,
+          "budget_0p8": 0.288,
+          "verdict": "within"
+        },
+        {
+          "layer": "met1",
+          "unit": "mA/um",
+          "peak": 0.6189447582873796,
+          "pdk_dc_limit": 2.8,
+          "budget_0p8": 2.2399999999999998,
+          "verdict": "within"
+        },
+        {
+          "layer": "via",
+          "unit": "mA/cut",
+          "peak": 0.06780362960057916,
+          "pdk_dc_limit": 0.29,
+          "budget_0p8": 0.23199999999999998,
+          "verdict": "within"
+        },
+        {
+          "layer": "met2",
+          "unit": "mA/um",
+          "peak": 1.1379035201649885,
+          "pdk_dc_limit": 2.8,
+          "budget_0p8": 2.2399999999999998,
+          "verdict": "within"
+        }
+      ],
+      "array": [
+        {
+          "layer": "licon",
+          "unit": "mA/cut",
+          "peak": 0.006907142986300822,
+          "pdk_dc_limit": null,
+          "budget_0p8": null,
+          "verdict": "unchecked (no shipped limit)"
+        },
+        {
+          "layer": "li1",
+          "unit": "mA/um",
+          "peak": 0.03719364612809679,
+          "pdk_dc_limit": null,
+          "budget_0p8": null,
+          "verdict": "unchecked (no shipped limit)"
+        },
+        {
+          "layer": "mcon",
+          "unit": "mA/cut",
+          "peak": 0.008648574214784979,
+          "pdk_dc_limit": 0.36,
+          "budget_0p8": 0.288,
+          "verdict": "within"
+        },
+        {
+          "layer": "met1",
+          "unit": "mA/um",
+          "peak": 0.11297421898007459,
+          "pdk_dc_limit": 2.8,
+          "budget_0p8": 2.2399999999999998,
+          "verdict": "within"
+        },
+        {
+          "layer": "via",
+          "unit": "mA/cut",
+          "peak": 0.028108512173592483,
+          "pdk_dc_limit": 0.29,
+          "budget_0p8": 0.23199999999999998,
+          "verdict": "within"
+        },
+        {
+          "layer": "met2",
+          "unit": "mA/um",
+          "peak": 0.14984435951485536,
+          "pdk_dc_limit": 2.8,
+          "budget_0p8": 2.2399999999999998,
+          "verdict": "within"
+        },
+        {
+          "layer": "via2",
+          "unit": "mA/cut",
+          "peak": 0.025246319394127283,
+          "pdk_dc_limit": 0.48,
+          "budget_0p8": 0.384,
+          "verdict": "within"
+        },
+        {
+          "layer": "met3",
+          "unit": "mA/um",
+          "peak": 0.8022261002942824,
+          "pdk_dc_limit": 6.8,
+          "budget_0p8": 5.44,
+          "verdict": "within"
+        },
+        {
+          "layer": "via3",
+          "unit": "mA/cut",
+          "peak": 0.04494541824008686,
+          "pdk_dc_limit": 0.48,
+          "budget_0p8": 0.384,
+          "verdict": "within"
+        },
+        {
+          "layer": "met4",
+          "unit": "mA/um",
+          "peak": 0.7822660789767338,
+          "pdk_dc_limit": 6.8,
+          "budget_0p8": 5.44,
+          "verdict": "within"
+        },
+        {
+          "layer": "via4",
+          "unit": "mA/cut",
+          "peak": 0.9345134346441265,
+          "pdk_dc_limit": 2.49,
+          "budget_0p8": 1.9920000000000002,
+          "verdict": "within"
+        },
+        {
+          "layer": "met5",
+          "unit": "mA/um",
+          "peak": 2.6781523565228067,
+          "pdk_dc_limit": 10.17,
+          "budget_0p8": 8.136000000000001,
+          "verdict": "within"
+        }
+      ]
+    },
+    "ls": {
+      "tile": [
+        {
+          "layer": "licon",
+          "unit": "mA/cut",
+          "peak": 0.018945587007716744,
+          "pdk_dc_limit": null,
+          "budget_0p8": null,
+          "verdict": "unchecked (no shipped limit)"
+        },
+        {
+          "layer": "li1",
+          "unit": "mA/um",
+          "peak": 0.0986603107534122,
+          "pdk_dc_limit": null,
+          "budget_0p8": null,
+          "verdict": "unchecked (no shipped limit)"
+        },
+        {
+          "layer": "mcon",
+          "unit": "mA/cut",
+          "peak": 0.022989510361912522,
+          "pdk_dc_limit": 0.36,
+          "budget_0p8": 0.288,
+          "verdict": "within"
+        },
+        {
+          "layer": "met1",
+          "unit": "mA/um",
+          "peak": 1.5742602019172554,
+          "pdk_dc_limit": 2.8,
+          "budget_0p8": 2.2399999999999998,
+          "verdict": "within"
+        },
+        {
+          "layer": "via",
+          "unit": "mA/cut",
+          "peak": 0.1732575746931319,
+          "pdk_dc_limit": 0.29,
+          "budget_0p8": 0.23199999999999998,
+          "verdict": "within"
+        },
+        {
+          "layer": "met2",
+          "unit": "mA/um",
+          "peak": 2.90171420309562,
+          "pdk_dc_limit": 2.8,
+          "budget_0p8": 2.2399999999999998,
+          "verdict": "EXCEEDS"
+        }
+      ],
+      "array": [
+        {
+          "layer": "licon",
+          "unit": "mA/cut",
+          "peak": 0.018152987772296663,
+          "pdk_dc_limit": null,
+          "budget_0p8": null,
+          "verdict": "unchecked (no shipped limit)"
+        },
+        {
+          "layer": "li1",
+          "unit": "mA/um",
+          "peak": 0.094670001670396,
+          "pdk_dc_limit": null,
+          "budget_0p8": null,
+          "verdict": "unchecked (no shipped limit)"
+        },
+        {
+          "layer": "mcon",
+          "unit": "mA/cut",
+          "peak": 0.022035707563209054,
+          "pdk_dc_limit": 0.36,
+          "budget_0p8": 0.288,
+          "verdict": "within"
+        },
+        {
+          "layer": "met1",
+          "unit": "mA/um",
+          "peak": 0.24449214993315688,
+          "pdk_dc_limit": 2.8,
+          "budget_0p8": 2.2399999999999998,
+          "verdict": "within"
+        },
+        {
+          "layer": "via",
+          "unit": "mA/cut",
+          "peak": 0.06066473864466307,
+          "pdk_dc_limit": 0.29,
+          "budget_0p8": 0.23199999999999998,
+          "verdict": "within"
+        },
+        {
+          "layer": "met2",
+          "unit": "mA/um",
+          "peak": 0.2755800025753679,
+          "pdk_dc_limit": 2.8,
+          "budget_0p8": 2.2399999999999998,
+          "verdict": "within"
+        },
+        {
+          "layer": "via2",
+          "unit": "mA/cut",
+          "peak": 0.05123202800175333,
+          "pdk_dc_limit": 0.48,
+          "budget_0p8": 0.384,
+          "verdict": "within"
+        },
+        {
+          "layer": "met3",
+          "unit": "mA/um",
+          "peak": 0.9729642450008656,
+          "pdk_dc_limit": 6.8,
+          "budget_0p8": 5.44,
+          "verdict": "within"
+        },
+        {
+          "layer": "via3",
+          "unit": "mA/cut",
+          "peak": 0.061830730242603445,
+          "pdk_dc_limit": 0.48,
+          "budget_0p8": 0.384,
+          "verdict": "within"
+        },
+        {
+          "layer": "met4",
+          "unit": "mA/um",
+          "peak": 1.0070295923604826,
+          "pdk_dc_limit": 6.8,
+          "budget_0p8": 5.44,
+          "verdict": "within"
+        },
+        {
+          "layer": "via4",
+          "unit": "mA/cut",
+          "peak": 1.1809832806772045,
+          "pdk_dc_limit": 2.49,
+          "budget_0p8": 1.9920000000000002,
+          "verdict": "within"
+        },
+        {
+          "layer": "met5",
+          "unit": "mA/um",
+          "peak": 3.4705102201022613,
+          "pdk_dc_limit": 10.17,
+          "budget_0p8": 8.136000000000001,
+          "verdict": "within"
+        }
+      ]
+    }
+  },
+  "area": {
+    "hs_tile": {
+      "bbox_um": [
+        42.74,
+        7.84
+      ],
+      "area_mm2": 0.00033508160000000003
+    },
+    "hs_array": {
+      "bbox_um": [
+        258.64,
+        156.8
+      ],
+      "area_mm2": 0.040554752
+    },
+    "ls_tile": {
+      "bbox_um": [
+        42.74,
+        7.84
+      ],
+      "area_mm2": 0.00033508160000000003
+    },
+    "ls_array": {
+      "bbox_um": [
+        173.16,
+        78.4
+      ],
+      "area_mm2": 0.013575744
+    }
+  },
+  "drc": {
+    "hs_tile": {
+      "curated": "clean_partial",
+      "pdk": "coverage_unknown"
+    },
+    "hs_array": {
+      "curated": "clean_partial",
+      "pdk": "coverage_unknown"
+    },
+    "ls_tile": {
+      "curated": "clean_partial",
+      "pdk": "coverage_unknown"
+    },
+    "ls_array": {
+      "curated": "clean_partial",
+      "pdk": "coverage_unknown"
+    }
+  },
+  "verdicts": [
+    {
+      "name": "pdk_version",
+      "status": "pass",
+      "detail": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+    },
+    {
+      "name": "drc_pdk_planted",
+      "status": "pass",
+      "detail": "planted violation flagged as ['hvdifftap.14']"
+    },
+    {
+      "name": "hs_width",
+      "status": "pass",
+      "detail": "6000 fingers x 5 um = 30000 um, netlist 30000 um, L = 0.5 um"
+    },
+    {
+      "name": "drc_curated_hs_tile",
+      "status": "pass",
+      "detail": "clean_partial, 0 violations, 69 rules checked"
+    },
+    {
+      "name": "drc_pdk_hs_tile",
+      "status": "pass",
+      "detail": "coverage_unknown, 0 violations"
+    },
+    {
+      "name": "extract_hs_tile",
+      "status": "pass",
+      "detail": "50 devices, 3 nets"
+    },
+    {
+      "name": "lvs_hs_tile_match",
+      "status": "pass",
+      "detail": "match, 0 errors"
+    },
+    {
+      "name": "lvs_hs_tile_wrong_model",
+      "status": "pass",
+      "detail": "mismatch, 5 errors"
+    },
+    {
+      "name": "lvs_hs_tile_wrong_width",
+      "status": "pass",
+      "detail": "mismatch, 4 errors"
+    },
+    {
+      "name": "lvs_hs_tile_swapped_gate",
+      "status": "pass",
+      "detail": "mismatch, 3 errors"
+    },
+    {
+      "name": "lvs_hs_tile_wrong_body",
+      "status": "pass",
+      "detail": "mismatch, 3 errors"
+    },
+    {
+      "name": "drc_curated_hs_array",
+      "status": "pass",
+      "detail": "clean_partial, 0 violations, 107 rules checked"
+    },
+    {
+      "name": "drc_pdk_hs_array",
+      "status": "pass",
+      "detail": "coverage_unknown, 0 violations"
+    },
+    {
+      "name": "extract_hs_array",
+      "status": "pass",
+      "detail": "6000 devices, 3 nets"
+    },
+    {
+      "name": "lvs_hs_array_match",
+      "status": "pass",
+      "detail": "match, 0 errors"
+    },
+    {
+      "name": "lvs_hs_array_wrong_model",
+      "status": "pass",
+      "detail": "mismatch, 5 errors"
+    },
+    {
+      "name": "lvs_hs_array_wrong_width",
+      "status": "pass",
+      "detail": "mismatch, 4 errors"
+    },
+    {
+      "name": "lvs_hs_array_swapped_gate",
+      "status": "pass",
+      "detail": "mismatch, 3 errors"
+    },
+    {
+      "name": "lvs_hs_array_wrong_body",
+      "status": "pass",
+      "detail": "mismatch, 3 errors"
+    },
+    {
+      "name": "ls_width",
+      "status": "pass",
+      "detail": "2000 fingers x 5 um = 10000 um, netlist 10000 um, L = 0.5 um"
+    },
+    {
+      "name": "drc_curated_ls_tile",
+      "status": "pass",
+      "detail": "clean_partial, 0 violations, 63 rules checked"
+    },
+    {
+      "name": "drc_pdk_ls_tile",
+      "status": "pass",
+      "detail": "coverage_unknown, 0 violations"
+    },
+    {
+      "name": "extract_ls_tile",
+      "status": "pass",
+      "detail": "50 devices, 3 nets"
+    },
+    {
+      "name": "lvs_ls_tile_match",
+      "status": "pass",
+      "detail": "match, 0 errors"
+    },
+    {
+      "name": "lvs_ls_tile_wrong_model",
+      "status": "pass",
+      "detail": "mismatch, 5 errors"
+    },
+    {
+      "name": "lvs_ls_tile_wrong_width",
+      "status": "pass",
+      "detail": "mismatch, 4 errors"
+    },
+    {
+      "name": "lvs_ls_tile_swapped_gate",
+      "status": "pass",
+      "detail": "mismatch, 3 errors"
+    },
+    {
+      "name": "lvs_ls_tile_wrong_body",
+      "status": "pass",
+      "detail": "mismatch, 3 errors"
+    },
+    {
+      "name": "drc_curated_ls_array",
+      "status": "pass",
+      "detail": "clean_partial, 0 violations, 101 rules checked"
+    },
+    {
+      "name": "drc_pdk_ls_array",
+      "status": "pass",
+      "detail": "coverage_unknown, 0 violations"
+    },
+    {
+      "name": "extract_ls_array",
+      "status": "pass",
+      "detail": "2000 devices, 3 nets"
+    },
+    {
+      "name": "lvs_ls_array_match",
+      "status": "pass",
+      "detail": "match, 0 errors"
+    },
+    {
+      "name": "lvs_ls_array_wrong_model",
+      "status": "pass",
+      "detail": "mismatch, 5 errors"
+    },
+    {
+      "name": "lvs_ls_array_wrong_width",
+      "status": "pass",
+      "detail": "mismatch, 4 errors"
+    },
+    {
+      "name": "lvs_ls_array_swapped_gate",
+      "status": "pass",
+      "detail": "mismatch, 3 errors"
+    },
+    {
+      "name": "lvs_ls_array_wrong_body",
+      "status": "pass",
+      "detail": "mismatch, 3 errors"
+    },
+    {
+      "name": "solver_known_answers",
+      "status": "pass",
+      "detail": "3 closed-form cases, worst 3.9e-06"
+    }
+  ],
+  "status": "pass"
+}

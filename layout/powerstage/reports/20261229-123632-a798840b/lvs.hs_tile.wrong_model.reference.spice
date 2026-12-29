@@ -1,0 +1,4 @@
+* derived from design/half_bridge/half_bridge.spice (body tied to source)
+.subckt hs_tile D G S
+X1 D G S S sky130_fd_pr__pfet_01v8 w=250 l=0.5
+.ends hs_tile
