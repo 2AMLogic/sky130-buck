@@ -1,0 +1,20 @@
+* device R_on at tt, 27 C, 3.3 V gate drive, |VDS| = 50 mV, source and body tied
+.lib "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice" tt
+.temp 27
+Vin vin 0 3.3
+Vhs_drawn d_hs_drawn 0 3.25
+Xhs_drawn d_hs_drawn 0 vin vin sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=5 nf=1 m=1
+Vhs_card d_hs_card 0 3.25
+Xhs_card d_hs_card 0 vin vin sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=100 nf=10 m=1
+Vls_drawn d_ls_drawn 0 0.05
+Xls_drawn d_ls_drawn vin 0 0 sky130_fd_pr__nfet_g5v0d10v5 L=0.5 W=5 nf=1 m=1
+Vls_card d_ls_card 0 0.05
+Xls_card d_ls_card vin 0 0 sky130_fd_pr__nfet_g5v0d10v5 L=0.5 W=100 nf=10 m=1
+.control
+op
+print i(vhs_drawn)
+print i(vhs_card)
+print i(vls_drawn)
+print i(vls_card)
+.endc
+.end

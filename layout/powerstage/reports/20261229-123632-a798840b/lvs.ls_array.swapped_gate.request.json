@@ -1,0 +1,21 @@
+{
+  "schema": "klt.lvs.request/1",
+  "engine": "klayout",
+  "portable_paths": true,
+  "layout": {
+    "file": "ls_array.gds",
+    "deck": "sky130",
+    "top": "ls_array"
+  },
+  "reference": {
+    "netlist": "lvs.ls_array.swapped_gate.reference.spice",
+    "top": "ls_array",
+    "form": "subckt-call",
+    "deck": "sky130"
+  },
+  "options": {
+    "anchor_top_level_pins": true,
+    "compare_mos_flavour": true,
+    "combine_devices": true
+  }
+}
