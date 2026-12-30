@@ -266,7 +266,7 @@ def startup_time(edges: list[float], period: float) -> float | None:
     """First rising edge from which every later period is within
     ``SETTLE_TOL`` of ``period``; ``None`` if the oscillation is not sustained
     to the end of the run."""
-    if len(edges) < 3 or T_STOP_S - edges[-1] > 1.5 * period:
+    if len(edges) < 3 or T_STOP_S - edges[-1] > (1 + SETTLE_TOL) * period:
         return None
     start = None
     for i in range(len(edges) - 2, -1, -1):
@@ -293,7 +293,8 @@ def measure(wave: dict[str, list[float]], vin: float) -> dict:
     t_start = startup_time(edges, period)
     out.update(f_hz=1 / period, period_spread=spread, t_startup_s=t_start)
     out["checks"]["startup_sustained"] = t_start is not None and t_start <= T_START_TIMEOUT_S
-    out["checks"]["settled"] = spread <= SETTLE_TOL
+    # A frequency is settled only if the clock also runs to the end of the trace.
+    out["checks"]["settled"] = spread <= SETTLE_TOL and t_start is not None
 
     i0, i1 = bisect.bisect_left(t, win[0]), bisect.bisect_right(t, win[-1])
     hi, lo = max(clk[i0:i1]), min(clk[i0:i1])
@@ -333,7 +334,7 @@ def measure(wave: dict[str, list[float]], vin: float) -> dict:
     out.update(
         ramp_peak_v=sum(peaks) / n, ramp_min_v=min(mins), ramp_swing_v=sum(swings) / n,
         ramp_swing_per_vin=sum(swings) / n / vin, ramp_slope_gain=sum(slope_t) / n / vin,
-        ramp_lin_err=max(lin), ramp_reset_s=max(resets) if resets else None,
+        ramp_lin_err=max(lin) if all(map(math.isfinite, lin)) else None, ramp_reset_s=max(resets) if resets else None,
         ramp_low_s=max(low) if low else None,
     )
     out["checks"]["ramp_reset"] = len(resets) == n
@@ -360,7 +361,8 @@ def terminals(measurements: dict[str, float], devices: list[dict]) -> dict:
                 row[pair] = [0.0, 0.0]
                 continue
             mn, mx = measurements.get(f"t{i}_{pair}_min"), measurements.get(f"t{i}_{pair}_max")
-            if mn is None or mx is None:
+            # A non-finite endpoint compares false with any window: no evidence.
+            if mn is None or mx is None or not (math.isfinite(mn) and math.isfinite(mx)):
                 missing += 1
                 continue
             row[pair] = [mn, mx]
@@ -481,8 +483,15 @@ def run_local(cases: list[dict], netlists: dict[str, str], workspace: Path,
 _MEAS_RE = re.compile(r"^\s*m_(t\d+_v[dgb]s_(?:min|max))\s*=\s*(\S+)", re.MULTILINE)
 
 
+def _meas_value(text: str) -> float:
+    try:
+        return float(text)
+    except ValueError:
+        return math.nan
+
+
 def terminal_results(log: str, netlist: str) -> dict:
-    meas = {k: float(v) for k, v in _MEAS_RE.findall(log)}
+    meas = {k: _meas_value(v) for k, v in _MEAS_RE.findall(log)}
     return terminals(meas, mos_devices(netlist))
 
 
@@ -637,7 +646,9 @@ def render(data: dict) -> str:
           f"{T_WINDOW_S * 1e6:g} us. CLK load {C_CLK_F * 1e15:g} fF, RAMP load {C_RAMP_F * 1e15:g} fF. "
           "Trim bits are ideal sources following VDDC.",
           f"- Startup rule: every period from the reported time to the end within {SETTLE_TOL:.0%} of the "
-          f"settled period, no later than {T_START_TIMEOUT_S * 1e6:g} us.", ""]
+          f"settled period, no later than {T_START_TIMEOUT_S * 1e6:g} us.",
+          "- Settled frequency: every whole period in the averaging window within that tolerance, and the "
+          "clock still running at the end of the run. Only settled frequencies are compared.", ""]
 
     L += ["## Trim sweep (27 degC, VIN 3.3 V, VDDC 1.8 V)", "",
           "| Section | f min (MHz) | f max (MHz) | distinct | largest sorted gap (kHz) | smallest gap (kHz) | "
@@ -758,7 +769,7 @@ def render(data: dict) -> str:
             L.append(head + "n/a | " * 9 + f"{', '.join(failed_checks(r))} |")
             continue
         L.append(head + f"{r['ramp_swing_v'] * 1e3:.1f} | {r['ramp_swing_per_vin']:.4f} | "
-                 f"{r['ramp_slope_gain']:.4f} | {r['ramp_lin_err'] * 100:.2f} | {r['ramp_min_v'] * 1e3:.1f} | "
+                 f"{r['ramp_slope_gain']:.4f} | {'n/a' if r['ramp_lin_err'] is None else format(r['ramp_lin_err'] * 100, '.2f')} | {r['ramp_min_v'] * 1e3:.1f} | "
                  f"{(r['ramp_reset_s'] or math.nan) * 1e9:.1f} | {(r['ramp_low_s'] or math.nan) * 1e9:.1f} | "
                  f"{(r['clk_width_s'] or math.nan) * 1e9:.1f} | "
                  f"{'FAIL' if r['t_startup_s'] is None else format(r['t_startup_s'] * 1e6, '.2f')} | "
@@ -942,7 +953,7 @@ def run(*, quick: bool = False, capacity_wait_s: int = 600, workdir: str | None 
             "netlist_sha256": hashlib.sha256(netlist.encode()).hexdigest(),
             "pdk": f"{pdk.variant} open_pdks {pdk.version}", "ngspice": ngspice, "jobs": jobs,
             "devices": devices, "selection": selection, "results": results}
-    (bundle / "results.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
+    (bundle / "results.json").write_text(json.dumps(data, separators=(",", ":"), allow_nan=False) + "\n")
     _bundle_archive(bundle, units_all)
     nominal = case("grid", "tt", 27.0, 3.3, selection["tt"]["selected"])["id"]
     if nominal in units_all and units_all[nominal]["wave"].is_file():

@@ -67,6 +67,26 @@ class ReductionTest(unittest.TestCase):
         r = osc.measure(synthetic(stop_at=8e-6), 3.3)
         self.assertFalse(r["checks"]["startup_sustained"])
 
+    def test_a_clock_that_stops_in_the_window_has_no_settled_frequency(self):
+        # Stopped 1.5 us before the end, and with one edge missing (1.33 periods).
+        for period, stop_at in ((500e-9, 8.51e-6), (600e-9, 9.3e-6)):
+            r = osc.measure(synthetic(period, stop_at=stop_at), 3.3)
+            self.assertAlmostEqual(r["f_hz"], 1 / period, delta=100)
+            self.assertIsNone(r["t_startup_s"])
+            self.assertFalse(r["checks"]["settled"])
+            self.assertIsNone(osc.settled_frequency(r | {"status": "pass"}))
+
+    def test_a_non_finite_extremum_leaves_only_that_pair_unavailable(self):
+        devices = [{"name": "XM1", "model": "pfet_g5v0d10v5", "d": "a", "g": "b", "s": "c", "b": "e"}]
+        for bad in ("nan", "-inf", "inf", "failed"):
+            log = "".join(f"m_t0_{p}_{m} = {bad if (p, m) == ('vds', 'min') else '-1.0'}\n"
+                          for p in ("vds", "vgs", "vbs") for m in ("min", "max"))
+            meas = {k: osc._meas_value(v) for k, v in osc._MEAS_RE.findall(log)}
+            r = osc.terminals(meas, devices)
+            self.assertEqual(r["missing"], 1)
+            self.assertEqual(sorted(r["rows"]["XM1"]), ["vbs", "vgs"])
+            json.dumps(r, allow_nan=False)
+
     def test_no_oscillation_fails_every_check(self):
         r = osc.measure(synthetic(stop_at=0.0), 3.3)
         self.assertIsNone(r["f_hz"])
