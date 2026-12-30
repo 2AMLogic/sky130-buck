@@ -10,6 +10,21 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-30
+
+- **PR #51**: Record the #42 oscillator and PWM ramp characterization across C-full
+- **Issue #42** (closed): Characterize the 2 MHz oscillator and PWM ramp across C-full
+
+### 2026-12-29
+
+- **PR #48**: Add gate drivers with level shift, dead-time interlock, VSSH rail and bench (#43)
+- **PR #49**: Add 2 MHz oscillator and PWM ramp with 5-bit trim, and its bench (#42)
+- **PR #47**: Power-switch tile and full-width arrays: R_on with metal included (#46)
+- **PR #41**: Feedforward type-III loop study and averaged vs ideal-switch load ramps (#40)
+- **Issue #43** (closed): Design the high-side and low-side gate drivers with level shift and dead time
+- **Issue #46** (closed): Draw a repeatable power-switch tile and measure on-resistance with metal included
+- **Issue #40** (closed): Complete type-III loop study with VIN-feedforward PWM ramp and matched averaged vs. ideal-switch 1 A/us load-ramp comparison
+
 ### 2026-12-28
 
 - **PR #37**: Share the non-finite JSON constant hook between limits and testbench manifests
