@@ -3,7 +3,7 @@
 Backlog snapshot from GitHub issue and pull request labels, maintained by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-29T00:43:58Z (snapshot; compare against live labels)_
+_Generated: 2026-12-30T01:12:55Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -20,7 +20,8 @@ _None._
 
 `loom:important`; taken before unlabelled work.
 
-_None._
+- **#42**: Characterize the 2 MHz oscillator and PWM ramp across C-full
+- **#45**: Revise the gate-drive rail clamp to remove the DC overshoot and cut its ripple *(held)*
 
 ## Ready
 
@@ -32,19 +33,20 @@ _None._
 
 `loom:issue` issues an open linked PR already holds — native admission would refuse them (`OPEN_PR`); listed with the PR and its stage, not counted above.
 
-_None._
+- **#44**: Design the high-side current-limit sense and comparator — open PR #50 (held)
 
 ## In Progress
 
 Issues currently being built (`loom:building`).
 
-_None._
+- **#42**: Characterize the 2 MHz oscillator and PWM ramp across C-full
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-_None._
+- **#50**: Add high-side current-limit sense and comparator (partial characterization, #44) *(held)*
+- **#51**: Record the #42 oscillator and PWM ramp characterization across C-full
 
 ## Approved (Awaiting Merge)
 
@@ -56,11 +58,14 @@ _None._
 
 Issues carrying `loom:curated`.
 
-_None._
+- **#42**: Characterize the 2 MHz oscillator and PWM ramp across C-full *(curated)*
+- **#44**: Design the high-side current-limit sense and comparator *(curated)*
+- **#45**: Revise the gate-drive rail clamp to remove the DC overshoot and cut its ripple *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
 - **#38**: Share the graded point conversion for power-stage and error-amplifier records *(hermit)*
+- **#52**: Reuse the shared wrdata reader for oscillator waveforms *(hermit)*
 
 ## Epics
 
@@ -72,13 +77,13 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 0 |
 | Very important | 0 |
-| Important | 0 |
+| Important | 2 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 0 |
+| In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 2 |
-| PRs awaiting review | 0 |
+| PRs awaiting review | 2 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 0 |
-| Architect / Hermit proposals | 1 |
+| Curated | 3 |
+| Architect / Hermit proposals | 2 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
