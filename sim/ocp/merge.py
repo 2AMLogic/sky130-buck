@@ -151,17 +151,19 @@ def requested_draws(work: Path, tag: str) -> int:
 
 
 def from_workspaces(first: str, static: str, mc: str) -> str:
-    reports, logs = {}, {}
-    reports["points"], logs = load(Path(first) / "ocp-out", "points")
-    commands = ["python3 sim/ocp/run_ocp.py"]
+    first_work = Path(first)
+    first_report, logs = load(first_work / "ocp-out", "points")
+    draws = requested_draws(first_work, "ocp")
     for unit, entry in logs.items():
         if unit.startswith("mc-"):
             entry["requested"] = draws
+
+    reports = {"points": first_report}
+    commands = ["python3 sim/ocp/run_ocp.py"]
     if static != "-":
         reports["static-supplement"], extra = load(Path(static) / "static-out", "static-supplement")
         adopt(logs, extra)
         commands.append("python3 sim/ocp/supplement.py static <first workspace>")
-    draws = requested_draws(Path(first), "ocp")
     if mc != "-":
         reports["mismatch"], extra = load(Path(mc) / "mc-out", "mismatch")
         retry = requested_draws(Path(mc), "mc")
@@ -169,9 +171,9 @@ def from_workspaces(first: str, static: str, mc: str) -> str:
         commands.append("python3 sim/ocp/supplement.py mc <first workspace>")
     commands.append(f"python3 sim/ocp/merge.py <first workspace> {'<static>' if static != '-' else '-'} "
                     f"{'<mc>' if mc != '-' else '-'}")
-    files = {n: (Path(first) / "ocp" / n).read_text() for n in NETLISTS}
+    files = {n: (first_work / "ocp" / n).read_text() for n in NETLISTS}
     # the first run reserved its bundle, holding the prediction, under the workspace's record id
-    planted = r.EXPERIMENT / "corners" / "-".join(Path(first).name.split("-")[1:4]) / "planted-prediction.json"
+    planted = r.EXPERIMENT / "corners" / "-".join(first_work.name.split("-")[1:4]) / "planted-prediction.json"
     return build(reports, logs, files, planted, draws, commands,
                  published(reports["points"]["environment"]["remote"]["job_id"]))
 

@@ -6,6 +6,7 @@ import contextlib
 import gzip
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -125,6 +126,39 @@ class OcpBenchTest(unittest.TestCase):
                 request = {"decks": [{"id": "mc-tt_27c_3p3v", "deck": f"{tag}.spice"}]}
                 (work / f"{tag}.request.json").write_text(json.dumps(request))
                 self.assertEqual(merge.requested_draws(work, tag), count)
+
+    def test_merge_workspace_with_archived_first_job_report(self):
+        with scratch_experiment() as (tmp, experiment):
+            work = experiment / f"ocp-{FIRST.name}-replay"
+            out = work / "ocp-out"
+            out.mkdir(parents=True)
+            report_text = gzip.decompress((FIRST / "klt-sim-report-points.json.gz").read_bytes())
+            (out / "report.json").write_bytes(report_text)
+            for unit, (kind, point_id) in merge.unit_ids().items():
+                log = FIRST / "logs" / f"{kind}-{point_id}.log.gz"
+                (out / unit).mkdir()
+                (out / unit / "stdout.bin").write_bytes(gzip.decompress(log.read_bytes()))
+
+            shutil.copytree(FIRST / "frozen", work / "ocp")
+            draws = 7
+            decks = []
+            for point in merge.CELLS:
+                unit = f"mc-{run_ocp.point_id(*point)}"
+                path = f"ocp/{unit}.spice"
+                deck = run_ocp.mc_deck(*point, ("half_bridge_mm.spice", "ocp.spice"), draws, 1000)
+                (work / path).write_text(deck)
+                decks.append({"id": unit, "deck": path})
+            (work / "ocp.request.json").write_text(json.dumps({"decks": decks}))
+
+            with mock.patch.dict(os.environ, PATH=tmp):
+                rid = merge.from_workspaces(str(work), "-", "-")
+            data = json.loads((experiment / "corners" / rid / "results.json").read_text())
+            self.assertEqual((experiment / "records" / "LATEST").read_text().strip(), rid)
+        self.assertEqual(sum(p["static"]["i_trip_a"] is not None for p in data["points"]), 32)
+        self.assertEqual(len(data["mismatch"]), 9)
+        for deck in decks:
+            self.assertEqual(data["log_sources"][deck["id"]],
+                             {"job": "points", "status": "error", "requested": draws})
 
     def test_klt_version_preserves_successful_output(self):
         with mock.patch.object(ocp_record.subprocess, "check_output", return_value="klt 0.10.10\n"):
