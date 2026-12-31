@@ -764,7 +764,8 @@ def run_batches(args, work) -> int:
     reports = {tag: done[tag][1] for tag in groups}
     logs = {unit: [entry] for tag in groups for unit, entry in done[tag][0].items()}
 
-    commands = [f"python3 sim/ocp/run_ocp.py --draws {args.draws} --wait {args.wait}"]
+    commands = [f"python3 sim/ocp/run_ocp.py --workdir <workspace> --draws {args.draws} --wait {args.wait} "
+                f"--max-in-flight {args.max_in_flight}"]
     rid = build(reports, logs, files, pred_path, commands, supersedes=None)
     print(f"record {rid} (workspace {work})")
     return 0

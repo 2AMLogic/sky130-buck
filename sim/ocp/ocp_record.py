@@ -219,6 +219,42 @@ def point_result(p, sources: list[dict], flavors: dict, expected: dict) -> dict:
     return result
 
 
+def extrema_rows(grid, logs: dict) -> list[tuple]:
+    """Every measured signed extremum, in window or not: one row per point,
+    source job, stress case and terminal pair (or SW node)."""
+    rows = {}
+    for p in grid:
+        for source in logs["pt-" + r.point_id(*p)]:
+            for key, value in r.values(source["log"]).items():
+                if not key.startswith("s__"):
+                    continue
+                part = key.split("__")
+                if len(part) == 3:  # s__<case>__swmin / swmax
+                    case, inst, device, pair, end = part[1], "sw", "SW node", "sw", part[2][2:]
+                else:
+                    (inst, case), device, pair, end = part[1].split("_", 1), part[2], part[3], part[4]
+                row = (*p, source["job"], case, inst, device, pair)
+                rows.setdefault(row, {})[end] = value
+    return [(*row, ends.get("min"), ends.get("max")) for row, ends in rows.items()]
+
+
+def write_extrema(path: Path, rows: list[tuple]) -> None:
+    lines = ["corner,temp_c,vin_v,source_job,case,instance,device,pair,min_v,max_v"]
+    lines += [",".join("" if x is None else str(x) for x in row) for row in rows]
+    path.write_bytes(gzip.compress(("\n".join(lines) + "\n").encode(), mtime=0))
+
+
+def sw_summary(rows: list[tuple]) -> list[str]:
+    out = [f"SW extrema over the measured points (window {r.SW_WINDOW[0]:g} to {r.SW_WINDOW[1]:g} V). Every "
+           "point's signed minimum and maximum for each terminal pair and SW, in window or not, is in "
+           "`extrema.csv.gz` in the bundle.", "",
+           "| stress case | SW minimum V (range over points) | SW maximum V (range over points) |", "|---|---|---|"]
+    for case, label in STRESS_CASES.items():
+        sw = [row for row in rows if row[4] == case and row[5] == "sw"]
+        out.append(f"| {label} | {_rng([row[8] for row in sw])} | {_rng([row[9] for row in sw])} |")
+    return out
+
+
 def write(record_id, bundle, git, pins, grid, cells, logs, reports, files,
           commands=None, supersedes=None) -> None:
     verified_decks = check_sources(reports, logs, pins, files)
@@ -313,6 +349,9 @@ def write(record_id, bundle, git, pins, grid, cells, logs, reports, files,
     for script in scripts:
         (processing / script.name).write_bytes(script.read_bytes())
 
+    rows = extrema_rows(grid, logs)
+    write_extrema(bundle / "extrema.csv.gz", rows)
+
     exc = aggregate_excursions(points)
     data = {"record_id": record_id, "written_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(),
             "git": git, "klt": _klt_version(), "environments": envs,
@@ -326,7 +365,7 @@ def write(record_id, bundle, git, pins, grid, cells, logs, reports, files,
 
     records = r.EXPERIMENT / "records"
     records.mkdir(exist_ok=True)
-    summary = render(data, flavors)
+    summary = render(data, flavors, sw_summary(rows))
     pointer = records / f".{record_id}.latest"
     pointer.write_text(record_id + "\n")
     finalize_bundle(bundle)
@@ -369,7 +408,7 @@ def stress_summary(points: list[dict]) -> list[str]:
     return [*out, "", cap]
 
 
-def render(d: dict, flavors: dict) -> str:
+def render(d: dict, flavors: dict, sw: list[str]) -> str:
     rid, pts = d["record_id"], d["points"]
     st = [p["static"] for p in pts]
     trips = [s["i_trip_a"] for s in st]
@@ -527,7 +566,7 @@ def render(d: dict, flavors: dict) -> str:
             f"instances within each job), and those within {r.MARGINAL_V * 1000:.0f} mV are flagged `marginal`: observed, but "
             "not convergence-checked. A duration of `--` is unknown: the time past the limit itself was not "
             f"measured. The `+{r.MARGINAL_V * 1000:.0f} mV` column is time past the limit plus that allowance, "
-            "a lower bound only. The frozen netlists use 5 V devices.", "", *stress_summary(pts)]
+            "a lower bound only. The frozen netlists use 5 V devices.", "", *stress_summary(pts), "", *sw]
     over = []
     for e in d["excursions"]:
         if e["pair"] == "sw":

@@ -616,6 +616,9 @@ class OcpBenchTest(unittest.TestCase):
                 rid = merge.from_workspaces(str(work), "-", "-")
             data = json.loads((experiment / "corners" / rid / "results.json").read_text())
             self.assertEqual((experiment / "records" / "LATEST").read_text().strip(), rid)
+            rows = gzip.decompress((experiment / "corners" / rid / "extrema.csv.gz").read_bytes()).decode().splitlines()
+            self.assertTrue(any(",st,sw,SW node,sw," in row for row in rows))
+            self.assertTrue(any(",a20,xo,xm_nana,vgs," in row for row in rows))
         self.assertEqual(sum(p["static"]["i_trip_a"] is not None for p in data["points"]), 32)
         self.assertEqual(len(data["mismatch"]), 9)
         for point in merge.CELLS:
