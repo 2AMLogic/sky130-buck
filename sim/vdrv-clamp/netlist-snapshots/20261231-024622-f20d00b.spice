@@ -1,0 +1,53 @@
+* Frozen netlist snapshot for record 20261231-024622-f20d00b
+* sha256     : 6774c0d343584d1d37e8c49f91269f8863c9d7433fd8e82099c9f45799a1097c
+* This is a verbatim copy taken at record time. Do not edit.
+** klt-netlist-inputs: {"pdk_variant": "sky130A", "rcfile": "xschemrc", "xschem_version": "3.4.7"}
+** sch_path: design/vdrv_clamp.sch
+.subckt vdrv_clamp VDRV VREF VIN VGND
+*.opin VDRV
+*.ipin VREF
+*.ipin VIN
+*.iopin VGND
+XR_BIAS NB VIN VGND sky130_fd_pr__res_xhigh_po W=0.35 L=4000 mult=1 m=1
+XM_BIASN1 NB NB VGND VGND sky130_fd_pr__nfet_g5v0d10v5 L=1 W=4 nf=1 ad=1.16 as=1.16 pd=8.58 ps=8.58 nrd=0.0725 nrs=0.0725 sa=0
++ sb=0 sd=0 mult=1 m=1
+XM_BIASN2 BIASP NB VGND VGND sky130_fd_pr__nfet_g5v0d10v5 L=1 W=4 nf=1 ad=1.16 as=1.16 pd=8.58 ps=8.58 nrd=0.0725 nrs=0.0725 sa=0
++ sb=0 sd=0 mult=1 m=1
+XM_BIASP1 BIASP BIASP VIN VIN sky130_fd_pr__pfet_g5v0d10v5 L=1 W=10 nf=2 ad=1.45 as=2.9 pd=10.58 ps=21.16 nrd=0.029 nrs=0.029 sa=0
++ sb=0 sd=0 mult=1 m=1
+XM_TAIL EA_TAIL BIASP VIN VIN sky130_fd_pr__pfet_g5v0d10v5 L=2 W=40 nf=8 ad=5.8 as=7.25 pd=42.32 ps=52.9 nrd=0.00725 nrs=0.00725
++ sa=0 sb=0 sd=0 mult=1 m=1
+XM_IN1 EA_D1 FB EA_TAIL VIN sky130_fd_pr__pfet_g5v0d10v5 L=2 W=10 nf=2 ad=1.45 as=2.9 pd=10.58 ps=21.16 nrd=0.029 nrs=0.029 sa=0
++ sb=0 sd=0 mult=1 m=1
+XM_IN2 EA_D2 VREF EA_TAIL VIN sky130_fd_pr__pfet_g5v0d10v5 L=2 W=10 nf=2 ad=1.45 as=2.9 pd=10.58 ps=21.16 nrd=0.029 nrs=0.029 sa=0
++ sb=0 sd=0 mult=1 m=1
+XM_MIR1 EA_D1 EA_D1 VGND VGND sky130_fd_pr__nfet_g5v0d10v5 L=4 W=10 nf=2 ad=1.45 as=2.9 pd=10.58 ps=21.16 nrd=0.029 nrs=0.029 sa=0
++ sb=0 sd=0 mult=1 m=1
+XM_MIR3 EA_D2 EA_D2 VGND VGND sky130_fd_pr__nfet_g5v0d10v5 L=4 W=10 nf=2 ad=1.45 as=2.9 pd=10.58 ps=21.16 nrd=0.029 nrs=0.029 sa=0
++ sb=0 sd=0 mult=1 m=1
+XM_MIR2 EA_SINK EA_D1 VGND VGND sky130_fd_pr__nfet_g5v0d10v5 L=4 W=10 nf=2 ad=1.45 as=2.9 pd=10.58 ps=21.16 nrd=0.029 nrs=0.029
++ sa=0 sb=0 sd=0 mult=1 m=1
+XM_MIR4 PB EA_D2 VGND VGND sky130_fd_pr__nfet_g5v0d10v5 L=4 W=10 nf=2 ad=1.45 as=2.9 pd=10.58 ps=21.16 nrd=0.029 nrs=0.029 sa=0
++ sb=0 sd=0 mult=1 m=1
+XM_MIRP1 PB PB VIN VIN sky130_fd_pr__pfet_g5v0d10v5 L=4 W=20 nf=4 ad=2.9 as=4.35 pd=21.16 ps=31.74 nrd=0.0145 nrs=0.0145 sa=0 sb=0
++ sd=0 mult=1 m=1
+XM_MIRP2 EA_OUT PB VIN VIN sky130_fd_pr__pfet_g5v0d10v5 L=4 W=20 nf=4 ad=2.9 as=4.35 pd=21.16 ps=31.74 nrd=0.0145 nrs=0.0145 sa=0
++ sb=0 sd=0 mult=1 m=1
+XM_EAPD EA_SINK NB VGND VGND sky130_fd_pr__nfet_g5v0d10v5 L=8 W=0.42 nf=1 ad=0.1218 as=0.1218 pd=1.42 ps=1.42 nrd=0.69047619047619
++ nrs=0.69047619047619 sa=0 sb=0 sd=0 mult=1 m=1
+XM_PASS VDRV EA_OUT VIN VIN sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=100 nf=25 ad=15.08 as=15.08 pd=111.54 ps=111.54 nrd=0.0029
++ nrs=0.0029 sa=0 sb=0 sd=0 mult=10 m=10
+XR_FA FB VDRV VGND sky130_fd_pr__res_high_po W=0.35 L=14680 mult=1 m=1
+XR_FB VGND FB VGND sky130_fd_pr__res_high_po W=0.35 L=4760 mult=1 m=1
+XC_VDRV VDRV VGND sky130_fd_pr__cap_mim_m3_1 W=50 L=50 MF=80 m=80
+XR_PULL EA_OUT VIN VGND sky130_fd_pr__res_xhigh_po W=0.35 L=5600 mult=1 m=1
+XR_SINK EA_SINK EA_OUT VGND sky130_fd_pr__res_xhigh_po W=0.35 L=560 mult=1 m=1
+XR_ZERO COMP EA_OUT VGND sky130_fd_pr__res_high_po W=0.35 L=275 mult=1 m=1
+XC_COMP VDRV COMP sky130_fd_pr__cap_mim_m3_1 W=40 L=50 MF=2 m=2
+XC_FF VDRV FB sky130_fd_pr__cap_mim_m3_1 W=35 L=40 MF=1 m=1
+.ends
+* ---- testbench stimulus (sim/harness/vdrv.py) --------------------
+Vvin vin 0 pwl(0 3 1.5e-06 3 {t_ramp0 + (vstep_to - vstep_from)/vslew} {vstep_to} 6.5e-06 {vstep_to})
+Xdut vdrv vref vin 0 vdrv_clamp
+Vref vref 0 1.2
+B_hsl vhs_lo 0 V = v(vin) - v(vdrv)

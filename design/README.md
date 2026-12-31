@@ -264,8 +264,18 @@ leg supplies phase lead. Together the three capacitors occupy 0.2054 mm²
 of plate area, 31.6% of the proposed 0.65 mm² total macro budget, before
 spacing, contacts or routing. The fixture supplies no external rail capacitor.
 
-**Characterization status.** The matched before-and-after grids are pending.
-The records below describe the earlier clamp. The candidate has no spec claim.
+**Results.** Matched grids and per-point tables are in the
+[record index](../sim/vdrv-clamp/records/README.md). No spec row is claimed.
+
+- No-load rail at most 4.901 V and IQ at most 1.74 µA over 60 points.
+- Ripple at `VIN` 5.5 V falls from 2.54–2.73 to 0.67–0.70 V p-p (both
+  charges) and from 0.89–1.36 to 0.22–0.32 V p-p (LS).
+- No non-positive loop margin was observed. The smallest are 32° and 4.0 dB
+  (0.70 mA, 5.5 V), below the bench's 45° / 6 dB screen.
+
+Open trade-offs: start-up is much slower (about 139 µs to 4.8 V in one
+unrecorded probe), `XM_IN1` `VGS` goes positive by up to 1.09 V during ramps,
+and at no load the rail stays at 5.5 V after a fast line step.
 
 ### Issue #25 design and measurements
 

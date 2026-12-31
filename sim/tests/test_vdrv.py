@@ -20,7 +20,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness import buck, cli, runner, vdrv, vdrv_compare, vdrv_events, vdrv_margins
+from harness import buck, cli, runner, vdrv, vdrv_compare, vdrv_events, vdrv_margins, vdrv_ramps
 from harness.corners import PvtPoint
 from harness.pdk import Pdk
 from harness.report import analyze_results, matrix_conformance
@@ -650,6 +650,33 @@ class RampRecordTests(unittest.TestCase):
                                          rel_tol=1e-6, abs_tol=1e-15), row)
             if row["point"] == "tt_-40c_5.00v" and threshold == 5.0:
                 self.assertAlmostEqual(float(row["sampled_peak_excess_v"]), -5.346e-6, delta=1e-9)
+
+
+class CandidateRecordTests(unittest.TestCase):
+    """The issue #45 summaries reproduce from the retained bundles."""
+
+    bundles = vdrv.EXPERIMENT_DIR / "corners"
+    records = vdrv.EXPERIMENT_DIR / "records"
+
+    def assert_reproduces(self, name, write, *args):
+        output = io.StringIO()
+        write(*args, output)
+        self.assertEqual(output.getvalue(), (self.records / name).read_text(), name)
+
+    def test_comparisons_and_margins(self):
+        for slug, record in (("rail-dc", "024402"), ("rail-pulse", "024614"),
+                             ("rail-pulse-ls", "024616")):
+            self.assert_reproduces(f"{slug}-compare-20261231.csv", vdrv_compare.write_csv,
+                                   self.bundles / f"20261231-{record}-f20d00b")
+        for label, record in (("baseline", "024641"), ("revised", "024638")):
+            self.assert_reproduces(f"loop-margins-{label}-20261231.csv", vdrv_margins.write_csv,
+                                   self.bundles / f"20261231-{record}-f20d00b")
+
+    def test_ramp_summary(self):
+        ids = ("024632", "024619", "024635", "024625", "024622", "024629")
+        self.assert_reproduces("ramps-20261231.csv", vdrv_ramps.write_csv,
+                               [self.bundles / f"20261231-{i}-f20d00b" for i in ids])
+
 
 if __name__ == "__main__":
     unittest.main()
