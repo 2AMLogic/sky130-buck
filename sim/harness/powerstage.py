@@ -751,7 +751,7 @@ def run_powerstage(
     # The generic core's matrix check expects the nominal supply +/- 10 % (4.5 V
     # here); the buck's mandated matrix is C-full (spec 0.1), which this grid
     # covers completely, so the subset line carries that as its justification.
-    record = build_record(tb, pdk, points, _as_point_results(results, raw), ngspice, SIM_DIR.parent,
+    record = build_record(tb, pdk, points, buck.graded_point_results(results, raw), ngspice, SIM_DIR.parent,
                           record_id, started.isoformat(), wall, claim=tb.claim, supersedes="",
                           subset_reason=MATRIX_JUSTIFICATION, git=git, toolchain=toolchain,
                           evidence_dir=bundle)
@@ -780,20 +780,6 @@ def run_powerstage(
         return 1
     finalize_bundle(bundle)
     return rc
-
-
-def _as_point_results(results: list[dict], raw: list[PointResult]) -> list[PointResult]:
-    """The graded measurements back on the PointResults build_record reads."""
-    by_id = {r.point.corner_id: r for r in raw}
-    out = []
-    for r in results:
-        base = by_id.get(r["point"]["corner_id"])
-        if base is None:
-            continue
-        out.append(PointResult(point=base.point, status=r["status"], measurements=dict(r["measurements"]),
-                               seconds=base.seconds, deck=base.deck, log=base.log,
-                               deck_path=base.deck_path, log_path=base.log_path, message=r["reason"] or ""))
-    return out
 
 
 def _write_record(record: dict, experiment_dir: Path, bundle: Path | None):

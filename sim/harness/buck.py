@@ -42,6 +42,7 @@ import math
 import shutil
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 from . import buckmeas, stressmeas
@@ -57,6 +58,7 @@ from .corners import (
 from .pdk import Pdk, PdkConfigError, PdkNotFound, find_pdk
 from .runner import (
     NgspiceMissing,
+    PointResult,
     absolute_path,
     ngspice_version,
     run_point,
@@ -518,6 +520,20 @@ def _result(
         "detail": detail,
         "pass": status == "ok" and bool(checks) and all(c["pass"] for c in checks.values()),
     }
+
+
+def graded_point_results(results: list[dict], raw: list[PointResult]) -> list[PointResult]:
+    """Pair graded rows, in order, with the last raw run for each matching corner."""
+    by_id = {run.point.corner_id: run for run in raw}
+    graded = []
+    for row in results:
+        run = by_id.get(row["point"]["corner_id"])
+        if run is not None:
+            graded.append(replace(
+                run, status=row["status"], measurements=dict(row["measurements"]),
+                message=row["reason"] or "", missing=[],
+            ))
+    return graded
 
 
 def smoke_limits(limits: dict) -> dict[str, dict[str, float]]:
