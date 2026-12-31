@@ -455,6 +455,31 @@ def _batch_deck(deck: str, pdk: Pdk, names: dict[str, str]) -> str:
     return "\n".join(out) + "\n"
 
 
+def submit_klt_sim(decks: list[dict], variant: str, request_path: Path, outdir: Path, report_path: Path,
+                   capacity_wait_s: int, error: type[Exception], on_stderr=None) -> dict:
+    """The fleet submission every batch-deck bench shares: write the ``decks``
+    request, run ``klt sim`` and return the report it prints. Exits 3 and 4
+    still carry a report, which the caller collects unit by unit; any other
+    nonzero exit raises ``error`` with the tail of the transcript."""
+    request = {
+        "backend": "batch",
+        "models": {"pdk": variant},
+        "decks": decks,
+        "options": {"ngspice_init": list(NGSPICE_INIT), "require_pdk_match": True},
+        "batch": {"capacity_wait_s": int(capacity_wait_s)},
+    }
+    request_path.write_text(json.dumps(request, indent=2) + "\n")
+    argv = ["klt", "sim", str(request_path), "--backend", "batch", "--format", "json",
+            "--wait-for-capacity", str(capacity_wait_s), "-o", str(outdir), "--report-out", str(report_path)]
+    proc = subprocess.run(argv, capture_output=True, text=True, check=False)
+    transcript = proc.stdout + "\n" + proc.stderr
+    if on_stderr is not None:
+        on_stderr(transcript)
+    if proc.returncode not in (0, 3, 4):
+        raise error(f"klt sim exited {proc.returncode} without a report:\n{transcript.strip()[-4000:]}")
+    return json.loads(proc.stdout)
+
+
 def submit_batch(tb, pdk, points, bundle: Path, workspace: Path, capacity_wait_s: int,
                  on_stderr=None) -> tuple[list[PointResult], dict]:
     """Run every point's deck on the fleet through ``klt sim`` (a ``decks``
@@ -479,26 +504,9 @@ def submit_batch(tb, pdk, points, bundle: Path, workspace: Path, capacity_wait_s
         decks.append({"id": point.corner_id, "deck": f"decks/{name}", "outputs": [WAVE_FILENAME],
                       "timeout_s": max(1, 3480 // len(points))})
         decks_by_id[point.corner_id] = text
-    request = {
-        "backend": "batch",
-        "models": {"pdk": pdk.variant},
-        "decks": decks,
-        "options": {"ngspice_init": list(NGSPICE_INIT), "require_pdk_match": True},
-        "batch": {"capacity_wait_s": int(capacity_wait_s)},
-    }
-    request_path = workspace / "powerstage.request.json"
-    request_path.write_text(json.dumps(request, indent=2) + "\n")
     outdir = workspace / "klt-sim"
-    report_path = bundle / "klt-sim-report.json"
-    argv = ["klt", "sim", str(request_path), "--backend", "batch", "--format", "json",
-            "--wait-for-capacity", str(capacity_wait_s), "-o", str(outdir), "--report-out", str(report_path)]
-    proc = subprocess.run(argv, capture_output=True, text=True, check=False)
-    transcript = proc.stdout + "\n" + proc.stderr
-    if on_stderr is not None:
-        on_stderr(transcript)
-    if proc.returncode not in (0, 3, 4):
-        raise BenchError(f"klt sim exited {proc.returncode} without a report:\n{transcript.strip()[-4000:]}")
-    report = json.loads(proc.stdout)
+    report = submit_klt_sim(decks, pdk.variant, workspace / "powerstage.request.json", outdir,
+                            bundle / "klt-sim-report.json", capacity_wait_s, BenchError, on_stderr)
     results = []
     for unit in report.get("units", []):
         point = next(p for p in points if p.corner_id == unit["id"])
