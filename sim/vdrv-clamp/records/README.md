@@ -1,20 +1,20 @@
-# VDRV clamp records (issue #25)
+# VDRV clamp records
 
 Append-only records of `design/vdrv_clamp.sch` over the block's C-full grid,
 written by `python3 -m harness.cli vdrv <experiment>` (`sim/harness/vdrv.py`;
 the grid runs on the batch fleet unless `--backend local`).
-Each current run checks every clamp MOSFET against the spec §0.6 device
+Each DC, pulse and ramp run checks every clamp MOSFET against the spec §0.6 device
 windows and checks the rail against `vdrv.rail_checks()`. A completed run
 can report `fail` when the simulated circuit exceeds a limit. The design
 note gives the circuit and loading assumptions. [Design note](../../../design/README.md)
 
-All benches use an ideal 1.20 V `VREF`. Each frozen fragment contains the
-committed DUT netlist verbatim and the stimulus. The current records use
+All benches use an ideal 1.20 V `VREF`. The DC, pulse and ramp fragments contain the
+corresponding DUT netlist verbatim and the stimulus. The issue #25 records use
 the four-pin clamp with `VGND` tied to bench ground. The 1 ns companions
 ran on the fleet. The 0.5 ns and 0.25 ns ramps used local ngspice 47,
 the same pinned sky130A PDK and `sim/spiceinit`.
 
-| Experiment | Record (current) | Grid | Headline |
+| Experiment | Record (issue #25 baseline) | Grid | Headline |
 |---|---|---|---|
 | `rail-dc` | [20261228-204827-9a9fc9a](20261228-204827-9a9fc9a.md) | 60 | No-load rail equals `VIN` at 3.0 and 3.3 V. **Misses the 5.0 V target at all 15 points at `VIN` 5.5 V**: 5.0025 to 5.0275 V (max `fs`/125 °C). Quiescent current 3.0 to 12.7 µA, over the 2 µA remainder at every point. |
 | `rail-pulse` | [20261228-205044-576b50f](20261228-205044-576b50f.md) | 60 | Both charges at 2 MHz. At `VIN` 3.0 V the rail spans 2.702 to 3.000 V. At 5.5 V it spans 2.767 to 5.499991 V, with 2.536 to 2.732 V peak to peak. |
@@ -25,6 +25,193 @@ the same pinned sky130A PDK and `sim/spiceinit`.
 Each Summary gives the min, max and mean over the grid. The pulse records
 also include a Points table. The raw ngspice logs and composed decks for
 all records are under `corners/<record-id>/`.
+
+To compare a revised DC or pulse bundle with its matched issue #25 baseline,
+run `python3 -m harness.vdrv_compare vdrv-clamp/corners/<id>` from `sim/`.
+The CSV includes per-point before, after and signed change. It reports DC
+draw relative to the 2 µA remainder, or pulse minimum, loaded peak, ripple
+and both voltage threshold flags. It checks the stimulus, corner set,
+charges and observation windows before comparing measurements.
+
+## Issue #45 revised clamp: matched results
+
+All records below ran on the batch fleet at commit `f20d00b`, DUT SHA-256
+`b573c020…e6`, over the same grids, stimuli and windows as the issue #25
+baseline. These observations claim no spec row.
+
+| Experiment | Revised record | Grid |
+|---|---|---|
+| `rail-dc` | [20261231-024402-f20d00b](20261231-024402-f20d00b.md) | 60 |
+| `rail-pulse` | [20261231-024614-f20d00b](20261231-024614-f20d00b.md) | 60 |
+| `rail-pulse-ls` | [20261231-024616-f20d00b](20261231-024616-f20d00b.md) | 30 |
+| `vin-startup` 1 / 0.5 / 0.25 ns | [coarse](20261231-024632-f20d00b.md), [middle](20261231-024619-f20d00b.md), [fine](20261231-024635-f20d00b.md) | 60 each |
+| `vin-step` 1 / 0.5 / 0.25 ns | [coarse](20261231-024625-f20d00b.md), [middle](20261231-024622-f20d00b.md), [fine](20261231-024629-f20d00b.md) | 15 each |
+| `loop-ac-baseline` (issue #25 DUT) | [20261231-024641-f20d00b](20261231-024641-f20d00b.md) | 60 |
+| `loop-ac` (revised DUT) | [20261231-024638-f20d00b](20261231-024638-f20d00b.md) | 60 |
+
+Per-point tables, each reproduced by a test in `sim/tests/test_vdrv.py`:
+[DC](rail-dc-compare-20261231.csv), [both charges](rail-pulse-compare-20261231.csv),
+[LS charge](rail-pulse-ls-compare-20261231.csv),
+[ramps](ramps-20261231.csv) (`python3 -m harness.vdrv_ramps` on the three
+start-up then three line-step bundles, coarse to fine),
+[baseline margins](loop-margins-baseline-20261231.csv) and
+[revised margins](loop-margins-revised-20261231.csv).
+
+### DC rail and quiescent current
+
+Ranges over the 15 process and temperature points at each `VIN`.
+
+| `VIN` | Rail before (V) | Rail after (V) | IQ before (µA) | IQ after (µA) |
+|---|---|---|---|---|
+| 3.0 V | 3.000 | 3.000 | 3.00 to 3.55 | 0.50 to 0.56 |
+| 3.3 V | 3.300 | 3.300 | 3.45 to 4.02 | 0.56 to 0.64 |
+| 5.0 V | 4.997 to 5.000 | 4.883 to 4.901 | 9.09 to 10.51 | 1.16 to 1.45 |
+| 5.5 V | 5.002 to 5.028 | 4.883 to 4.900 | 10.74 to 12.72 | 1.37 to 1.74 |
+
+All 60 points are at or below 5.0 V and inside the 2 µA remainder (at least
+0.26 µA spare). The cost is up to 0.12 V of gate drive at `VIN` 5.0 V.
+
+### Rail under the pulsed load
+
+| Case, `VIN` 5.5 V | Before (V p-p) | After (V p-p) | Minimum rail after (V) | Loaded peak after (V) |
+|---|---|---|---|---|
+| Both charges | 2.536 to 2.732 | 0.665 to 0.702 | 4.045 to 4.236 | 4.884 to 4.901 |
+| LS charge | 0.893 to 1.358 | 0.216 to 0.318 | 4.396 to 4.653 | 4.883 to 4.900 |
+
+No loaded peak exceeds 5.0 V or 5.5 V at any point. At low `VIN` no minimum
+gets worse (both charges: up 20 to 86 mV at 3.0 V). The LS minimum is 45 to
+72 mV **worse** at the five 125 °C/5.5 V points.
+
+### Loop response
+
+Loads of 0, 0.16 and 0.70 mA stand for no load, the mean LS-only current and
+the mean combined current (see "Issue #45 loop measurement" below). Neither
+DUT has a non-positive margin at any sampled crossing. The table gives the
+smallest margin over the 15 points. "none" means `|T|` stays below 1 across
+the sweep, so phase margin is undefined. That is every point at `VIN` 3.0 and
+3.3 V (dropout, where the loop is not regulating), and 9 baseline no-load
+points at 5.0 V. Gain margins in dropout are all above 120 dB.
+
+| Load | `VIN` | PM before | GM before | PM after | GM after |
+|---|---|---|---|---|---|
+| none | 5.0 V | 95° (9 of 15 none) | 32 dB | 52° | 42 dB |
+| none | 5.5 V | 8.8° | 9.9 dB | 49° | 42 dB |
+| 0.16 mA | 5.0 V | 108° | 50 dB | 89° | 9.4 dB |
+| 0.16 mA | 5.5 V | 0.5° | 0.2 dB | 49° | 7.7 dB |
+| 0.70 mA | 5.0 V | 122° | 60 dB | 127° | 9.0 dB |
+| 0.70 mA | 5.5 V | 9.5° | 2.2 dB | 32° | **4.0 dB** |
+
+The revised clamp is below the bench's 45° / 6 dB screen at some 0.70 mA
+points at 5.5 V, so its loop records read `fail`.
+
+**Correction to the per-point screen.** The loop records above graded the
+sampled scalars. In [the revised record](20261231-024638-f20d00b.md), that
+passed `fs`/27 °C/5.5 V at 0.70 mA on gain margin: the first sample past
+−180° reads 6.12 dB, while the margin at the crossing, from the same trace,
+is **5.78 dB**, below the 6 dB screen. That point fails too, making 10 gain-
+margin failures rather than the 9 the record lists. No phase-margin result,
+and no result in the baseline record, changes. The margins in the table above
+and in the CSVs were already taken at the crossings. Later runs grade them
+(`harness.vdrv_margins.grade_at_crossings`).
+
+### Ramps
+
+**Start-up is much slower.** At 59 of 60 points the rail is still more than
+50 mV below its DC value when the observation window ends (`fs`/125 °C/5.5 V
+is 8 mV below). The issue #25 clamp reached `VIN` within 6 µV at 3.0 and 3.3 V.
+
+| Startup to | Rail at the end of the window, 0.25 ns (V) |
+|---|---|
+| 3.0 V | 1.97 to 2.56 |
+| 3.3 V | 2.27 to 2.85 |
+| 5.0 V | 3.82 to 4.44 |
+| 5.5 V | 4.27 to 4.89 |
+
+No start-up point spends any time above 5.0 V or 5.5 V at any resolution
+(all 60 inside on both). One unrecorded local probe of `sf`/−40 °C/5.5 V,
+extended at a 20 ns step, reached 4.8 V at 139 µs. That is longer than the
+100 µs minimum of the proposed target-tier `SS` row, so power-stage
+sequencing needs to account for it.
+
+| Line step 3.0 to 5.5 V, 15 points | 1 ns | 0.5 ns | 0.25 ns | State |
+|---|---|---|---|---|
+| Time above 5.0 V (µs) | 2.995 to 2.997 | 2.996 to 2.997 | 2.995 to 2.997 | 15 outside |
+| Time above 5.5 V (µs) | 0 to 2.054 | 0 to 2.054 | 0 to 2.054 | 7 outside, 8 inside |
+
+The sampled peak is 5.5 V within 1 µV (largest excess 0.62 µV; baseline
+51 µV). At no load the rail has no fast discharge path, so it follows the
+step up and is still at 5.500 V when the window ends. The baseline ended at
+5.493 to 5.500 V. These are sampled times. This revision did not replay the
+decks to bracket each crossing as was done for issue #25.
+
+### Device windows
+
+- **DC and both pulse benches:** every terminal of every clamp MOSFET is
+  inside its §0.6 window. The smallest `EA_OUT` is 0.20 V above die ground.
+- **Line step, amplifier output:** inside (`EA_OUT` at least 0.29 V).
+- **Start-up, amplifier output:** the strict screen reports `EA_OUT`, the
+  sink drains (`XM_MIR2`, `XM_EAPD`), `XM_MIRP2` and the `XM_PASS` gate as
+  outside or open. Every such excursion is at most 7.6e-14 V in magnitude, far
+  below ngspice's default 1 µV voltage tolerance. We classify these as solver
+  noise about a 0 V bound, not a resolved excursion. The other femtovolt rows
+  in the CSV are the same.
+- **`XM_IN1` `VGS` (new with this revision):** this PFET's gate rises above
+  its source during ramps, up to +1.09 V on start-up (`VIN` 5.0 and 5.5 V,
+  and smaller elsewhere) and +0.19 V on the line step (7 points). The window
+  is −5.5 to 0 V. The issue #25 clamp had no resolved excursion here.
+  This is a **known deviation**, open rather than passed. The excursion is
+  across the gate insulator, not a junction, and 1.09 V is well below the
+  window's 5.5 V magnitude; the polarity turns the PFET further off. §0.6
+  gives a documented SPICE operating range, so that magnitude argument does
+  not qualify the reverse polarity. `VABS` stays open for this terminal until
+  device data covers it or a design revision removes it. Its `VBS` goes below
+  the window by at most 3.1e-13 V (solver noise), so these records show no
+  resolved forward bias of its source junction.
+- **`XM_IN2` `VGS` = +1.2 V** on start-up at all 60 points: unchanged, the ideal
+  `VREF` present at `VIN` = 0.
+- **`XM_PASS` `VDS`** on the line step: up to +0.62 µV at 7 points.
+
+Point-by-point classification is in the [ramp table](ramps-20261231.csv).
+`iq_a` rows that fail in the ramp records (up to 5.1 µA on start-up, and
+2.005 µA at `ss`/−40 °C on the step) average the last 0.5 µs, while the rail is
+still charging or just after the step. The `rail-dc` record is the quiescent
+measurement.
+
+## Issue #45 loop measurement
+
+The large-signal records above are the issue #25 baseline. At each C-full
+point, `loop-ac-baseline` takes the original DUT from the frozen no-load DC
+record and verifies its digest. `loop-ac` uses the current design netlist.
+Each bench uses 0, 0.16, and 0.70 mA of constant load. The two
+nonzero values correspond to 80 and 350 pC per 500 ns, respectively,
+representing the LS-only and combined pulse cases. The pulse benches use
+the measured charge at each point.
+
+The bench splits the OTA feedback gate from the divider tap and reconnects
+them with a series source of zero DC voltage. A parallel test current also
+has zero DC value. The gate, divider and their parasitics retain their
+original DC connection and loading. The log includes the rail and gate
+operating voltages at each load. All supplies and the reference are AC ground.
+
+1. Drive the series source with 1 V AC, positive at the gate, and measure
+   both gate and tap voltage.
+2. Short the series source for AC and inject 1 A AC from ground into the
+   tap. Measure the current through the short, positive from gate to tap.
+3. With these unit-normalized responses the return difference is
+   `1 + T = 1 / (gate_voltage − short_current)`. Since
+   `gate_voltage − tap_voltage = 1` in the first test,
+   `T = (short_current − tap_voltage) / (gate_voltage − short_current)`.
+   The current test accounts for loading and reverse transmission at the cut.
+
+From `sim/`, run `python3 -m harness.vdrv_margins vdrv-clamp/corners/<id>`
+on each completed loop bundle to emit one CSV row per observed unity or
+negative-real crossing, with frequency bracket, signed margin and a flag
+for non-positive values. The sweep uses 100 intervals per decade from
+1 Hz through 1 GHz. A blank margin means no crossing was observed in the
+band. At a dropout operating point the low-frequency gain can be below
+unity throughout the sweep. The sampled data cannot establish an infinite
+gain margin or exclude a contact between samples. The scalar bench screens
+over frequency ranges are separate from the margins at the crossings.
 
 ## Ramp crossings
 

@@ -1,0 +1,1709 @@
+{
+  "schema_version": 4,
+  "mode": "decks",
+  "backend": "batch",
+  "engine": "ngspice",
+  "status": "pass",
+  "unit_count": 60,
+  "passed": 60,
+  "errored": 0,
+  "timed_out": 0,
+  "units": [
+    {
+      "id": "tt_-40c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.882,
+      "engine_version": "47",
+      "deck": "tt_-40c_3.00v.spice",
+      "deck_sha256": "832b9fb6ec47915d4c2703571e2a2c7c248ed03a5b9336f6637bdbc9c82430e5",
+      "stdout": "tt_-40c_3.00v/stdout.bin",
+      "stderr": "tt_-40c_3.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_-40c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.88,
+      "engine_version": "47",
+      "deck": "tt_-40c_3.30v.spice",
+      "deck_sha256": "0d48f168b30756ddc5991171193717d913d00d6b59022934ea00f8a54cec078d",
+      "stdout": "tt_-40c_3.30v/stdout.bin",
+      "stderr": "tt_-40c_3.30v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_-40c_5.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.993,
+      "engine_version": "47",
+      "deck": "tt_-40c_5.00v.spice",
+      "deck_sha256": "6f6092531970c20f9d29a4d9b034945ce179a07cf2b1e1d2fe05c1ccb244fcba",
+      "stdout": "tt_-40c_5.00v/stdout.bin",
+      "stderr": "tt_-40c_5.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_-40c_5.50v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.978,
+      "engine_version": "47",
+      "deck": "tt_-40c_5.50v.spice",
+      "deck_sha256": "112bd5611c3b19d0c8d9220c5ff2e98e1834c353bd7d6adf59e753b786a91fcc",
+      "stdout": "tt_-40c_5.50v/stdout.bin",
+      "stderr": "tt_-40c_5.50v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_27c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.863,
+      "engine_version": "47",
+      "deck": "tt_27c_3.00v.spice",
+      "deck_sha256": "c6054fb9ab88475da72fa07cc2a62f221c9501ad463078820e2f36f5f16b2133",
+      "stdout": "tt_27c_3.00v/stdout.bin",
+      "stderr": "tt_27c_3.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_27c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.861,
+      "engine_version": "47",
+      "deck": "tt_27c_3.30v.spice",
+      "deck_sha256": "5bc93a5fdb67726674e144efc706664390baa652d7bf674f98f297da808c1859",
+      "stdout": "tt_27c_3.30v/stdout.bin",
+      "stderr": "tt_27c_3.30v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_27c_5.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.933,
+      "engine_version": "47",
+      "deck": "tt_27c_5.00v.spice",
+      "deck_sha256": "ee85b76e360c9cf132a18652d081c2d3737f7c86885bd092bf6598fca7445d63",
+      "stdout": "tt_27c_5.00v/stdout.bin",
+      "stderr": "tt_27c_5.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_27c_5.50v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.994,
+      "engine_version": "47",
+      "deck": "tt_27c_5.50v.spice",
+      "deck_sha256": "f3340b92b7b7eb41cfe8f406044c60dadbd641f150d42c3f83c3c567453cdf44",
+      "stdout": "tt_27c_5.50v/stdout.bin",
+      "stderr": "tt_27c_5.50v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_125c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.018,
+      "engine_version": "47",
+      "deck": "tt_125c_3.00v.spice",
+      "deck_sha256": "742a878710e963b4bc9d1933b86e8c991d6c4c47f9f941ec2998d025c91d10c8",
+      "stdout": "tt_125c_3.00v/stdout.bin",
+      "stderr": "tt_125c_3.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_125c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.031,
+      "engine_version": "47",
+      "deck": "tt_125c_3.30v.spice",
+      "deck_sha256": "88b3019fa70fef95a7330157705ca9a245690f2916b184874430d2d8e7e72bac",
+      "stdout": "tt_125c_3.30v/stdout.bin",
+      "stderr": "tt_125c_3.30v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_125c_5.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.08,
+      "engine_version": "47",
+      "deck": "tt_125c_5.00v.spice",
+      "deck_sha256": "63ba8244e2ac653987955dd85c151e5c86c4448cd2b60e522084398cc4a7e805",
+      "stdout": "tt_125c_5.00v/stdout.bin",
+      "stderr": "tt_125c_5.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_125c_5.50v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.087,
+      "engine_version": "47",
+      "deck": "tt_125c_5.50v.spice",
+      "deck_sha256": "ee714b2fe0d410d3252512f0f1c7b82967942ffdf2a62e3a474b97e8a88ffb7b",
+      "stdout": "tt_125c_5.50v/stdout.bin",
+      "stderr": "tt_125c_5.50v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_-40c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.056,
+      "engine_version": "47",
+      "deck": "ff_-40c_3.00v.spice",
+      "deck_sha256": "5571b8527f6f7b570fade3af8e127ee948f41b12427ca7cadfd67e51c61e347a",
+      "stdout": "ff_-40c_3.00v/stdout.bin",
+      "stderr": "ff_-40c_3.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_-40c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.038,
+      "engine_version": "47",
+      "deck": "ff_-40c_3.30v.spice",
+      "deck_sha256": "c661a54245ef94907da246ffea2ee05a89944e16dc0967e4d5ce3b1a1b74a686",
+      "stdout": "ff_-40c_3.30v/stdout.bin",
+      "stderr": "ff_-40c_3.30v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_-40c_5.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.164,
+      "engine_version": "47",
+      "deck": "ff_-40c_5.00v.spice",
+      "deck_sha256": "03c28cee3379697c197123b25317f3d426b95f1d532b053f341dad1965f41511",
+      "stdout": "ff_-40c_5.00v/stdout.bin",
+      "stderr": "ff_-40c_5.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_-40c_5.50v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.095,
+      "engine_version": "47",
+      "deck": "ff_-40c_5.50v.spice",
+      "deck_sha256": "b690c194cf19391ff3a713d6c8c8e3d0d7a02af80395922015501e89757024c8",
+      "stdout": "ff_-40c_5.50v/stdout.bin",
+      "stderr": "ff_-40c_5.50v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_27c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.024,
+      "engine_version": "47",
+      "deck": "ff_27c_3.00v.spice",
+      "deck_sha256": "233c56f50a0e18f806c84ddf30b9219cc14375e60affdc91f6a25479bc4d4a30",
+      "stdout": "ff_27c_3.00v/stdout.bin",
+      "stderr": "ff_27c_3.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_27c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.037,
+      "engine_version": "47",
+      "deck": "ff_27c_3.30v.spice",
+      "deck_sha256": "364a3f87fc724a5565678d2f7a1973f6f3fdbc656fc2944e1d1ab4a40a2175ae",
+      "stdout": "ff_27c_3.30v/stdout.bin",
+      "stderr": "ff_27c_3.30v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_27c_5.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.148,
+      "engine_version": "47",
+      "deck": "ff_27c_5.00v.spice",
+      "deck_sha256": "bdeecbd341eb08dab47eb3034fe182821806bfe0df6cd3799674ec23959c8718",
+      "stdout": "ff_27c_5.00v/stdout.bin",
+      "stderr": "ff_27c_5.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_27c_5.50v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.127,
+      "engine_version": "47",
+      "deck": "ff_27c_5.50v.spice",
+      "deck_sha256": "d450f253106761242558be50a5413361e445ece2d148e762fa935cf9dc079026",
+      "stdout": "ff_27c_5.50v/stdout.bin",
+      "stderr": "ff_27c_5.50v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_125c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.02,
+      "engine_version": "47",
+      "deck": "ff_125c_3.00v.spice",
+      "deck_sha256": "44ed0b6ce540f644de396b1d1b5df258c3767823008dd2936c8a99704c8df4e4",
+      "stdout": "ff_125c_3.00v/stdout.bin",
+      "stderr": "ff_125c_3.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_125c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.014,
+      "engine_version": "47",
+      "deck": "ff_125c_3.30v.spice",
+      "deck_sha256": "ba40286a7f4c52ac01950512eea934f6e8c6e360aad2fe53a73fc54c849270f5",
+      "stdout": "ff_125c_3.30v/stdout.bin",
+      "stderr": "ff_125c_3.30v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_125c_5.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.1,
+      "engine_version": "47",
+      "deck": "ff_125c_5.00v.spice",
+      "deck_sha256": "d60337132a24e9028b6df907c05bcb37c34bfbf9a8e8f96521293506818802f1",
+      "stdout": "ff_125c_5.00v/stdout.bin",
+      "stderr": "ff_125c_5.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_125c_5.50v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.044,
+      "engine_version": "47",
+      "deck": "ff_125c_5.50v.spice",
+      "deck_sha256": "36c03eed8a5ed053b6e802be49149deda1ec578d834e689f308fdaedfc55a346",
+      "stdout": "ff_125c_5.50v/stdout.bin",
+      "stderr": "ff_125c_5.50v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_-40c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.03,
+      "engine_version": "47",
+      "deck": "ss_-40c_3.00v.spice",
+      "deck_sha256": "db716feb83eb58b45ddb7bd78cfe9f4e0e8d1fe343d8b731a07c39a92c3e6ffe",
+      "stdout": "ss_-40c_3.00v/stdout.bin",
+      "stderr": "ss_-40c_3.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_-40c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.034,
+      "engine_version": "47",
+      "deck": "ss_-40c_3.30v.spice",
+      "deck_sha256": "2c6bf4bdd32ed8fb9da3b868872c4718c93805d96e1a38b86256c5aa13da0dee",
+      "stdout": "ss_-40c_3.30v/stdout.bin",
+      "stderr": "ss_-40c_3.30v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_-40c_5.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.176,
+      "engine_version": "47",
+      "deck": "ss_-40c_5.00v.spice",
+      "deck_sha256": "4f7b308aeb27f811aa4ed06b717333b95cd9efca670c9b64ff5bff7c2682e5d5",
+      "stdout": "ss_-40c_5.00v/stdout.bin",
+      "stderr": "ss_-40c_5.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_-40c_5.50v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.092,
+      "engine_version": "47",
+      "deck": "ss_-40c_5.50v.spice",
+      "deck_sha256": "96aac28b10d215188c23848e67eb870f3b00ed7769c08b40c5f6e0601e4866dd",
+      "stdout": "ss_-40c_5.50v/stdout.bin",
+      "stderr": "ss_-40c_5.50v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_27c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.1,
+      "engine_version": "47",
+      "deck": "ss_27c_3.00v.spice",
+      "deck_sha256": "9b88f91bebf009107786088144ff0095a4db6b995213c0595047b8b1a1f30ac1",
+      "stdout": "ss_27c_3.00v/stdout.bin",
+      "stderr": "ss_27c_3.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_27c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.06,
+      "engine_version": "47",
+      "deck": "ss_27c_3.30v.spice",
+      "deck_sha256": "7d8de10b1eb51c96c2002a9f42ecffea6c5ba9eba9a403ef5cbf0f2f87f10a8b",
+      "stdout": "ss_27c_3.30v/stdout.bin",
+      "stderr": "ss_27c_3.30v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_27c_5.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.098,
+      "engine_version": "47",
+      "deck": "ss_27c_5.00v.spice",
+      "deck_sha256": "d063af2895170bd294921d6349f79650ba12ea4ee33ce752b4c05db1c9e0a80e",
+      "stdout": "ss_27c_5.00v/stdout.bin",
+      "stderr": "ss_27c_5.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_27c_5.50v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.056,
+      "engine_version": "47",
+      "deck": "ss_27c_5.50v.spice",
+      "deck_sha256": "0bdf6c1bf375b8c10bb935b0f0fb1dd1d2c043e565aa9c66f82f5459f3de2d66",
+      "stdout": "ss_27c_5.50v/stdout.bin",
+      "stderr": "ss_27c_5.50v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_125c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.021,
+      "engine_version": "47",
+      "deck": "ss_125c_3.00v.spice",
+      "deck_sha256": "c4eed0cd78aa63ff4e9409b132a14f849a6703d8573293820044062cd7118df1",
+      "stdout": "ss_125c_3.00v/stdout.bin",
+      "stderr": "ss_125c_3.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_125c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.032,
+      "engine_version": "47",
+      "deck": "ss_125c_3.30v.spice",
+      "deck_sha256": "d86d145907b0b60f6618d79e69a00ec315574349c63635953eb8e7bf029dab4e",
+      "stdout": "ss_125c_3.30v/stdout.bin",
+      "stderr": "ss_125c_3.30v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_125c_5.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.042,
+      "engine_version": "47",
+      "deck": "ss_125c_5.00v.spice",
+      "deck_sha256": "a2727a1406497d4ffb093459f0ed4df87aa0a59452a51515a8e853509de5a295",
+      "stdout": "ss_125c_5.00v/stdout.bin",
+      "stderr": "ss_125c_5.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_125c_5.50v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.076,
+      "engine_version": "47",
+      "deck": "ss_125c_5.50v.spice",
+      "deck_sha256": "1f1abd968161846d2562d6ce23c101002a8d6464eb3069ef0a6e3be4ccdbbe40",
+      "stdout": "ss_125c_5.50v/stdout.bin",
+      "stderr": "ss_125c_5.50v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_-40c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.038,
+      "engine_version": "47",
+      "deck": "fs_-40c_3.00v.spice",
+      "deck_sha256": "83eb8e86f57faffb0e2cc77a8fcf2d0d0d83edebb6c4eca3396f5ff7c218f5da",
+      "stdout": "fs_-40c_3.00v/stdout.bin",
+      "stderr": "fs_-40c_3.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_-40c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.037,
+      "engine_version": "47",
+      "deck": "fs_-40c_3.30v.spice",
+      "deck_sha256": "8f59692f1d6260d228dba38b00c2a9a351cdabb0498c3793e4c79b7f234bfb14",
+      "stdout": "fs_-40c_3.30v/stdout.bin",
+      "stderr": "fs_-40c_3.30v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_-40c_5.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.138,
+      "engine_version": "47",
+      "deck": "fs_-40c_5.00v.spice",
+      "deck_sha256": "5f0a0ab3cfdaf81483f0cce50008bae7b5aa59f9c0fd79a4da8f71ba0671db19",
+      "stdout": "fs_-40c_5.00v/stdout.bin",
+      "stderr": "fs_-40c_5.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_-40c_5.50v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.137,
+      "engine_version": "47",
+      "deck": "fs_-40c_5.50v.spice",
+      "deck_sha256": "f81a2cab4ce4544b1e099f60d7425299b516e3cbfc67fc776ad7a6be889e535b",
+      "stdout": "fs_-40c_5.50v/stdout.bin",
+      "stderr": "fs_-40c_5.50v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_27c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.022,
+      "engine_version": "47",
+      "deck": "fs_27c_3.00v.spice",
+      "deck_sha256": "8a288b73d35f8b554665980f3826de0e40b063614d6cf204db1594d896f20ef3",
+      "stdout": "fs_27c_3.00v/stdout.bin",
+      "stderr": "fs_27c_3.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_27c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.039,
+      "engine_version": "47",
+      "deck": "fs_27c_3.30v.spice",
+      "deck_sha256": "9ec85ee89d4a8d1e56427209e8148ff0af874575919492150eb11dbb8aaa5acc",
+      "stdout": "fs_27c_3.30v/stdout.bin",
+      "stderr": "fs_27c_3.30v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_27c_5.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.144,
+      "engine_version": "47",
+      "deck": "fs_27c_5.00v.spice",
+      "deck_sha256": "9790062d3ef19c3851390b0df2989b51a38d08174bff177e0450417410080bfb",
+      "stdout": "fs_27c_5.00v/stdout.bin",
+      "stderr": "fs_27c_5.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_27c_5.50v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.056,
+      "engine_version": "47",
+      "deck": "fs_27c_5.50v.spice",
+      "deck_sha256": "159341742d5819f93655f0ead7890a9035ca29dd8f70f9ec7e2c54ea291efb16",
+      "stdout": "fs_27c_5.50v/stdout.bin",
+      "stderr": "fs_27c_5.50v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_125c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.03,
+      "engine_version": "47",
+      "deck": "fs_125c_3.00v.spice",
+      "deck_sha256": "325fc688e517dcd2766187aaa0d686bac5f5d6062c652090f22b0947ac442293",
+      "stdout": "fs_125c_3.00v/stdout.bin",
+      "stderr": "fs_125c_3.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_125c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.025,
+      "engine_version": "47",
+      "deck": "fs_125c_3.30v.spice",
+      "deck_sha256": "65bd7e0a857a464a55102481b9238f80f074c547c0078fee1defe65a7307e2a5",
+      "stdout": "fs_125c_3.30v/stdout.bin",
+      "stderr": "fs_125c_3.30v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_125c_5.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.091,
+      "engine_version": "47",
+      "deck": "fs_125c_5.00v.spice",
+      "deck_sha256": "4b52f9b47057ce7c10f92420f810f37c37bdb85744ec2475981b19d0fbabe0c4",
+      "stdout": "fs_125c_5.00v/stdout.bin",
+      "stderr": "fs_125c_5.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_125c_5.50v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.098,
+      "engine_version": "47",
+      "deck": "fs_125c_5.50v.spice",
+      "deck_sha256": "6b38995438618f958e7b28335383cb5d0f41fffc149e70e0e3e3da278d9a7409",
+      "stdout": "fs_125c_5.50v/stdout.bin",
+      "stderr": "fs_125c_5.50v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_-40c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.029,
+      "engine_version": "47",
+      "deck": "sf_-40c_3.00v.spice",
+      "deck_sha256": "8ed286503d5641ec9c2e004c973b0a13c8eb1263ea81e868c6fc69ccadc12fc9",
+      "stdout": "sf_-40c_3.00v/stdout.bin",
+      "stderr": "sf_-40c_3.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_-40c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.039,
+      "engine_version": "47",
+      "deck": "sf_-40c_3.30v.spice",
+      "deck_sha256": "e0c73923ceeca9292e44f77d690df5d84be06f5013ead1f21cde00089ce286d4",
+      "stdout": "sf_-40c_3.30v/stdout.bin",
+      "stderr": "sf_-40c_3.30v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_-40c_5.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.165,
+      "engine_version": "47",
+      "deck": "sf_-40c_5.00v.spice",
+      "deck_sha256": "80eb3d495f559c67ab2e67bc70410cb6521f6d46d2f5d42eab5a227210f464dc",
+      "stdout": "sf_-40c_5.00v/stdout.bin",
+      "stderr": "sf_-40c_5.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_-40c_5.50v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.182,
+      "engine_version": "47",
+      "deck": "sf_-40c_5.50v.spice",
+      "deck_sha256": "85c232db0709526e44229023de150b681c5a34862f987bcb3b1a9d012a7245e3",
+      "stdout": "sf_-40c_5.50v/stdout.bin",
+      "stderr": "sf_-40c_5.50v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_27c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.022,
+      "engine_version": "47",
+      "deck": "sf_27c_3.00v.spice",
+      "deck_sha256": "a2616ddd3476ef944866bb9ee52acdff47d26427cdc4a4b6023d6d1ae9309b9f",
+      "stdout": "sf_27c_3.00v/stdout.bin",
+      "stderr": "sf_27c_3.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_27c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.025,
+      "engine_version": "47",
+      "deck": "sf_27c_3.30v.spice",
+      "deck_sha256": "80d30f4f84bae48643712faa1804ed58089f82f8412f6fcfe0b534dfd7126b33",
+      "stdout": "sf_27c_3.30v/stdout.bin",
+      "stderr": "sf_27c_3.30v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_27c_5.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.162,
+      "engine_version": "47",
+      "deck": "sf_27c_5.00v.spice",
+      "deck_sha256": "be632ba27552214ab2bbc5e5e94c960f29a04b40d142d77dc70607e1d4c11592",
+      "stdout": "sf_27c_5.00v/stdout.bin",
+      "stderr": "sf_27c_5.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_27c_5.50v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.144,
+      "engine_version": "47",
+      "deck": "sf_27c_5.50v.spice",
+      "deck_sha256": "d00dbe00fd6915479cb9bb36ad310ed85e6e87bc217b8ffe5574298176cec418",
+      "stdout": "sf_27c_5.50v/stdout.bin",
+      "stderr": "sf_27c_5.50v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_125c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.011,
+      "engine_version": "47",
+      "deck": "sf_125c_3.00v.spice",
+      "deck_sha256": "c3363962fffe5c22dd8c8fe1b9e125e2b4d3b6e95eb7b2a51e345c6f7d904baa",
+      "stdout": "sf_125c_3.00v/stdout.bin",
+      "stderr": "sf_125c_3.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_125c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.002,
+      "engine_version": "47",
+      "deck": "sf_125c_3.30v.spice",
+      "deck_sha256": "d894fe1ced876cf3b78217860772ae36728c726e516158f8b4785116dabd45ea",
+      "stdout": "sf_125c_3.30v/stdout.bin",
+      "stderr": "sf_125c_3.30v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_125c_5.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.031,
+      "engine_version": "47",
+      "deck": "sf_125c_5.00v.spice",
+      "deck_sha256": "0ebcf0dcaafed4e7e4ef9a218d05f6217cf1575bd9e3691d9d4456284775bae7",
+      "stdout": "sf_125c_5.00v/stdout.bin",
+      "stderr": "sf_125c_5.00v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_125c_5.50v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.057,
+      "engine_version": "47",
+      "deck": "sf_125c_5.50v.spice",
+      "deck_sha256": "6c1dd182c39e6a23d7c5bd82e617ad5de145fc81fb64bbc94b41de2f40018670",
+      "stdout": "sf_125c_5.50v/stdout.bin",
+      "stderr": "sf_125c_5.50v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+      ],
+      "diagnostics": [],
+      "host_resolved_files": null,
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "vdrv_loop_ac.spice": "e133c729d38cfa392ac23872f9e2886c97347c4b1257729a966465007b1ea026"
+      },
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    }
+  ],
+  "outdir": {
+    "path": null,
+    "scope": "external"
+  },
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "ngspice_binary": "/usr/local/bin/ngspice",
+    "klt_version": "0.10.9",
+    "max_workers": 8,
+    "threads_per_worker": 1,
+    "ngspice_init": {
+      "source": "request",
+      "lines": [
+        "set num_threads=1",
+        "set ngbehavior=hsa",
+        "set ng_nomodcheck",
+        "option noinit",
+        "option klu"
+      ],
+      "sha256": "sha256:66694fa9954968312f16654c11fa95e73585d1332fc6ad1bc3361f1aed8a641a"
+    },
+    "engine_host": "worker",
+    "remote": {
+      "provider": "aws-batch-fleet",
+      "job_id": "klt-sim-161c23cfac0a",
+      "capacity": "spot",
+      "image_profile": "sim",
+      "region": "us-east-1",
+      "instance_type": "c6i.4xlarge",
+      "lifecycle": "spot",
+      "spot": true,
+      "state": "done",
+      "exit_code": "0",
+      "concurrency": "1",
+      "physical_cores": "8",
+      "elapsed_seconds": 38,
+      "runner_klt_version": "0.10.9",
+      "client_klt_version": "0.10.17.dev625+g526ed938f62a",
+      "runner_compatibility": "match",
+      "runner_request_features": {
+        "required": [
+          "options.ngspice_init",
+          "decks[] options.ngspice_init",
+          "decks"
+        ],
+        "missing": [],
+        "status": "supported"
+      },
+      "worker_environment": {
+        "capture": "ok",
+        "simulator": {
+          "requested_binary": "ngspice",
+          "binary_source": "PATH",
+          "selected_path": "/usr/local/bin/ngspice",
+          "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Sat Dec 26 16:39:28 UTC 2026\n******\n",
+          "version_probe": "ok",
+          "binary_sha256": "8b94cdad49b3cf0e3ff5ce20421ac44e9051e6aa4f1756d1d6144542ac3aaa3c",
+          "binary_kind": "binary"
+        },
+        "pdk": {
+          "variant": "sky130A",
+          "root": "/opt/pdk",
+          "stamp_scheme": "sources-sha256",
+          "stamp_sha256": "4ca10280ae9f293aa1ff69f0060a52e0026929111bda881503717469b429ce67",
+          "stamp_text": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+          "models_staged": false,
+          "stamp_scope": "executed",
+          "install": null,
+          "store_layout": "flat"
+        },
+        "cpu_model": "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz",
+        "omp_num_threads": null,
+        "image_manifest": null,
+        "model_inputs": null,
+        "model_inputs_closure": null,
+        "diagnostics": [],
+        "pdk_stamp_comparison": {
+          "status": "match",
+          "required": true
+        },
+        "ngspice_init": {
+          "source": "request",
+          "lines": [
+            "set num_threads=1",
+            "set ngbehavior=hsa",
+            "set ng_nomodcheck",
+            "option noinit",
+            "option klu"
+          ],
+          "sha256": "sha256:66694fa9954968312f16654c11fa95e73585d1332fc6ad1bc3361f1aed8a641a"
+        },
+        "threads_per_worker": 1
+      },
+      "runner_model_inputs": null,
+      "capacity_wait": {
+        "requested_s": 600.0,
+        "source": "flag",
+        "waited_s": 0.0,
+        "attempts": 0
+      },
+      "client_submitted_at": "2026-12-31T02:46:58.194388Z",
+      "client_launched_at": "2026-12-31T02:53:15.707654Z",
+      "client_status_terminal_at": "2026-12-31T02:53:49.491007Z",
+      "client_collected_at": "2026-12-31T02:53:53.209254Z",
+      "job_ceiling": {
+        "basis": "conservative_serial_bound",
+        "unit_count": 60,
+        "job_unit_count": 60,
+        "per_unit_timeout_s": 600.0,
+        "overhead_s": 120.0,
+        "job_bound_s": 36120.0,
+        "max_job_seconds": 3600.0,
+        "max_job_seconds_source": "fleet_config",
+        "exceeds_ceiling": true,
+        "check": "warn",
+        "max_units_per_job": 5,
+        "recommended_hosts": null,
+        "warning": "batch job bound 36120s (serial upper bound: sum of decks[].timeout_s 36000s + 120s startup) exceeds the fleet's whole-job ceiling of 3600s (max_job_seconds from fleet_config). A job still running at the ceiling is killed and reported batch_job_timeout. lower the sum of decks[].timeout_s to at most 3480s, or state a realistic whole-job bound, startup included, as batch.job_timeout_s (at most 3600s; it does not make the job finish sooner, and a job still running at that bound is killed)",
+        "image_profile": "sim"
+      },
+      "models_lib_comparison": {
+        "status": "not_comparable",
+        "reason": "runner_hash_unavailable"
+      }
+    },
+    "engine_build": {
+      "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Sat Dec 26 16:39:28 UTC 2026\n******",
+      "binary_sha256": "8b94cdad49b3cf0e3ff5ce20421ac44e9051e6aa4f1756d1d6144542ac3aaa3c",
+      "probe": "ok",
+      "reason": null,
+      "binary_kind": "binary",
+      "launcher_target": null,
+      "launcher_target_sha256": null
+    }
+  }
+}

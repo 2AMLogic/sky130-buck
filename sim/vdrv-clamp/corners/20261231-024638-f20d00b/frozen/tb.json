@@ -1,0 +1,65 @@
+{
+ "checks": [
+  "both_g180_db",
+  "both_pm_deg",
+  "ls_g180_db",
+  "ls_pm_deg",
+  "noload_g180_db",
+  "noload_pm_deg"
+ ],
+ "claim": "Small-signal loop gain of design/vdrv_clamp.spice at DC load currents of 0 mA, 0.16 mA, 0.7 mA (no load, representative mean LS current, representative mean combined current). The DUT copy has one edit: M_IN1's gate is split from FB and reconnected by a 0 V DC source. Drive that series source with 1 V AC and measure tap_v and gate_v. Then short the source, inject 1 A AC into the tap, and measure i(Vinj) from gate to tap. T = (i(Vinj) - tap_v)/(gate_v - i(Vinj)), including port loading in both directions. Complex T is printed from 1 Hz to 1 GHz for crossing interpolation. The scalar pm_deg is a screening minimum over |T| >= 1 (999: no sampled gain >= 1, fu 0 Hz); g180_db the largest |T| where the phase is at or beyond -180 deg (-999: never reached); sens_db the peak of |1/(1+T)|. It does not model the pulsed, large-signal behaviour. VREF is an ideal 1.2 V.",
+ "corners": [
+  "tt",
+  "ff",
+  "ss",
+  "fs",
+  "sf"
+ ],
+ "description": "VDRV clamp: small-signal loop gain at three average loads, C-full",
+ "dut": "design/vdrv_clamp.spice",
+ "dut_sha256": "b573c020068f951c9f98ee7086a90e0dc5e4360c538c8a36796faf78b68649e6",
+ "evidence": {
+  "data_provenance": "simulated: ngspice over sky130 models; schematic (design/vdrv_clamp.spice with M_IN1's gate split for injection)",
+  "extra": {
+   "dut_netlist": "design/vdrv_clamp.spice",
+   "dut_sha256": "b573c020068f951c9f98ee7086a90e0dc5e4360c538c8a36796faf78b68649e6",
+   "fragment_sha256_covers": "DUT with M_IN1 gate split for double injection, plus stimulus"
+  },
+  "notes": [
+   "VREF is an ideal 1.20 V source: the block's own reference is not designed yet (DR-0001 residual 1)."
+  ],
+  "record_kind": "characterization"
+ },
+ "measure": [
+  "both_ea_v",
+  "both_fu_hz",
+  "both_g180_db",
+  "both_gain_db",
+  "both_pm_deg",
+  "both_rail_v",
+  "both_sens_db",
+  "ls_ea_v",
+  "ls_fu_hz",
+  "ls_g180_db",
+  "ls_gain_db",
+  "ls_pm_deg",
+  "ls_rail_v",
+  "ls_sens_db",
+  "noload_ea_v",
+  "noload_fu_hz",
+  "noload_g180_db",
+  "noload_gain_db",
+  "noload_pm_deg",
+  "noload_rail_v",
+  "noload_sens_db"
+ ],
+ "name": "vdrv-clamp-loop-ac",
+ "netlist": "vdrv_loop_ac.spice",
+ "netlist_provenance": "schematic (design/vdrv_clamp.spice with M_IN1's gate split for injection)",
+ "params": {},
+ "temperatures_c": [
+  -40.0,
+  27.0,
+  125.0
+ ]
+}

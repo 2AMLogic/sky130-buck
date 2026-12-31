@@ -241,7 +241,45 @@ Set `PDK_ROOT` to the parent of the pinned install (`~/.ciel` for
 `sim/harness/vdrv.py` copies verbatim into every VDRV testbench fragment, so
 the fragment a record freezes and snapshots *is* the DUT plus its stimulus.
 
-### What it must do
+### Candidate revision for issue #45
+
+The divider targets 4.90 V at the 1.20 V reference. Its two 0.35 µm-wide
+`res_high_po` legs have lengths of 14,680 and 4,760 µm. The linear
+resistor model also avoids a spurious DC solution seen in the long xhigh
+divider during the die-ground translation test. The reference resistor
+is now 4,000 µm long and the bias mirror is unity ratio.
+
+In dropout, `R_PULL` conducts from VIN to the pass gate and `R_SINK`
+conducts from the gate to the OTA sink drains. Their nominal length ratio
+of 10 to 1 puts the gate near VIN/11 when the sink is fully on. The finite
+DC headroom and series impedance limit how much gate-drain feedthrough
+reaches the sink transistors. Both their VDS and the minimum gate voltage
+relative to die ground are measured. The pass width and four-pin interface
+are unchanged from issue #25.
+
+The rail uses 80 parallel 50 × 50 µm MIM plates. At the DR-0001 estimate
+of 2 fF/µm², this gives 400 pF. A series RC from rail to pass gate adds
+8 pF of Miller compensation. A 2.8 pF capacitor across the upper divider
+leg supplies phase lead. Together the three capacitors occupy 0.2054 mm²
+of plate area, 31.6% of the proposed 0.65 mm² total macro budget, before
+spacing, contacts or routing. The fixture supplies no external rail capacitor.
+
+**Results.** Matched grids and per-point tables are in the
+[record index](../sim/vdrv-clamp/records/README.md). No spec row is claimed.
+
+- No-load rail at most 4.901 V and IQ at most 1.74 µA over 60 points.
+- Ripple at `VIN` 5.5 V falls from 2.54–2.73 to 0.67–0.70 V p-p (both
+  charges) and from 0.89–1.36 to 0.22–0.32 V p-p (LS).
+- No non-positive loop margin was observed. The smallest are 32° and 4.0 dB
+  (0.70 mA, 5.5 V), below the bench's 45° / 6 dB screen.
+
+Open trade-offs: start-up is much slower (about 139 µs to 4.8 V in one
+unrecorded probe), `XM_IN1` `VGS` goes positive by up to 1.09 V during ramps,
+and at no load the rail stays at 5.5 V after a fast line step.
+
+### Issue #25 design and measurements
+
+#### Design requirement
 
 Spec rows `DEV` / `VABS` (both still *Proposed*) and DR-0001 §3.1: the
 power-gate swing must never exceed 5.5 V and the design target is
@@ -252,7 +290,7 @@ raises the switches' on-resistance, the binding point for `EFF-LOAD`.
 `sky130_fd_pr` ships no Zener device, so the clamp has to be built from
 transistors, resistors and a reference.
 
-### Options considered
+#### Options considered
 
 | Option | Why not |
 |---|---|
@@ -260,7 +298,7 @@ transistors, resistors and a reference.
 | **Shunt "Zener" with a series resistor** | The series element carries the 2 MHz gate-charge pulses: low enough not to droop at 3.0 V (ohms), it burns `(5.5 − 5.0)/R` at 5.5 V (hundreds of mA); high enough not to, it drops volts on every 13 to 40 mA gate edge. A diode-connected MOS string has no accuracy (+/-1 V over PVT). Rejected. |
 | **Series-pass regulator** (chosen) | A `pfet_g5v0d10v5` pass from `VIN`, an error amplifier comparing a feedback divider against the 1.20 V reference, and an on-die capacitor. Below about 5 V of `VIN` the amplifier rails low and the pass is an ohm-class switch (`VDRV` follows `VIN`, the 3.0 V drive is kept); above it the loop holds `VDRV = VREF·(1 + R_FA/R_FB) = 5.0 V`. Its price is speed: the amplifier must slew the pass gate out of saturation when `VIN` ramps through 5 V, and the loop needs a rail capacitor to be stiff and stable. Both are measured, not assumed: see the records and "Findings". |
 
-### Circuit
+#### Circuit
 
 ```
  VIN --> XM_PASS --> VDRV ----> XR_FA --> FB --> XR_FB --> VGND
@@ -320,7 +358,7 @@ transistors, resistors and a reference.
 | Pass device | `XM_PASS` W 100 × mult 10 = 1.0 mm, L 0.5 µm; `R_on·W` 2.3 kΩ·µm (`tt`/27 °C) to 9.9 kΩ·µm (`ss`/125 °C) at 3.0 V, so 2.3 to 9.9 Ω fully on; about 2 pF of gate | DR-0001 §4.1 sizing and appendix screening |
 | Gate-charge load | One fixed turn-on charge per switch per 500 ns, with a 5 ns current plateau and 1 ps edges | [Power-stage record #24](../sim/powerstage/records/20261228-162445-d77d2e9.md#grid), matched by process, temperature and `VIN` |
 
-### Records (`sim/vdrv-clamp/records/`)
+#### Records (`sim/vdrv-clamp/records/`)
 
 All are append-only, run with `python3 -m harness.cli vdrv <experiment>`
 over the block's C-full grid (`tt,ff,ss,fs,sf` × −40/27/125 °C × `VIN`
@@ -341,7 +379,7 @@ The clamp bench holds each corresponding charge fixed throughout the run,
 including during rail droop. The two 5.0 V drive cases use separate
 measurements because the switch-node excursion depends on `VIN`.
 
-### Added on-resistance at VIN 3.0 V
+#### Added on-resistance at VIN 3.0 V
 
 At `VIN` 3.0 V the [both-charge sweep](../sim/vdrv-clamp/records/20261228-205044-576b50f.md#points)
 reaches its minimum of **2.702275 V** at `ss`/125 °C. Both switches see
@@ -360,7 +398,7 @@ covers `tt`, `ss` and `ff`. The `sf` and `fs` points have rail measurements
 only. With LS alone the minimum is 2.904857 V at `sf`/125 °C, outside that
 table's process coverage.
 
-### Findings for a later decision record
+#### Findings for a later decision record
 
 1. **Quiescent current is unallocated.** The clamp draws 3.0 to 12.7 µA from
    `VIN` at no load (record `rail-dc`), against a DR-0001 §5.2 table that has

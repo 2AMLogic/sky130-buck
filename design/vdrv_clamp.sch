@@ -4,23 +4,14 @@ v {xschem version=3.4.7 file_version=1.2
 * DR-0001 residual 2. A series-pass regulator: pfet_g5v0d10v5 pass device
 * XM_PASS from VIN, a current-mirror OTA comparing the VDRV feedback
 * divider against the external 1.20 V reference, and an on-die MIM
-* capacitor. Below about 5 V of VIN the OTA rails low and the pass is a
-* 2 ohm-class switch (VDRV follows VIN); above it the loop regulates
-* VDRV = VREF * (1 + R_FA / R_FB). Every device is *_g5v0d10v5: every
-* terminal that can see VIN, VDRV or the pass gate is on the 5 V family.
+* capacitor. The pass-gate pull-up and series sink resistor provide
+* dropout headroom against gate-drain capacitive feedthrough. A series
+* RC from VDRV to EA_OUT compensates the pass stage. The divider sets
+* a nominal 4.90 V regulation point. Every MOSFET is 5 V rated.
 *
-* Reused from 2AMLogic/sky130-ldo at e63c86f (design/ldo_3v3in_1v8out.sch):
-* the R_BIAS / M_BIASN1 / M_BIASN2 / M_BIASP1 bias cell and the
-* M_TAIL / M_IN1 / M_IN2 / M_MIR1..4 / M_MIRP1..2 OTA, topology and
-* device sizes unchanged; R_BIAS lengthened (370 -> 740) for a lower
-* quiescent current. New here: XM_PASS (re-sized), XR_FA / XR_FB
-* (re-sized for 5.0 V), XC_VDRV, XM_EAPD. Not carried over: the LDO's
-* enable, soft-start, current-limit and thermal cells and its Miller
-* compensation (see design/README.md for why). Connectivity is entirely
-* by net label (lab_pin / ipin / opin on every pin), no drawn wires.
-* VGND is the die ground: every return (sources, bodies, resistor
-* substrate terminals, divider foot, capacitor) goes to this pin, never
-* to SPICE node 0, so the rail is referred to the caller's die ground.
+* The OTA and bias cell derive from 2AMLogic/sky130-ldo at e63c86f.
+* Connectivity is by net label. All returns connect to the die VGND pin.
+}
 
 G {}
 K {type=subcircuit
@@ -31,15 +22,15 @@ V {}
 S {}
 E {}
 B 5 -2620 -650 960 2400 istyle=3 color=10 fill=0 {}
-C {devices/ipin.sym} -600 -200 0 0 {name=p_vin lab=VIN}
-C {devices/ipin.sym} -600 -300 0 0 {name=p_vref lab=VREF}
 C {devices/opin.sym} -600 -400 0 0 {name=p_vdrv lab=VDRV}
+C {devices/ipin.sym} -600 -300 0 0 {name=p_vref lab=VREF}
+C {devices/ipin.sym} -600 -200 0 0 {name=p_vin lab=VIN}
 C {devices/iopin.sym} -600 -100 0 0 {name=p_vgnd lab=VGND}
-C {sky130_fd_pr/res_xhigh_po.sym} -300 -200 0 0 {name=R_BIAS W=0.35 L=740 model=res_xhigh_po spiceprefix=X mult=1}
+C {sky130_fd_pr/res_xhigh_po.sym} -300 -200 0 0 {name=R_BIAS W=0.35 L=4000 model=res_xhigh_po spiceprefix=X mult=1}
 C {devices/lab_pin.sym} -300 -230 0 0 {name=p_r_bias_m lab=VIN}
 C {devices/lab_pin.sym} -300 -170 0 0 {name=p_r_bias_p lab=NB}
 C {devices/lab_pin.sym} -320 -200 0 0 {name=p_r_bias_b lab=VGND}
-T {R_BIAS: res_xhigh_po W=0.35 L=740, ~1.9 Mohm (2.56 kohm/sq x 740 sq), sets I_BIAS = (VIN - V_NB)/R_BIAS: 1.2 uA at VIN 3.0 V, 2.5 uA at 5.5 V. sky130-ldo's 370-long body doubled for a lower clamp quiescent current (unallocated in DR-0001 sec. 5.2).} -260 -200 0 0 0.2 0.2 {}
+T {R_BIAS: Long xhigh poly resistor from VIN to NB sets the reference current.} -260 -200 0 0 0.2 0.2 {}
 C {sky130_fd_pr/nfet_g5v0d10v5.sym} -300 -400 0 0 {name=M_BIASN1
 L=1
 W=4
@@ -56,14 +47,14 @@ C {sky130_fd_pr/nfet_g5v0d10v5.sym} -300 -700 0 0 {name=M_BIASN2
 L=1
 W=4
 nf=1
-mult=2
+mult=1
 model=nfet_g5v0d10v5
 spiceprefix=X}
 C {devices/lab_pin.sym} -280 -730 0 0 {name=p_m_biasn2_d lab=BIASP}
 C {devices/lab_pin.sym} -320 -700 0 0 {name=p_m_biasn2_g lab=NB}
 C {devices/lab_pin.sym} -280 -670 0 0 {name=p_m_biasn2_s lab=VGND}
 C {devices/lab_pin.sym} -280 -700 0 0 {name=p_m_biasn2_b lab=VGND}
-T {M_BIASN2: 1:2 NMOS mirror (two unit devices), sinks 2 I_BIAS from BIASP.} -260 -700 0 0 0.2 0.2 {}
+T {M_BIASN2: Unity mirror of the bias reference into BIASP.} -260 -700 0 0 0.2 0.2 {}
 C {sky130_fd_pr/pfet_g5v0d10v5.sym} -300 -1000 0 0 {name=M_BIASP1
 L=1
 W=10
@@ -75,7 +66,7 @@ C {devices/lab_pin.sym} -280 -970 0 0 {name=p_m_biasp1_d lab=BIASP}
 C {devices/lab_pin.sym} -320 -1000 0 0 {name=p_m_biasp1_g lab=BIASP}
 C {devices/lab_pin.sym} -280 -1030 0 0 {name=p_m_biasp1_s lab=VIN}
 C {devices/lab_pin.sym} -280 -1000 0 0 {name=p_m_biasp1_b lab=VIN}
-T {M_BIASP1: diode-connected PMOS unit (W/L = 10) that BIASP biases; sources 2 I_BIAS from VIN.} -260 -1000 0 0 0.2 0.2 {}
+T {M_BIASP1: Diode-connected PMOS biases the OTA tail.} -260 -1000 0 0 0.2 0.2 {}
 C {sky130_fd_pr/pfet_g5v0d10v5.sym} 0 -1300 0 0 {name=M_TAIL
 L=2
 W=40
@@ -87,7 +78,7 @@ C {devices/lab_pin.sym} 20 -1270 0 0 {name=p_m_tail_d lab=EA_TAIL}
 C {devices/lab_pin.sym} -20 -1300 0 0 {name=p_m_tail_g lab=BIASP}
 C {devices/lab_pin.sym} 20 -1330 0 0 {name=p_m_tail_s lab=VIN}
 C {devices/lab_pin.sym} 20 -1300 0 0 {name=p_m_tail_b lab=VIN}
-T {M_TAIL: OTA tail, 2x the M_BIASP1 unit -> 4 I_BIAS (4.8 uA at VIN 3.0 V, 10 uA at 5.5 V).} 40 -1300 0 0 0.2 0.2 {}
+T {M_TAIL: OTA tail with twice the W/L of M_BIASP1.} 40 -1300 0 0 0.2 0.2 {}
 C {sky130_fd_pr/pfet_g5v0d10v5.sym} -200 -1600 0 0 {name=M_IN1
 L=2
 W=10
@@ -143,11 +134,11 @@ nf=2
 mult=1
 model=nfet_g5v0d10v5
 spiceprefix=X}
-C {devices/lab_pin.sym} -180 -2230 0 0 {name=p_m_mir2_d lab=EA_OUT}
+C {devices/lab_pin.sym} -180 -2230 0 0 {name=p_m_mir2_d lab=EA_SINK}
 C {devices/lab_pin.sym} -220 -2200 0 0 {name=p_m_mir2_g lab=EA_D1}
 C {devices/lab_pin.sym} -180 -2170 0 0 {name=p_m_mir2_s lab=VGND}
 C {devices/lab_pin.sym} -180 -2200 0 0 {name=p_m_mir2_b lab=VGND}
-T {M_MIR2: pulls EA_OUT down with the FB-side current (pass device on).} -160 -2200 0 0 0.2 0.2 {}
+T {M_MIR2: FB-side current sink drives the pass gate through R_SINK.} -160 -2200 0 0 0.2 0.2 {}
 C {sky130_fd_pr/nfet_g5v0d10v5.sym} 200 -2200 0 0 {name=M_MIR4
 L=4
 W=10
@@ -191,11 +182,11 @@ nf=1
 mult=1
 model=nfet_g5v0d10v5
 spiceprefix=X}
-C {devices/lab_pin.sym} 20 -2530 0 0 {name=p_m_eapd_d lab=EA_OUT}
+C {devices/lab_pin.sym} 20 -2530 0 0 {name=p_m_eapd_d lab=EA_SINK}
 C {devices/lab_pin.sym} -20 -2500 0 0 {name=p_m_eapd_g lab=NB}
 C {devices/lab_pin.sym} 20 -2470 0 0 {name=p_m_eapd_s lab=VGND}
 C {devices/lab_pin.sym} 20 -2500 0 0 {name=p_m_eapd_b lab=VGND}
-T {M_EAPD: leakage-level pull-down (W=0.42 L=8, gate on the bias node NB) that defines EA_OUT low when the OTA is off during VIN start-up below the bias threshold. Negligible current once the OTA is alive.} 40 -2500 0 0 0.2 0.2 {}
+T {M_EAPD: Weak pull-down at EA_SINK while the OTA starts.} 40 -2500 0 0 0.2 0.2 {}
 C {sky130_fd_pr/pfet_g5v0d10v5.sym} 700 -1300 0 0 {name=M_PASS
 L=0.5
 W=100
@@ -207,18 +198,41 @@ C {devices/lab_pin.sym} 720 -1270 0 0 {name=p_m_pass_d lab=VDRV}
 C {devices/lab_pin.sym} 680 -1300 0 0 {name=p_m_pass_g lab=EA_OUT}
 C {devices/lab_pin.sym} 720 -1330 0 0 {name=p_m_pass_s lab=VIN}
 C {devices/lab_pin.sym} 720 -1300 0 0 {name=p_m_pass_b lab=VIN}
-T {M_PASS: series pass, pfet_g5v0d10v5, W_total = 100 um x mult 10 = 1.0 mm at L = 0.5 um (25 fingers of 4 um per group). Fully on below ~5 V VIN: R_on about 2.3 ohm (tt/27C) to 9.9 ohm (ss/125C) at VSG = 3.0 V from the DR-0001 appendix screening; about 2 pF of gate capacitance, which sets the OTA slew and the ramp overshoot (design/README.md).} 740 -1300 0 0 0.2 0.2 {}
-C {sky130_fd_pr/res_xhigh_po.sym} 700 -1700 0 0 {name=R_FA W=0.35 L=519 model=res_xhigh_po spiceprefix=X mult=1}
+T {M_PASS: series pass, pfet_g5v0d10v5, W_total = 100 um x mult 10 = 1.0 mm at L = 0.5 um (25 fingers of 4 um per group). In dropout the pass-gate floor reduces VSG. See design/README.md for the clamp sizing and measured baseline.} 740 -1300 0 0 0.2 0.2 {}
+C {sky130_fd_pr/res_high_po.sym} 700 -1700 0 0 {name=R_FA W=0.35 L=14680 model=res_high_po spiceprefix=X mult=1}
 C {devices/lab_pin.sym} 700 -1730 0 0 {name=p_r_fa_m lab=VDRV}
 C {devices/lab_pin.sym} 700 -1670 0 0 {name=p_r_fa_p lab=FB}
 C {devices/lab_pin.sym} 680 -1700 0 0 {name=p_r_fa_b lab=VGND}
-T {R_FA: feedback divider upper leg, res_xhigh_po W=0.35 L=519, ~1.33 Mohm. With R_FB sets VDRV = VREF x (1 + R_FA/R_FB) = 1.20 V x (1 + 519/164) = 5.00 V.} 740 -1700 0 0 0.2 0.2 {}
-C {sky130_fd_pr/res_xhigh_po.sym} 700 -1950 0 0 {name=R_FB W=0.35 L=164 model=res_xhigh_po spiceprefix=X mult=1}
+T {R_FA: Upper feedback leg. The nominal 14680/4760 ratio gives 4.90 V at VREF = 1.20 V.} 740 -1700 0 0 0.2 0.2 {}
+C {sky130_fd_pr/res_high_po.sym} 700 -1950 0 0 {name=R_FB W=0.35 L=4760 model=res_high_po spiceprefix=X mult=1}
 C {devices/lab_pin.sym} 700 -1980 0 0 {name=p_r_fb_m lab=FB}
 C {devices/lab_pin.sym} 700 -1920 0 0 {name=p_r_fb_p lab=VGND}
 C {devices/lab_pin.sym} 680 -1950 0 0 {name=p_r_fb_b lab=VGND}
-T {R_FB: feedback divider lower leg, res_xhigh_po W=0.35 L=164, ~0.42 Mohm; divider current ~1.2 uA at 5 V.} 740 -1950 0 0 0.2 0.2 {}
-C {sky130_fd_pr/cap_mim_m3_1.sym} 700 -2250 0 0 {name=C_VDRV W=50 L=50 MF=20 model=cap_mim_m3_1 spiceprefix=X}
+T {R_FB: Lower feedback leg. The long matched-width resistors limit divider current.} 740 -1950 0 0 0.2 0.2 {}
+C {sky130_fd_pr/cap_mim_m3_1.sym} 700 -2250 0 0 {name=C_VDRV W=50 L=50 MF=80 model=cap_mim_m3_1 spiceprefix=X}
 C {devices/lab_pin.sym} 700 -2220 0 0 {name=p_c_vdrv_c0 lab=VGND}
 C {devices/lab_pin.sym} 700 -2280 0 0 {name=p_c_vdrv_c1 lab=VDRV}
-T {C_VDRV: on-die MIM decoupling, cap_mim_m3_1 W=50 L=50 MF=20 = 50,000 um2, about 100 pF at 2 fF/um2 (DR-0001 sec. 4.1 density), about 0.05 mm2 against AREA. It sets the rail's pulsed-load ripple in regulation (delta V = Q_pulse / C) -- see design/README.md for the capacitor the 2 MHz gate charge actually needs.} 740 -2250 0 0 0.2 0.2 {}
+T {C_VDRV: 80 on-die MIM units of 50 x 50 um. Nominal 400 pF, 0.20 mm2 plate area.} 740 -2250 0 0 0.2 0.2 {}
+C {sky130_fd_pr/res_xhigh_po.sym} -850 -650 0 0 {name=R_PULL W=0.35 L=5600 model=res_xhigh_po spiceprefix=X mult=1}
+C {devices/lab_pin.sym} -850 -680 0 0 {name=p_r_pull_m lab=VIN}
+C {devices/lab_pin.sym} -850 -620 0 0 {name=p_r_pull_p lab=EA_OUT}
+C {devices/lab_pin.sym} -870 -650 0 0 {name=p_r_pull_b lab=VGND}
+T {R_PULL: Keeps current in the drop across R_SINK in dropout.} -810 -650 0 0 0.2 0.2 {}
+C {sky130_fd_pr/res_xhigh_po.sym} -850 -950 0 0 {name=R_SINK W=0.35 L=560 model=res_xhigh_po spiceprefix=X mult=1}
+C {devices/lab_pin.sym} -850 -980 0 0 {name=p_r_sink_m lab=EA_OUT}
+C {devices/lab_pin.sym} -850 -920 0 0 {name=p_r_sink_p lab=EA_SINK}
+C {devices/lab_pin.sym} -870 -950 0 0 {name=p_r_sink_b lab=VGND}
+T {R_SINK: Isolates the mirror drains from pass-gate feedthrough.} -810 -950 0 0 0.2 0.2 {}
+C {sky130_fd_pr/res_high_po.sym} -850 -1250 0 0 {name=R_ZERO W=0.35 L=275 model=res_high_po spiceprefix=X mult=1}
+C {devices/lab_pin.sym} -850 -1280 0 0 {name=p_r_zero_m lab=EA_OUT}
+C {devices/lab_pin.sym} -850 -1220 0 0 {name=p_r_zero_p lab=COMP}
+C {devices/lab_pin.sym} -870 -1250 0 0 {name=p_r_zero_b lab=VGND}
+T {R_ZERO: Series resistance for the pass-stage compensation capacitor.} -810 -1250 0 0 0.2 0.2 {}
+C {sky130_fd_pr/cap_mim_m3_1.sym} -850 -1550 0 0 {name=C_COMP W=40 L=50 MF=2 model=cap_mim_m3_1 spiceprefix=X}
+C {devices/lab_pin.sym} -850 -1520 0 0 {name=p_c_comp_c0 lab=COMP}
+C {devices/lab_pin.sym} -850 -1580 0 0 {name=p_c_comp_c1 lab=VDRV}
+T {C_COMP: 8 pF nominal from the rail through R_ZERO to the pass gate.} -810 -1550 0 0 0.2 0.2 {}
+C {sky130_fd_pr/cap_mim_m3_1.sym} -850 -1850 0 0 {name=C_FF W=35 L=40 MF=1 model=cap_mim_m3_1 spiceprefix=X}
+C {devices/lab_pin.sym} -850 -1820 0 0 {name=p_c_ff_c0 lab=FB}
+C {devices/lab_pin.sym} -850 -1880 0 0 {name=p_c_ff_c1 lab=VDRV}
+T {C_FF: 2.8 pF across R_FA adds phase lead around the no-load crossover.} -810 -1850 0 0 0.2 0.2 {}

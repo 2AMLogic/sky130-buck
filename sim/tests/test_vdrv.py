@@ -1,10 +1,10 @@
-"""Tests for the VDRV-clamp benches (sim/harness/vdrv.py), hermetic except
-DieGroundTests' operating point, which is skipped without them. No PDK
-and no ngspice needed. They read the committed design netlist, so a schematic
-edit that breaks a bench fails here before any record is attempted."""
+"""Tests for the VDRV-clamp benches (sim/harness/vdrv.py), with optional
+single-point checks against the pinned PDK and ngspice. They read the
+committed design netlist so an incompatible edit fails before recording."""
 
 from __future__ import annotations
 
+import cmath
 import csv
 import io
 import json
@@ -20,12 +20,12 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness import buck, cli, runner, vdrv, vdrv_events
+from harness import buck, cli, runner, vdrv, vdrv_compare, vdrv_events, vdrv_margins, vdrv_ramps
 from harness.corners import PvtPoint
 from harness.pdk import Pdk
 from harness.report import analyze_results, matrix_conformance
 from harness.runner import PointResult, compose_deck
-from harness.testbench import FORBIDDEN_DIRECTIVES, directive_kind, validate_netlist
+from harness.testbench import FORBIDDEN_DIRECTIVES, directive_kind, freeze, validate_netlist
 
 
 def _lines(block: str) -> list[str]:
@@ -152,6 +152,55 @@ class FragmentTests(unittest.TestCase):
                     if token in lets:
                         idx = next(i for i, ln in enumerate(tb.analyses) if ln.startswith(f"let {token} "))
                         self.assertLess(idx, first_meas, f"{name}: {token} defined after a meas")
+
+
+class LoopBenchTests(unittest.TestCase):
+    def test_one_card_edit_and_every_load_measured(self) -> None:
+        tb = vdrv.LOOP_EXPERIMENTS["loop-ac"]()
+        validate_netlist(tb)
+        dut, body = tb.captured_netlist().decode().split(".ends\n", 1)
+        self.assertEqual(dut.replace(vdrv.AC_BREAK[1], vdrv.AC_BREAK[0]) + ".ends\n",
+                         vdrv.dut_block().rstrip("\n") + "\n")
+        self.assertIn("Vinj xdut.fb_in xdut.fb DC 0 AC 1", body)
+        self.assertIn("Iinj 0 xdut.fb DC 0 AC 0", body)
+        self.assertEqual(tb.analyses.count("alter @iinj[acmag] = 1"), len(vdrv.AC_LOADS_A))
+        self.assertEqual(tb.analyses.count("alter @vinj[acmag] = 1"), len(vdrv.AC_LOADS_A))
+        for tag, amps in vdrv.AC_LOADS_A.items():
+            self.assertIn(f"alter iload dc = {amps:g}", tb.analyses)
+            self.assertEqual(tb.checks[f"{tag}_pm_deg"]["min"], vdrv.AC_PM_MIN_DEG)
+            # each analysis makes its own plot: the scalar must be kept global
+            self.assertIn(f"let const.{tag}_pm_deg = {tag}_pm_deg", tb.analyses)
+        self.assertTrue(set(tb.checks) <= set(tb.measure))
+        self.assertEqual(len(vdrv.grid_for("loop-ac")), 60)
+
+    def test_baseline_uses_archived_dut_with_identical_stimulus_and_analysis(self):
+        old = vdrv.LOOP_EXPERIMENTS["loop-ac-baseline"]()
+        new = vdrv.LOOP_EXPERIMENTS["loop-ac"]()
+        archived = json.loads((vdrv.BASELINE_DC_BUNDLE / "tb.json").read_text())
+        self.assertEqual(old.evidence.extra["dut_sha256"], archived["dut_sha256"])
+        self.assertNotEqual(old.evidence.extra["dut_sha256"], new.evidence.extra["dut_sha256"])
+        self.assertEqual(old.analyses, new.analyses)
+        self.assertEqual(old.captured_netlist().split(b".ends\n", 1)[1],
+                         new.captured_netlist().split(b".ends\n", 1)[1])
+
+    def test_signed_margins_at_crossings_in_both_directions(self):
+        # Log gain goes +6 -> -6 -> +6 dB. Phase crosses -180 degrees
+        # twice, once in each direction across the principal-angle cut.
+        samples = [(f, cmath.rect(10**(db/20), math.radians(phase)))
+                   for f, db, phase in [(1, 6, -150), (10, -6, -190), (100, 6, -175)]]
+        contacts = vdrv_margins.crossings(samples)
+        self.assertEqual(len(contacts["unity"]), 2)
+        self.assertEqual(len(contacts["negative-real"]), 2)
+        self.assertAlmostEqual(contacts["unity"][0][1], 10)
+        self.assertAlmostEqual(contacts["unity"][1][1], -2.5)
+        self.assertAlmostEqual(contacts["negative-real"][0][1], 3)
+        self.assertAlmostEqual(contacts["negative-real"][1][1], -2)
+        self.assertEqual(vdrv_margins.crossings([(1, 0j), (10, 0.2+0j), (100, 0.1-0.1j)]),
+                         {"unity": [], "negative-real": []})
+
+    def test_incomplete_loop_trace_cannot_report_an_absent_crossing(self):
+        with self.assertRaisesRegex(ValueError, "expected 901"):
+            vdrv_margins.response("BEGIN_LOOP ls\n0 1 0.2 -0.1\nEND_LOOP ls\n", "ls")
 
 
 class TerminalTests(unittest.TestCase):
@@ -318,6 +367,7 @@ class RunTests(unittest.TestCase):
                     self.assertEqual(fleet.message, local.message)
                     self.assertEqual(fleet.measurements, local.measurements)
                     self.assertFalse(fleet.missing)
+                    self.assertTrue(runner.first_simulator_error(local.log_path.read_text()))
 
     def test_recording_gate_and_worker_provenance(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -423,6 +473,27 @@ class RailChecksTests(unittest.TestCase):
         self.assertEqual(rows["iq_a"]["max"], vdrv.IQ_BOUND_A - vdrv.IQ_ALLOCATED_A)
         self.assertAlmostEqual(rows["iq_a"]["max"], 2e-6)
 
+
+class PulseRegressionTests(unittest.TestCase):
+    def test_sink_and_pass_gate_keep_headroom_at_previous_worst_undershoot(self):
+        try:
+            pdk, _, _ = buck.resolve_environment(False)
+        except (buck.SmokeSkip, buck.SmokeRefused) as exc:
+            self.skipTest(f"no pinned ngspice/PDK: {exc}")
+        tb = vdrv.EXPERIMENTS["rail-pulse"]()
+        point = next(p for p in vdrv.grid_for("rail-pulse") if p.corner_id == "ss_125c_3.30v")
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            freeze(tb, work / "frozen")
+            shutil.copyfile(buck.SPICEINIT_FILE, work / ".spiceinit")
+            result = runner.run_point(tb, pdk, point, work, num_threads=1)
+        self.assertEqual(result.status, "ok", result.message)
+        for name in ("ea_out_min_v", "xm_mir2_vds_min", "xm_eapd_vds_min"):
+            self.assertGreaterEqual(result.measurements[name], 0, name)
+        self.assertLessEqual(result.measurements["xm_pass_vgs_max"], 0)
+        self.assertGreaterEqual(result.measurements["xm_pass_vgs_min"], -5.5)
+
+
 class DieGroundTests(unittest.TestCase):
     """The clamp returns go to its own die-ground pin, never to node 0, so a
     caller's ground bounce does not move the rail against that ground."""
@@ -482,6 +553,26 @@ class CrossingTests(unittest.TestCase):
         self.assertEqual((low, high), (2, 5))
         self.assertEqual(vdrv_events.event_brackets(trace, 8), (0, 0, []))
         self.assertEqual(vdrv_events.event_brackets(trace, 3), (6, 6, []))
+
+
+class MatchedRecordTests(unittest.TestCase):
+    def test_dc_and_pulse_baselines_reproduce_zero_deltas(self):
+        for slug, record in vdrv_compare.BASELINES.values():
+            with self.subTest(slug=slug):
+                output = io.StringIO()
+                vdrv_compare.write_csv(vdrv.EXPERIMENT_DIR / "corners" / record, output)
+                rows = list(csv.DictReader(io.StringIO(output.getvalue())))
+                self.assertEqual({r["point"] for r in rows}, {p.corner_id for p in vdrv.grid_for(slug)})
+                for row in rows:
+                    for name, value in row.items():
+                        if name.startswith("delta_"):
+                            self.assertEqual(float(value), 0)
+                if slug == "rail-dc":
+                    self.assertTrue(all(float(r["after_iq_above_budget_ua"]) > 0 for r in rows))
+                else:
+                    high = [r for r in rows if r["point"].endswith("5.50v")]
+                    self.assertTrue(all(r["after_peak_gt_5v"] == "True" for r in high))
+                    self.assertTrue(all(r["after_peak_gt_5v5"] == "False" for r in high))
 
 
 class RampRecordTests(unittest.TestCase):
@@ -560,6 +651,154 @@ class RampRecordTests(unittest.TestCase):
                                          rel_tol=1e-6, abs_tol=1e-15), row)
             if row["point"] == "tt_-40c_5.00v" and threshold == 5.0:
                 self.assertAlmostEqual(float(row["sampled_peak_excess_v"]), -5.346e-6, delta=1e-9)
+
+
+class CandidateRecordTests(unittest.TestCase):
+    """The issue #45 summaries reproduce from the retained bundles."""
+
+    bundles = vdrv.EXPERIMENT_DIR / "corners"
+    records = vdrv.EXPERIMENT_DIR / "records"
+
+    def assert_reproduces(self, name, write, *args):
+        output = io.StringIO()
+        write(*args, output)
+        self.assert_same_csv(output.getvalue(), (self.records / name).read_text(), name)
+
+    def assert_same_csv(self, fresh, recorded, name):
+        """Text is exact; numbers may differ by libm rounding between hosts.
+
+        No absolute tolerance: some recorded excursions are femtovolts.
+        """
+        fresh_rows, recorded_rows = (list(csv.reader(io.StringIO(t))) for t in (fresh, recorded))
+        self.assertEqual(len(fresh_rows), len(recorded_rows), name)
+        for line, (new, old) in enumerate(zip(fresh_rows, recorded_rows), 1):
+            self.assertEqual(len(new), len(old), f"{name}:{line}")
+            for a, b in zip(new, old):
+                if a != b:
+                    try:
+                        close = math.isclose(float(a), float(b), rel_tol=1e-12)
+                    except ValueError:
+                        close = False
+                    self.assertTrue(close, f"{name}:{line}: {a!r} != {b!r}")
+
+    def test_reproduction_tolerates_only_rounding_noise(self):
+        recorded = "point,gain_margin_db,status\nff,10.468611393203428,positive\n"
+        self.assert_same_csv(recorded.replace("203428", "203426"), recorded, "ulp")
+        for old, new in (("10.468611393203428", "10.468611394"), ("10.468611393203428", ""),
+                         ("positive", "non-positive"), ("ff,", "ss,"), (",positive", "")):
+            with self.subTest(new=new), self.assertRaises(AssertionError):
+                self.assert_same_csv(recorded.replace(old, new), recorded, "changed")
+        with self.assertRaises(AssertionError):
+            self.assert_same_csv(recorded + "ff,1,positive\n", recorded, "extra row")
+        with self.assertRaises(AssertionError):
+            self.assert_same_csv("v\n-7e-14\n", "v\n0.0\n", "femtovolt")
+
+    def test_comparisons_and_margins(self):
+        for slug, record in (("rail-dc", "024402"), ("rail-pulse", "024614"),
+                             ("rail-pulse-ls", "024616")):
+            self.assert_reproduces(f"{slug}-compare-20261231.csv", vdrv_compare.write_csv,
+                                   self.bundles / f"20261231-{record}-f20d00b")
+        for label, record in (("baseline", "024641"), ("revised", "024638")):
+            self.assert_reproduces(f"loop-margins-{label}-20261231.csv", vdrv_margins.write_csv,
+                                   self.bundles / f"20261231-{record}-f20d00b")
+
+    def ramp_bundles(self):
+        ids = ("024632", "024619", "024635", "024625", "024622", "024629")
+        return [self.bundles / f"20261231-{i}-f20d00b" for i in ids]
+
+    def test_ramp_summary(self):
+        self.assert_reproduces("ramps-20261231.csv", vdrv_ramps.write_csv, self.ramp_bundles())
+
+    def test_ramp_summary_refuses_substituted_bundles(self):
+        good = self.ramp_bundles()
+        issue25_step = [self.bundles / i for i in RampRecordTests.runs["vin-step"]]
+        for bundles, message in ((good[:3] + issue25_step, "different DUTs"),
+                                 (good[:3] * 2, "expected vin-step"),
+                                 (good[3:] * 2, "expected vin-startup"),
+                                 ([good[1], good[0], *good[2:]], "expected a 1 ns ramp")):
+            output = io.StringIO()
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                vdrv_ramps.write_csv(bundles, output)
+            self.assertEqual(output.getvalue(), "")
+
+    def test_ramp_summary_refuses_invalid_retained_log(self):
+        bundles = self.ramp_bundles()
+        point = "ss_-40c_5.50v"
+        measurement = "m_t_vin_above_5v5_s"
+        with tempfile.TemporaryDirectory() as tmp:
+            source = bundles[-1]
+            bundles[-1] = shutil.copytree(source, Path(tmp) / source.name)
+            log = bundles[-1] / f"{point}.log"
+            original = log.read_text()
+            omitted, count = re.subn(rf"(?m)^{measurement} = .*\n", "", original)
+            self.assertEqual(count, 1)
+            overflow = re.sub(rf"(?m)^{measurement} = .*", f"{measurement} = 1e999", original)
+            for invalid, reason in (
+                    (omitted + "Error: no such vector\n", "no such vector"),
+                    (omitted, "missing.*t_vin_above_5v5_s"),
+                    (overflow, "nonfinite.*t_vin_above_5v5_s"),
+                    (original + "TIMEOUT after 300s\n", "TIMEOUT")):
+                with self.subTest(reason=reason):
+                    log.write_text(invalid)
+                    self.assert_export_refused(vdrv_ramps.write_csv, bundles, reason)
+
+    def test_exporters_refuse_unsuccessful_fleet_points(self):
+        ramps = self.ramp_bundles()
+        cases = ((vdrv_ramps.write_csv, ramps[-1]),
+                 (vdrv_compare.write_csv, self.bundles / "20261231-024402-f20d00b"),
+                 (vdrv_margins.write_csv, self.bundles / "20261231-024638-f20d00b"))
+        for write, source in cases:
+            with self.subTest(exporter=write.__module__), tempfile.TemporaryDirectory() as tmp:
+                copy = shutil.copytree(source, Path(tmp) / source.name)
+                args = [*ramps[:-1], copy] if write is vdrv_ramps.write_csv else copy
+                path = copy / "klt-sim-report.json"
+                report = json.loads(path.read_text())
+                original = report["units"].pop()
+                point = re.escape(original["id"])
+                for units, reason in (
+                        ([dict(original, status="error", exit_code=1)], f"{point}.*unit error"),
+                        ([dict(original, status="error")], f"{point}.*unit error"),
+                        ([dict(original, exit_code=1)], f"{point}.*ngspice exit 1"),
+                        ([dict(original, timed_out=True)], f"{point}.*timed out"),
+                        ([], f"{point}.*missing"),
+                        ([original, original], f"{point}.*duplicate")):
+                    with self.subTest(reason=reason):
+                        path.write_text(json.dumps({**report, "units": report["units"] + units}))
+                        self.assert_export_refused(write, args, reason)
+
+    def assert_export_refused(self, write, args, reason):
+        output = io.StringIO()
+        with self.assertRaisesRegex(ValueError, reason):
+            write(args, output)
+        self.assertEqual(output.getvalue(), "")
+
+    def test_ramp_summary_accepts_successful_local_refinements_and_outside_checks(self):
+        bundles = [self.bundles / record for slug in ("vin-startup", "vin-step")
+                   for record in RampRecordTests.runs[slug]]
+        output = io.StringIO()
+        vdrv_ramps.write_csv(bundles, output)
+        rows = list(csv.DictReader(io.StringIO(output.getvalue())))
+        self.assertEqual(len(rows), 75)
+        row = next(r for r in rows if r["experiment"] == "vin-step" and r["point"] == "ss_-40c_5.50v")
+        self.assertEqual(row["over_5v5_state"], "outside")
+
+    def test_a_crossing_between_samples_fails_the_loop_screen(self):
+        """fs/27 C/5.5 V at 0.70 mA: the first sample past -180 deg reads
+        6.12 dB of gain margin, the crossing before it 5.78 dB."""
+        point = next(p for p in vdrv.grid_for("loop-ac") if p.corner_id == "fs_27c_5.50v")
+        log = self.bundles / "20261231-024638-f20d00b" / f"{point.corner_id}.log"
+        result = PointResult(point, "ok", runner.parse_measurements(log.read_text()), log_path=log)
+        tb = vdrv.LOOP_EXPERIMENTS["loop-ac"]()
+
+        def failed():
+            analysis = analyze_results(tb, [point], [result], allow_unswept_axes=True)
+            return [f for f in analysis["failures"] if "both_g180_db" in str(f)]
+
+        self.assertEqual(failed(), [])
+        vdrv_margins.grade_at_crossings([result])
+        self.assertAlmostEqual(result.measurements["both_g180_db"], -5.784212515945455, places=9)
+        self.assertEqual(len(failed()), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

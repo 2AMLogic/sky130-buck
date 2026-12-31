@@ -828,8 +828,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_vdrv = sub.add_parser("vdrv", help="run a VDRV-clamp experiment (sim/vdrv-clamp/) "
                                           "over the C-full VIN grid and record it; one of "
-                                          + ", ".join(vdrv_mod.EXPERIMENTS))
-    p_vdrv.add_argument("experiment", choices=tuple(vdrv_mod.EXPERIMENTS))
+                                          + ", ".join((*vdrv_mod.EXPERIMENTS, *vdrv_mod.LOOP_EXPERIMENTS)))
+    p_vdrv.add_argument("experiment", choices=(*vdrv_mod.EXPERIMENTS, *vdrv_mod.LOOP_EXPERIMENTS))
     p_vdrv.add_argument("--corners", default=None,
                         help="comma-separated process corners (default: tt,ff,ss,fs,sf)")
     p_vdrv.add_argument("--jobs", type=_int_at_least(1), default=1)

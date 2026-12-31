@@ -37,6 +37,7 @@ python3 -m harness.cli run <experiment-slug> --corners mos
 python3 -m harness.cli selftest <experiment-slug>
 python3 -m harness.cli smoke            # quick PVT subset (4 points, ~15 s)
 python3 -m harness.cli smoke --full     # 5 corners x 3 temperatures x 4 VIN points
+python3 -m harness.cli vdrv loop-ac      # sampled small-signal response at three DC loads
 python3 -m harness.cli vdrv <experiment> # VDRV clamp, experiment-specific VIN grid, batch by default
 python3 -m harness.cli vdrv rail-pulse --backend local --no-write --jobs 4
 python3 -m harness.cli powerstage       # half-bridge characterization, 60 points on the fleet; writes a record
