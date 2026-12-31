@@ -104,6 +104,16 @@ points at 5.0 V. Gain margins in dropout are all above 120 dB.
 The revised clamp is below the bench's 45° / 6 dB screen at some 0.70 mA
 points at 5.5 V, so its loop records read `fail`.
 
+**Correction to the per-point screen.** The loop records above graded the
+sampled scalars. In [the revised record](20261231-024638-f20d00b.md), that
+passed `fs`/27 °C/5.5 V at 0.70 mA on gain margin: the first sample past
+−180° reads 6.12 dB, while the margin at the crossing, from the same trace,
+is **5.78 dB**, below the 6 dB screen. That point fails too, making 10 gain-
+margin failures rather than the 9 the record lists. No phase-margin result,
+and no result in the baseline record, changes. The margins in the table above
+and in the CSVs were already taken at the crossings. Later runs grade them
+(`harness.vdrv_margins.grade_at_crossings`).
+
 ### Ramps
 
 **Start-up is much slower.** At 59 of 60 points the rail is still more than

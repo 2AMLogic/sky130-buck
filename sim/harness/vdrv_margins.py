@@ -81,6 +81,28 @@ def crossings(samples: list[tuple[float, complex]]):
     return contacts
 
 
+def grade_at_crossings(results) -> None:
+    """Make the loop screens of ``results`` see the interpolated crossings.
+
+    The deck's scalar ``pm_deg`` / ``g180_db`` read solver samples, so a
+    crossing between two samples can pass a screen it misses. Each scalar is
+    replaced, before any check is applied, by the worse of the sampled value
+    and the value at every crossing in the point's log. The log itself keeps
+    the sampled scalars.
+    """
+    for result in results:
+        if result.status != "ok":
+            continue
+        log = result.log_path.read_text()
+        for tag in vdrv.AC_LOADS_A:
+            contacts = crossings(response(log, tag))
+            values = result.measurements
+            values[f"{tag}_pm_deg"] = min(
+                [values[f"{tag}_pm_deg"], *(c[1] for c in contacts["unity"])])
+            values[f"{tag}_g180_db"] = max(
+                [values[f"{tag}_g180_db"], *(-c[1] for c in contacts["negative-real"])])
+
+
 def write_csv(bundle: Path, stream) -> None:
     manifest = json.loads((bundle / "frozen" / "tb.json").read_text())
     if manifest["name"] not in {"vdrv-clamp-loop-ac", "vdrv-clamp-loop-ac-baseline"} or (bundle / INCOMPLETE_MARKER).exists():

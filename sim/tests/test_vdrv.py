@@ -701,10 +701,41 @@ class CandidateRecordTests(unittest.TestCase):
             self.assert_reproduces(f"loop-margins-{label}-20261231.csv", vdrv_margins.write_csv,
                                    self.bundles / f"20261231-{record}-f20d00b")
 
-    def test_ramp_summary(self):
+    def ramp_bundles(self):
         ids = ("024632", "024619", "024635", "024625", "024622", "024629")
-        self.assert_reproduces("ramps-20261231.csv", vdrv_ramps.write_csv,
-                               [self.bundles / f"20261231-{i}-f20d00b" for i in ids])
+        return [self.bundles / f"20261231-{i}-f20d00b" for i in ids]
+
+    def test_ramp_summary(self):
+        self.assert_reproduces("ramps-20261231.csv", vdrv_ramps.write_csv, self.ramp_bundles())
+
+    def test_ramp_summary_refuses_substituted_bundles(self):
+        good = self.ramp_bundles()
+        issue25_step = [self.bundles / i for i in RampRecordTests.runs["vin-step"]]
+        for bundles, message in ((good[:3] + issue25_step, "different DUTs"),
+                                 (good[:3] * 2, "expected vin-step"),
+                                 (good[3:] * 2, "expected vin-startup"),
+                                 ([good[1], good[0], *good[2:]], "expected a 1 ns ramp")):
+            output = io.StringIO()
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                vdrv_ramps.write_csv(bundles, output)
+            self.assertEqual(output.getvalue(), "")
+
+    def test_a_crossing_between_samples_fails_the_loop_screen(self):
+        """fs/27 C/5.5 V at 0.70 mA: the first sample past -180 deg reads
+        6.12 dB of gain margin, the crossing before it 5.78 dB."""
+        point = next(p for p in vdrv.grid_for("loop-ac") if p.corner_id == "fs_27c_5.50v")
+        log = self.bundles / "20261231-024638-f20d00b" / f"{point.corner_id}.log"
+        result = PointResult(point, "ok", runner.parse_measurements(log.read_text()), log_path=log)
+        tb = vdrv.LOOP_EXPERIMENTS["loop-ac"]()
+
+        def failed():
+            analysis = analyze_results(tb, [point], [result], allow_unswept_axes=True)
+            return [f for f in analysis["failures"] if "both_g180_db" in str(f)]
+
+        self.assertEqual(failed(), [])
+        vdrv_margins.grade_at_crossings([result])
+        self.assertAlmostEqual(result.measurements["both_g180_db"], -5.784212515945455, places=9)
+        self.assertEqual(len(failed()), 1)
 
 
 if __name__ == "__main__":

@@ -744,6 +744,8 @@ def _ac_experiment(baseline: bool = False) -> Testbench:
             "pm_deg is a screening minimum over |T| >= 1 (999: no sampled gain >= 1, fu 0 Hz); "
             "g180_db the largest |T| where the "
             "phase is at or beyond -180 deg (-999: never reached); sens_db the peak of |1/(1+T)|. "
+            "Recorded and graded pm_deg / g180_db are the worse of that sampled scalar and the "
+            "value interpolated at each crossing (harness.vdrv_margins); the log keeps the sampled one. "
             "It does not model the pulsed, large-signal behaviour. "
             f"VREF is an ideal {VREF_V:g} V."
         ),
@@ -1091,6 +1093,10 @@ def run_experiment(
             tb.evidence.extra["fleet_job"] = (
                 f"klt sim decks job {remote.get('job_id')} on {remote.get('instance_type')}; "
                 "report klt-sim-report.json in the bundle")
+        if experiment in LOOP_EXPERIMENTS:
+            from . import vdrv_margins  # imports this module
+
+            vdrv_margins.grade_at_crossings(results)
         analysis = analyze_results(tb, points, results, allow_unswept_axes=True)
         _print(results, analysis, out)
         if no_write:
