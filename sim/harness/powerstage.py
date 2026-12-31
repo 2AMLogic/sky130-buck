@@ -130,18 +130,7 @@ class BenchError(ValueError):
 
 _GEOM_RE = re.compile(r"^(?P<name>\S+)\s+(?P<d>\S+)\s+(?P<g>\S+)\s+(?P<s>\S+)\s+(?P<b>\S+)\s+"
                       r"(?P<model>sky130_fd_pr__\S+?)(?=\s|$)(?P<params>.*)$")
-_FORBIDDEN_PARAMS = ("ad", "as", "pd", "ps", "nrd", "nrs", "sa", "sb", "sd", "mult")
 _MODELS = {"hs": "sky130_fd_pr__pfet_g5v0d10v5", "ls": "sky130_fd_pr__nfet_g5v0d10v5"}
-
-
-def _instance_params(text: str) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for token in text.split():
-        key, sep, value = token.partition("=")
-        if not sep:
-            raise BenchError(f"device parameter {token!r} is not name=value")
-        out[key.lower()] = value
-    return out
 
 
 def design_geometry(text: str | None = None) -> dict[str, dict]:
@@ -171,8 +160,8 @@ def design_geometry(text: str | None = None) -> dict[str, dict]:
         match = _GEOM_RE.match(line)
         if not match:
             raise BenchError(f"cannot read device card {line!r}")
-        params = _instance_params(match.group("params"))
-        bad = [k for k in params if k in _FORBIDDEN_PARAMS]
+        params = buck.instance_params(match.group("params"), error_type=BenchError)
+        bad = [k for k in params if k in buck.FORBIDDEN_MOS_PARAMS]
         if bad:
             raise BenchError(
                 f"{match.group('name')}: instance parameter(s) {', '.join(bad)} must be omitted "

@@ -87,6 +87,18 @@ class DesignDevicesTest(unittest.TestCase):
         with self.assertRaisesRegex(erroramp.BenchError, "XM3.*nrd"):
             erroramp.design_devices(text)
 
+    def test_compensation_cards_use_their_own_multipliers(self):
+        text = erroramp.DESIGN_NETLIST.read_text()
+        text = text.replace("L=20 m=1", "L=20 m=2 nrd=1").replace("MF=1 m=1", "MF=3 m=2 nrd=1")
+        comp = erroramp.design_devices(text)["compensation"]
+        self.assertEqual(comp["rz"]["m"], 2)
+        self.assertEqual(comp["cc"]["mf"], 3)
+
+    def test_bare_parameter_raises_the_bench_error(self):
+        text = erroramp.DESIGN_NETLIST.read_text().replace("L=20 m=1", "L=20 m=1 bare")
+        with self.assertRaisesRegex(erroramp.BenchError, "^device parameter 'bare' is not name=value$"):
+            erroramp.design_devices(text)
+
     def test_a_wrong_model_port_set_or_missing_part_is_refused(self):
         text = erroramp.DESIGN_NETLIST.read_text()
         with self.assertRaisesRegex(erroramp.BenchError, "pfet_01v8_lvt"):
