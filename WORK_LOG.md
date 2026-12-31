@@ -10,6 +10,13 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-31
+
+- **PR #60**: fix: bound and resume current-limit characterization jobs
+- **PR #50**: Add high-side current-limit sense and comparator (partial characterization, #44)
+- **PR #55**: Revise the VDRV clamp: remove DC overshoot, cut ripple and IQ (#45)
+- **Issue #45** (closed): Revise the gate-drive rail clamp to remove the DC overshoot and cut its ripple
+
 ### 2026-12-30
 
 - **PR #51**: Record the #42 oscillator and PWM ramp characterization across C-full
