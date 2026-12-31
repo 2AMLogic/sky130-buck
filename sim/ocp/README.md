@@ -21,7 +21,7 @@ use the XHS model's channel current, signed positive from VIN to SW. The
 timer starts when that current crosses the same run's static calibration
 and stops when `OC` crosses VIN/2.
 
-The 32 measured points in the first fleet job (see [the latest record ID](records/LATEST))
+The 32 measured points in [the reprocessed first fleet job](records/20261231-045122-0246e3d.md)
 used the PMOS **source-terminal current** for both calibration and timing.
 Their 13.4–63.3 ns pulse delays and 7.3–16.5 ns ramp delays start at the
 source-current crossing. Source current includes gate-edge charging. Those
@@ -70,6 +70,12 @@ measured extrema per run and load case. A complete case covers both extrema
 of every MOS terminal pair and SW. The blanking capacitor shares the two
 terminals of M_BKN VDS, so its measured extrema are available even when they
 fall inside that device's window.
+
+The [first job's corrected voltage summary](records/20261231-045122-0246e3d.md#signed-device-windows-spec-06-and-sw)
+supersedes the earlier VIN bound for the blanking capacitor. Its measured
+range was −0.030832 to 5.550330 V. The maximum occurred at SS, 125 °C,
+VIN 5.5 V on the 2 A pulse. All seven load cases have complete extrema at
+32 of the 60 points.
 
 In `log_sources`, the primary source uses the original unit log filename.
 Additional runs in `also_from` have their own `.1.log.gz`, `.2.log.gz`,
