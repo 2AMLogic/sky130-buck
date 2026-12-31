@@ -160,6 +160,54 @@ class OcpBenchTest(unittest.TestCase):
             self.assertEqual(data["log_sources"][deck["id"]],
                              {"job": "points", "status": "error", "requested": draws})
 
+    def test_static_retry_keeps_the_interrupted_logs_dynamic_values(self):
+        unit, stress = "pt-tt_27c_3p3v", "s__xo_nrm__xm_nana__vds"
+        partial = (f"m_i_trip = 0.93\nm_vm_trip = 0.2\nm_nrm_oc_max = 0.5\n"
+                   f"m_{stress}__min = 0\nm_{stress}__max = 12\nm_{stress}__tlim = 1e-9\n")
+        with scratch_experiment() as (tmp, experiment):
+            work = experiment / f"ocp-{FIRST.name}-replay"
+            report = json.loads(gzip.decompress((FIRST / "klt-sim-report-points.json.gz").read_bytes()))
+            (first,) = [u for u in report["units"] if u["id"] == unit]
+            retry = {**report, "units": [dict(first, status="pass")]}
+            retry["environment"] = json.loads(json.dumps(report["environment"]))
+            retry["environment"]["remote"]["job_id"] = "retry"
+            first["status"] = "error"
+            for out, rep in ((work / "ocp-out", report), (work / "static-out", retry)):
+                out.mkdir(parents=True)
+                (out / "report.json").write_text(json.dumps(rep))
+            for other, (kind, point_id) in merge.unit_ids().items():
+                log = gzip.decompress((FIRST / "logs" / f"{kind}-{point_id}.log.gz").read_bytes())
+                (work / "ocp-out" / other).mkdir()
+                (work / "ocp-out" / other / "stdout.bin").write_bytes(log)
+            (work / "ocp-out" / unit / "stdout.bin").write_text(partial)
+            (work / "static-out" / unit).mkdir()
+            (work / "static-out" / unit / "stdout.bin").write_text("m_i_trip = 0.94\n")
+            shutil.copytree(FIRST / "frozen", work / "ocp")
+            deck = run_ocp.mc_deck("tt", 27.0, 3.3, ("half_bridge_mm.spice", "ocp.spice"), 2, 1000)
+            (work / "mc.spice").write_text(deck)
+            (work / "ocp.request.json").write_text(
+                json.dumps({"decks": [{"id": "mc-tt_27c_3p3v", "deck": "mc.spice"}]}))
+
+            with mock.patch.dict(os.environ, PATH=tmp):
+                rid = merge.from_workspaces(str(work), str(work), "-")
+                again = merge.from_record(rid)
+            for record in (rid, again):
+                data = json.loads((experiment / "corners" / record / "results.json").read_text())
+                (point,) = [p for p in data["points"] if (p["corner"], p["temp"], p["vin"]) == ("tt", 27.0, 3.3)]
+                self.assertEqual(point["static"]["i_trip_a"], 0.94)
+                self.assertIs(point["dynamic"]["normal"]["false_trip"], True)
+                self.assertEqual([(e["run"], e["max_v"]) for e in point["excursions"]], [("dynamic", 12.0)])
+                self.assertEqual(data["log_sources"][unit], {
+                    "job": "static-supplement", "status": "pass",
+                    "also_from": [{"job": "points", "status": "error"}]})
+
+            # the interrupted job supplied measurements, so its engine pin still applies
+            reports, logs = merge.load_record(experiment / "corners" / rid)
+            (kept,) = [u for u in reports["points"]["units"] if u["id"] == unit]
+            kept["engine_version"] = "46"
+            with self.assertRaises(SystemExit):
+                ocp_record.check_simulator(reports, [logs], run_ocp.toolchain_mod.load_pins(run_ocp.SIM_DIR))
+
     def test_klt_version_preserves_successful_output(self):
         with mock.patch.object(ocp_record.subprocess, "check_output", return_value="klt 0.10.10\n"):
             self.assertEqual(ocp_record._klt_version(), "klt 0.10.10")

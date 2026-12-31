@@ -75,11 +75,25 @@ def usefulness(unit: str, entry: dict) -> tuple:
     return enough, entry["status"] == "pass", measured, len(vals)
 
 
+def dynamic_names(log: str) -> set[str]:
+    """Values only a point's dynamic run prints, including its stress screens."""
+    return {n for n in r.values(log)
+            if n.split("_")[0] in (*r.RAMPS, "nrm", *r.ABOVE)
+            or n.startswith("s__") and r.run_of(n.split("__")[1]) == "dynamic"}
+
+
 def adopt(logs: dict, extra: dict) -> None:
-    """Take a later job's unit only if it is at least as useful."""
+    """Take a later job's unit only if it is at least as useful. A static-only
+    point retry must not drop the dynamic values of an interrupted log: that log
+    is then kept ahead of the retry's, whose values win where both have one."""
     for unit, entry in extra.items():
-        if unit not in logs or usefulness(unit, entry) >= usefulness(unit, logs[unit]):
-            logs[unit] = entry
+        old = logs.get(unit)
+        if old is not None and usefulness(unit, entry) < usefulness(unit, old):
+            continue
+        if old is not None and unit.startswith("pt-") and dynamic_names(old["log"]) - dynamic_names(entry["log"]):
+            entry = {**entry, "log": old["log"] + "\n" + entry["log"],
+                     "also_from": [*old.get("also_from", []), {"job": old["job"], "status": old["status"]}]}
+        logs[unit] = entry
 
 
 def published(job_id: str) -> str | None:

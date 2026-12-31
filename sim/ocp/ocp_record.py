@@ -80,7 +80,8 @@ def check_simulator(reports: dict, logs: list[dict], pins: dict) -> None:
     used = [entry for group in logs for entry in group.values() if r.values(entry["log"])]
     for name, rep in reports.items():
         units = [u for u in rep.get("units", [])
-                 if any(e["log"] and e.get("job") == name and e.get("unit") == u["id"] for e in used)]
+                 if any(e["log"] and e.get("unit") == u["id"]
+                        and name in [s.get("job") for s in (e, *e.get("also_from", []))] for e in used)]
         if not units:
             continue
         drifts = powerstage.batch_environment({**rep, "units": units}, pins)[2]
@@ -149,7 +150,7 @@ def write(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_l
             "git": git, "klt": _klt_version(), "environments": envs,
             "netlist_sha256": {n: _sha(t) for n, t in files.items()},
             "assumptions": {"iref_a": r.IREF_A, "ibias_a": r.IBIAS_A, "iref_tol_frac": r.IREF_TOL},
-            "log_sources": {e["unit"]: {k: e[k] for k in ("job", "status", "requested") if k in e}
+            "log_sources": {e["unit"]: {k: e[k] for k in ("job", "status", "requested", "also_from") if k in e}
                             for group in (st_logs, mc_logs, pl_logs) for e in group.values()},
             "points": points, "mismatch": mc, "planted": planted, "excursions": exc,
             "commands": commands or ["python3 sim/ocp/run_ocp.py"], "supersedes": supersedes}
