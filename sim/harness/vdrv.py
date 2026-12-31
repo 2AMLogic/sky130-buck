@@ -45,6 +45,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 from . import buck, buckmeas, evidence
@@ -66,7 +67,7 @@ from .report import (
     write_netlist_snapshot,
     write_record,
 )
-from .runner import PointResult, absolute_path, compose_deck, judge_output, parse_measurements, run_grid
+from .runner import PointResult, absolute_path, compose_deck, inspect_output, judge_output, run_grid
 from .testbench import Testbench, freeze, validate_netlist
 
 REPO_DIR = Path(__file__).resolve().parent.parent.parent
@@ -74,6 +75,7 @@ DUT_PATH = REPO_DIR / "design" / "vdrv_clamp.spice"
 EXPERIMENT_DIR = REPO_DIR / "sim" / "vdrv-clamp"
 TESTBENCH_DIR = EXPERIMENT_DIR / "testbench"
 DUT_SUBCKT = "vdrv_clamp"
+FLEET_REPORT = "klt-sim-report.json"
 
 #: The reference the clamp regulates against: the sibling bandgap's nominal
 #: 1.20 V output, assumed here (DR-0001 residual 1: the block's own 1.8 V
@@ -896,55 +898,110 @@ def crossings(coarse_dir: Path, fine_dir: Path, finest_dir: Path | None = None) 
     bundles = [coarse_dir, fine_dir]
     if finest_dir is not None:
         bundles.append(finest_dir)
+    _, states = read_ramp_results(bundles)
+    return states
 
+
+def read_ramp_results(bundles: list[Path]) -> tuple[
+    dict[str, list[dict[str, float]]], dict[str, dict[str, list[str]]],
+]:
+    """Read matched ramps in decreasing timestep order and classify their checks."""
     manifests = [json.loads((b / "frozen" / "tb.json").read_text()) for b in bundles]
     manifest = manifests[0]
-    fragment = (coarse_dir / "frozen" / manifest["netlist"]).read_bytes()
-    points = {p.name for p in coarse_dir.glob("*.log")}
+    fragment = (bundles[0] / "frozen" / manifest["netlist"]).read_bytes()
+    points = {p.stem for p in bundles[0].glob("*.log")}
     if not points:
-        raise ValueError(f"{coarse_dir}: no point logs")
+        raise ValueError(f"{bundles[0]}: no point logs")
+    runs = []
     for bundle, other in zip(bundles, manifests):
-        if (bundle / INCOMPLETE_MARKER).exists() or {p.name for p in bundle.glob("*.log")} != points:
+        if (bundle / INCOMPLETE_MARKER).exists() or {p.stem for p in bundle.glob("*.log")} != points:
             raise ValueError(f"{bundle}: incomplete or mismatched ramp grid")
         if (any(other[k] != manifest[k] for k in ("name", "params", "netlist", "checks"))
                 or (bundle / "frozen" / other["netlist"]).read_bytes() != fragment):
             raise ValueError(f"{bundle}: ramp inputs differ")
+        runs.append({point: values for point, _, values in read_bundle_logs(bundle, points, other["measure"])})
 
     checks = rail_checks() | terminal_checks(mos_devices(fragment.decode()))
+    by_point = {point: [run[point] for run in runs] for point in sorted(points)}
     out: dict[str, dict[str, list[str]]] = {}
-    for filename in sorted(points):
-        measurements = []
+    for point, measurements in by_point.items():
         previous_step = None
         previous_end = None
         for bundle in bundles:
-            log = bundle / filename
-            step, end = ramp_timing(log.with_suffix(".spice").read_text())
+            deck = bundle / f"{point}.spice"
+            step, end = ramp_timing(deck.read_text())
             if previous_step is not None and (2 * step != previous_step or end != previous_end):
-                raise ValueError(f"{log}: expected matched ramps at successive half steps")
+                raise ValueError(f"{deck}: expected matched ramps at successive half steps")
             previous_step, previous_end = step, end
-            measurements.append(parse_measurements(log.read_text()))
 
         for name in manifest["checks"]:
             row = checks[name]
             # Mirror a minimum into a maximum, preserving inclusivity.
             sign, limit = (1, row["max"]) if "max" in row else (-1, -row["min"])
             values = [sign * m[name] for m in measurements]
-            if not all(map(math.isfinite, values)):
-                raise ValueError(f"{filename}: nonfinite {name}")
             previous = values[0] if len(values) == 3 else None
             state = crossing_state(values[-2], values[-1], limit, previous=previous)
             state = {"above": "outside", "below": "inside"}.get(state, state)
-            out.setdefault(name, {}).setdefault(state, []).append(Path(filename).stem)
-    return out
+            out.setdefault(name, {}).setdefault(state, []).append(point)
+    return by_point, out
+
+
+def _fleet_unit_error(unit: dict) -> str:
+    status = unit.get("status", "unknown")
+    if status != "pass":
+        return f"klt sim unit {status}"
+    if unit.get("timed_out"):
+        return "klt sim unit timed out"
+    return ""
+
+
+def read_bundle_logs(
+    bundle: Path, points: set[str], measure: list[str],
+) -> Iterator[tuple[str, str, dict[str, float]]]:
+    """Read simulator output and measurements from successful retained points.
+
+    The fleet report supplies unit status and exit codes. For local bundles,
+    validity depends on the diagnostics and measurements in the log.
+    Successful points that violate a circuit limit are valid evidence.
+    """
+    report = bundle / FLEET_REPORT
+    units = None
+    if report.exists():
+        units = {}
+        for unit in json.loads(report.read_text())["units"]:
+            point = unit["id"]
+            if point in units:
+                raise ValueError(f"{report}: {point}: duplicate fleet unit")
+            units[point] = unit
+        if missing := sorted(points - units.keys()):
+            raise ValueError(f"{report}: {', '.join(missing)}: missing fleet unit(s)")
+        if extra := sorted(units.keys() - points):
+            raise ValueError(f"{report}: {', '.join(extra)}: unexpected fleet unit(s)")
+
+    required = set(measure)
+    for point in sorted(points):
+        path = bundle / f"{point}.log"
+        output = path.read_text()
+        returncode = 0
+        if units is not None:
+            unit = units[point]
+            if error := _fleet_unit_error(unit):
+                raise ValueError(f"{path}: {error}")
+            returncode = unit.get("exit_code")
+        values, _, error = inspect_output(measure, output, returncode)
+        if error:
+            raise ValueError(f"{path}: {error}")
+        if values.keys() != required:
+            raise ValueError(f"{path}: unexpected measurements: {', '.join(sorted(values.keys() - required))}")
+        yield point, output, values
 
 
 def _judge(tb, point, unit: dict, log: str, deck_path: Path, log_path: Path) -> PointResult:
     """A fleet unit must pass both the simulator checks and the fleet checks."""
     result = judge_output(tb, point, log, unit.get("exit_code"),
                           unit.get("duration_s") or 0.0, deck_path, log_path)
-    if unit["status"] != "pass":
+    if reason := _fleet_unit_error(unit):
         result.status = "failed"
-        reason = f"klt sim unit {unit['status']}"
         result.message = f"{reason}: {result.message}" if result.message else reason
     return result
 
@@ -980,7 +1037,7 @@ def submit_batch(tb, pdk: Pdk, points, bundle: Path, workspace: Path,
     proc = subprocess.run(
         ["klt", "sim", str(request_path), "--backend", "batch", "--format", "json",
          "--wait-for-capacity", str(capacity_wait_s), "-o", str(outdir),
-         "--report-out", str(bundle / "klt-sim-report.json")],
+         "--report-out", str(bundle / FLEET_REPORT)],
         capture_output=True, text=True, check=False)
     if proc.returncode not in (0, 3, 4):
         raise RuntimeError(f"klt sim exited {proc.returncode}:\n{(proc.stdout + proc.stderr)[-4000:]}")
@@ -1092,7 +1149,7 @@ def run_experiment(
             remote = (report.get("environment") or {}).get("remote") or {}
             tb.evidence.extra["fleet_job"] = (
                 f"klt sim decks job {remote.get('job_id')} on {remote.get('instance_type')}; "
-                "report klt-sim-report.json in the bundle")
+                f"report {FLEET_REPORT} in the bundle")
         if experiment in LOOP_EXPERIMENTS:
             from . import vdrv_margins  # imports this module
 

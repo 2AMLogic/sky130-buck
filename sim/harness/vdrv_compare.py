@@ -8,13 +8,11 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import math
 import sys
 from pathlib import Path
 
 from . import vdrv
 from .report import INCOMPLETE_MARKER
-from .runner import first_simulator_error, parse_measurements
 
 
 BASELINES = {
@@ -59,29 +57,23 @@ def write_csv(after: Path, stream) -> None:
 
     dc = slug == "rail-dc"
     quantities = ("vdrv_dc_v", "iq_ua") if dc else ("vdrv_min_v", "vdrv_loaded_peak_v", "ripple_v")
-    writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(["before_record", "after_record", "point",
-                     *(f"{version}_{q}" for q in quantities for version in ("before", "after", "delta")),
-                     *(("after_iq_above_budget_ua",) if dc else ("after_peak_gt_5v", "after_peak_gt_5v5"))])
+    rows = [["before_record", "after_record", "point",
+             *(f"{version}_{q}" for q in quantities for version in ("before", "after", "delta")),
+             *(("after_iq_above_budget_ua",) if dc else ("after_peak_gt_5v", "after_peak_gt_5v5"))]]
+    runs = [{point: values for point, _, values in vdrv.read_bundle_logs(bundle, points, manifest["measure"])}
+            for bundle, manifest in zip((before, after), manifests)]
     for point in sorted(points):
         decks = [_conditions((d / f"{point}.spice").read_text()) for d in (before, after)]
         if decks[0] != decks[1]:
             raise ValueError(f"{point}: unmatched bench parameters or observation windows")
-        values = []
-        for bundle, manifest in zip((before, after), manifests):
-            log = (bundle / f"{point}.log").read_text()
-            m = parse_measurements(log)
-            if (first_simulator_error(log) or set(m) != set(manifest["measure"])
-                    or not all(map(math.isfinite, m.values()))):
-                raise ValueError(f"{bundle.name}/{point}: invalid measurements")
+        old, revised = (run[point] for run in runs)
+        for bundle, m in zip((before, after), (old, revised)):
             if dc:
                 m["iq_ua"] = m["iq_a"] * 1e6
             else:
                 if any(v > vdrv.CHARGE_TOLERANCE_PC for k, v in m.items() if k.endswith("_error_pc")):
                     raise ValueError(f"{bundle.name}/{point}: unmatched delivered charge")
                 m["ripple_v"] = m["vdrv_max_v"] - m["vdrv_min_v"]
-            values.append(m)
-        old, revised = values
         row = [before.name, after.name, point]
         for q in quantities:
             row.extend((old[q], revised[q], revised[q] - old[q]))
@@ -89,7 +81,8 @@ def write_csv(after: Path, stream) -> None:
             row.append(revised["iq_ua"] - 1e6 * (vdrv.IQ_BOUND_A - vdrv.IQ_ALLOCATED_A))
         else:
             row.extend((revised["vdrv_loaded_peak_v"] > vdrv.VDRV_TARGET_V, revised["vdrv_excess_v"] > 0))
-        writer.writerow(row)
+        rows.append(row)
+    csv.writer(stream, lineterminator="\n").writerows(rows)
 
 
 if __name__ == "__main__":

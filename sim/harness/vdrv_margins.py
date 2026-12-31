@@ -14,7 +14,6 @@ from pathlib import Path
 
 from . import vdrv
 from .report import INCOMPLETE_MARKER
-from .runner import first_simulator_error, parse_measurements
 
 
 def response(log: str, load: str) -> list[tuple[float, complex]]:
@@ -108,32 +107,26 @@ def write_csv(bundle: Path, stream) -> None:
     if manifest["name"] not in {"vdrv-clamp-loop-ac", "vdrv-clamp-loop-ac-baseline"} or (bundle / INCOMPLETE_MARKER).exists():
         raise ValueError(f"{bundle}: expected a completed loop-ac bundle")
     expected = {p.corner_id for p in vdrv.grid_for("loop-ac")}
-    logs = sorted(bundle.glob("*.log"))
-    if {log.stem for log in logs} != expected:
+    if {log.stem for log in bundle.glob("*.log")} != expected:
         raise ValueError(f"{bundle}: incomplete loop-ac grid")
-    writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(("record", "point", "load", "current_a", "rail_v", "ea_out_v", "crossing",
-                     "frequency_hz", "phase_margin_deg", "gain_margin_db", "lower_hz", "upper_hz", "status"))
-    for path in logs:
-        log = path.read_text()
-        bias = parse_measurements(log)
-        if (first_simulator_error(log) or set(bias) != set(manifest["measure"])
-                or not all(map(math.isfinite, bias.values()))):
-            raise ValueError(f"{path}: invalid or incomplete loop measurements")
+    rows = [["record", "point", "load", "current_a", "rail_v", "ea_out_v", "crossing",
+             "frequency_hz", "phase_margin_deg", "gain_margin_db", "lower_hz", "upper_hz", "status"]]
+    for point, log, bias in vdrv.read_bundle_logs(bundle, expected, manifest["measure"]):
         for tag, amps in vdrv.AC_LOADS_A.items():
             samples = response(log, tag)
             for kind, contacts in crossings(samples).items():
-                prefix = [bundle.name, path.stem, tag, amps, bias[f"{tag}_rail_v"],
+                prefix = [bundle.name, point, tag, amps, bias[f"{tag}_rail_v"],
                           bias[f"{tag}_ea_v"], kind]
                 if not contacts:
                     reason = "no observed crossing"
                     if kind == "unity" and max(abs(z) for _, z in samples) < 1:
                         reason = "gain below unity throughout sweep"
-                    writer.writerow(prefix + ["", "", "", 1.0, 1e9, reason])
+                    rows.append(prefix + ["", "", "", 1.0, 1e9, reason])
                 for hz, margin, low, high in contacts:
-                    writer.writerow(prefix + [hz, margin if kind == "unity" else "",
-                                              margin if kind == "negative-real" else "",
-                                              low, high, "non-positive" if margin <= 0 else "positive"])
+                    rows.append(prefix + [hz, margin if kind == "unity" else "",
+                                          margin if kind == "negative-real" else "",
+                                          low, high, "non-positive" if margin <= 0 else "positive"])
+    csv.writer(stream, lineterminator="\n").writerows(rows)
 
 
 if __name__ == "__main__":

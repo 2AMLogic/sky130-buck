@@ -16,7 +16,6 @@ import sys
 from pathlib import Path
 
 from . import vdrv
-from .runner import parse_measurements
 
 STEPS = ("1ns", "0p5ns", "0p25ns")
 STEPS_S = (1e-9, 0.5e-9, 0.25e-9)
@@ -51,23 +50,23 @@ def write_csv(bundles: list[Path], stream) -> None:
     if len(bundles) != 6:
         raise ValueError("expected three start-up and then three line-step bundles")
     _check_inputs(bundles)
-    writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(["experiment", "point", *(f"{q}_{s}" for q in QUANTITIES for s in STEPS),
-                     "over_5v0_state", "over_5v5_state", "inside_count",
-                     "outside_checks", "open_checks"])
+    rows = [["experiment", "point", *(f"{q}_{s}" for q in QUANTITIES for s in STEPS),
+             "over_5v0_state", "over_5v5_state", "inside_count", "outside_checks", "open_checks"]]
     for slug, triple in zip(EXPERIMENTS, (bundles[:3], bundles[3:])):
-        states = vdrv.crossings(*triple)
-        for point in sorted(p.corner_id for p in vdrv.grid_for(slug)):
-            runs = [parse_measurements((b / f"{point}.log").read_text()) for b in triple]
+        by_point, states = vdrv.read_ramp_results(triple)
+        if by_point.keys() != {p.corner_id for p in vdrv.grid_for(slug)}:
+            raise ValueError(f"{triple[0]}: incomplete {slug} grid")
+        for point, runs in by_point.items():
             found = {check: state for check, groups in states.items()
                      for state, points in groups.items() if point in points}
-            writer.writerow([
+            rows.append([
                 slug, point, *(run[q] for q in QUANTITIES for run in runs),
                 *(found[check] for check in CHECKED),
                 sum(state == "inside" for state in found.values()),
                 *(" ".join(sorted(c for c, s in found.items() if s == state))
                   for state in ("outside", "open")),
             ])
+    csv.writer(stream, lineterminator="\n").writerows(rows)
 
 
 if __name__ == "__main__":

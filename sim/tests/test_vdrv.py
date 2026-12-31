@@ -367,6 +367,7 @@ class RunTests(unittest.TestCase):
                     self.assertEqual(fleet.message, local.message)
                     self.assertEqual(fleet.measurements, local.measurements)
                     self.assertFalse(fleet.missing)
+                    self.assertTrue(runner.first_simulator_error(local.log_path.read_text()))
 
     def test_recording_gate_and_worker_provenance(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -719,6 +720,67 @@ class CandidateRecordTests(unittest.TestCase):
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 vdrv_ramps.write_csv(bundles, output)
             self.assertEqual(output.getvalue(), "")
+
+    def test_ramp_summary_refuses_invalid_retained_log(self):
+        bundles = self.ramp_bundles()
+        point = "ss_-40c_5.50v"
+        measurement = "m_t_vin_above_5v5_s"
+        with tempfile.TemporaryDirectory() as tmp:
+            source = bundles[-1]
+            bundles[-1] = shutil.copytree(source, Path(tmp) / source.name)
+            log = bundles[-1] / f"{point}.log"
+            original = log.read_text()
+            omitted, count = re.subn(rf"(?m)^{measurement} = .*\n", "", original)
+            self.assertEqual(count, 1)
+            overflow = re.sub(rf"(?m)^{measurement} = .*", f"{measurement} = 1e999", original)
+            for invalid, reason in (
+                    (omitted + "Error: no such vector\n", "no such vector"),
+                    (omitted, "missing.*t_vin_above_5v5_s"),
+                    (overflow, "nonfinite.*t_vin_above_5v5_s"),
+                    (original + "TIMEOUT after 300s\n", "TIMEOUT")):
+                with self.subTest(reason=reason):
+                    log.write_text(invalid)
+                    self.assert_export_refused(vdrv_ramps.write_csv, bundles, reason)
+
+    def test_exporters_refuse_unsuccessful_fleet_points(self):
+        ramps = self.ramp_bundles()
+        cases = ((vdrv_ramps.write_csv, ramps[-1]),
+                 (vdrv_compare.write_csv, self.bundles / "20261231-024402-f20d00b"),
+                 (vdrv_margins.write_csv, self.bundles / "20261231-024638-f20d00b"))
+        for write, source in cases:
+            with self.subTest(exporter=write.__module__), tempfile.TemporaryDirectory() as tmp:
+                copy = shutil.copytree(source, Path(tmp) / source.name)
+                args = [*ramps[:-1], copy] if write is vdrv_ramps.write_csv else copy
+                path = copy / "klt-sim-report.json"
+                report = json.loads(path.read_text())
+                original = report["units"].pop()
+                point = re.escape(original["id"])
+                for units, reason in (
+                        ([dict(original, status="error", exit_code=1)], f"{point}.*unit error"),
+                        ([dict(original, status="error")], f"{point}.*unit error"),
+                        ([dict(original, exit_code=1)], f"{point}.*ngspice exit 1"),
+                        ([dict(original, timed_out=True)], f"{point}.*timed out"),
+                        ([], f"{point}.*missing"),
+                        ([original, original], f"{point}.*duplicate")):
+                    with self.subTest(reason=reason):
+                        path.write_text(json.dumps({**report, "units": report["units"] + units}))
+                        self.assert_export_refused(write, args, reason)
+
+    def assert_export_refused(self, write, args, reason):
+        output = io.StringIO()
+        with self.assertRaisesRegex(ValueError, reason):
+            write(args, output)
+        self.assertEqual(output.getvalue(), "")
+
+    def test_ramp_summary_accepts_successful_local_refinements_and_outside_checks(self):
+        bundles = [self.bundles / record for slug in ("vin-startup", "vin-step")
+                   for record in RampRecordTests.runs[slug]]
+        output = io.StringIO()
+        vdrv_ramps.write_csv(bundles, output)
+        rows = list(csv.DictReader(io.StringIO(output.getvalue())))
+        self.assertEqual(len(rows), 75)
+        row = next(r for r in rows if r["experiment"] == "vin-step" and r["point"] == "ss_-40c_5.50v")
+        self.assertEqual(row["over_5v5_state"], "outside")
 
     def test_a_crossing_between_samples_fails_the_loop_screen(self):
         """fs/27 C/5.5 V at 0.70 mA: the first sample past -180 deg reads
