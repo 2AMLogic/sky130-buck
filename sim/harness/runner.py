@@ -26,10 +26,10 @@ import re
 import shutil
 import subprocess
 import time
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from collections.abc import Callable
 
 from .corners import PvtPoint, check_unique_artifact_ids
 from .pdk import Pdk
@@ -45,11 +45,11 @@ DEFAULT_TIMEOUT_S = 300
 
 # `print` output for a length-1 vector: "m_vout = 6.9043645202e-01"
 _MEAS_RE = re.compile(r"^\s*m_(\w+)\s*=\s*([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)\s*$")
-# Fatal/error diagnostics. Ordinary "Warning ..." lines are deliberately NOT
-# matched. `: no such command available` is what `-b` prints (still exiting 0)
-# when the control block has an unknown command, i.e. the analysis never ran.
+# Fatal/error diagnostics, including the harness's local timeout marker.
+# `-b` prints `: no such command available` for unknown control commands
+# even when it exits 0. Ordinary warnings are allowed.
 _ERROR_RE = re.compile(
-    r"^\s*(?:Error|ERROR|Fatal|fatal error|doAnalyses:|.*: no such command available)",
+    r"^\s*(?:Error|ERROR|Fatal|fatal error|TIMEOUT after |doAnalyses:|.*: no such command available)",
     re.MULTILINE,
 )
 
@@ -328,7 +328,10 @@ def run_point(
             message=f"ngspice timed out after {timeout_s}s",
         )
     elapsed = time.monotonic() - started
-    log_path.write_text(output)
+    # Preserve a nonzero exit for readers of local logs, even if ngspice
+    # printed every measurement and left no diagnostic of its own.
+    log_path.write_text(output if returncode in ACCEPTED_EXIT_CODES
+                        else output + f"\nError: ngspice exited with code {returncode}\n")
 
     return judge_output(tb, point, output, returncode, elapsed, kept_deck, log_path)
 
@@ -338,59 +341,47 @@ def first_simulator_error(output: str) -> str:
     return next((line.strip() for line in output.splitlines() if _ERROR_RE.match(line)), "")
 
 
+def inspect_output(
+    required: Iterable[str], output: str, returncode: int | None,
+) -> tuple[dict[str, float], list[str], str]:
+    """Return parsed measurements, missing names and any simulation failure."""
+    measurements = parse_measurements(output)
+    missing = [name for name in required if name not in measurements]
+    diagnostic = first_simulator_error(output)
+    message = diagnostic
+    if returncode not in ACCEPTED_EXIT_CODES:
+        exit_message = f"ngspice exit {returncode}"
+        message = f"{exit_message}: {diagnostic}" if diagnostic else exit_message
+    if missing and not diagnostic:
+        detail = "missing measurements: " + ", ".join(missing)
+        message = f"{message}, {detail}" if message else detail
+
+    # Overflow such as 1e999 parses as inf. Keep it for debugging while
+    # marking the point failed.
+    nonfinite = [f"{name}={value!r}" for name, value in measurements.items() if not math.isfinite(value)]
+    if nonfinite:
+        detail = "nonfinite measurement(s): " + ", ".join(nonfinite)
+        message = f"{message}; {detail}" if message else detail
+    return measurements, missing, message
+
+
 def judge_output(
     tb: Testbench, point: PvtPoint, output: str, returncode: int | None,
     seconds: float, deck_path: Path, log_path: Path,
 ) -> PointResult:
     """Apply the same ngspice exit, log and measurement checks on every backend."""
-    refs = {
-        "deck": deck_path.name, "log": log_path.name,
-        "deck_path": deck_path, "log_path": log_path,
-    }
-    measurements = parse_measurements(output)
-    missing = [name for name in tb.measure if name not in measurements]
-    first_error = first_simulator_error(output)
-    bad_exit = returncode not in ACCEPTED_EXIT_CODES
-    # float() accepts overflow such as "1e999" -> inf; a nonfinite measurement
-    # is never a result. Kept in `measurements` (and the raw log) for debugging.
-    nonfinite = [n for n, v in measurements.items() if not math.isfinite(v)]
-
-    if missing or bad_exit or first_error or nonfinite:
-        # Raw log and any parsed measurements stay available for debugging,
-        # but the point is never "ok": complete measurements do not excuse a
-        # failed process or a fatal diagnostic.
-        if first_error:
-            message = first_error
-            if bad_exit:
-                message = f"ngspice exit {returncode}: {first_error}"
-        elif bad_exit:
-            message = f"ngspice exit {returncode}"
-            if missing:
-                message += ", measurements missing: " + ", ".join(missing)
-        else:
-            message = f"ngspice exit {returncode}, no measurements parsed"
-        if nonfinite and not (first_error or bad_exit):
-            message = "nonfinite measurement(s): " + ", ".join(
-                f"{n}={measurements[n]!r}" for n in nonfinite
-            )
-        elif nonfinite:
-            message += "; nonfinite measurement(s): " + ", ".join(nonfinite)
-        return PointResult(
-            point=point,
-            status="failed",
-            measurements=measurements,
-            missing=missing,
-            seconds=seconds,
-            **refs,
-            message=message,
-        )
-
+    measurements, missing, message = inspect_output(tb.measure, output, returncode)
     return PointResult(
         point=point,
-        status="ok",
+        status="failed" if message else "ok",
         measurements=measurements,
+        missing=missing,
         seconds=seconds,
-        **refs,
+        deck=deck_path.name,
+        log=log_path.name,
+        deck_path=deck_path,
+        log_path=log_path,
+        message=message,
     )
 
 

@@ -1,0 +1,2910 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "sky130A"
+  },
+  "decks": [
+    {
+      "id": "tt_m40C_3V_m250mA",
+      "deck": "decks/tt_m40C_3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_3V_m50mA",
+      "deck": "decks/tt_m40C_3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_3V_0mA",
+      "deck": "decks/tt_m40C_3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_3V_50mA",
+      "deck": "decks/tt_m40C_3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_3V_250mA",
+      "deck": "decks/tt_m40C_3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_3p3V_m250mA",
+      "deck": "decks/tt_m40C_3p3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_3p3V_m50mA",
+      "deck": "decks/tt_m40C_3p3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_3p3V_0mA",
+      "deck": "decks/tt_m40C_3p3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_3p3V_50mA",
+      "deck": "decks/tt_m40C_3p3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_3p3V_250mA",
+      "deck": "decks/tt_m40C_3p3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_5V_m250mA",
+      "deck": "decks/tt_m40C_5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_5V_m50mA",
+      "deck": "decks/tt_m40C_5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_5V_0mA",
+      "deck": "decks/tt_m40C_5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_5V_50mA",
+      "deck": "decks/tt_m40C_5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_5V_250mA",
+      "deck": "decks/tt_m40C_5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_5p5V_m250mA",
+      "deck": "decks/tt_m40C_5p5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_5p5V_m50mA",
+      "deck": "decks/tt_m40C_5p5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_5p5V_0mA",
+      "deck": "decks/tt_m40C_5p5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_5p5V_50mA",
+      "deck": "decks/tt_m40C_5p5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_m40C_5p5V_250mA",
+      "deck": "decks/tt_m40C_5p5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3V_m250mA",
+      "deck": "decks/tt_27C_3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3V_m50mA",
+      "deck": "decks/tt_27C_3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3V_0mA",
+      "deck": "decks/tt_27C_3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3V_50mA",
+      "deck": "decks/tt_27C_3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3V_250mA",
+      "deck": "decks/tt_27C_3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3p3V_m250mA",
+      "deck": "decks/tt_27C_3p3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3p3V_m50mA",
+      "deck": "decks/tt_27C_3p3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3p3V_0mA",
+      "deck": "decks/tt_27C_3p3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3p3V_50mA",
+      "deck": "decks/tt_27C_3p3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3p3V_250mA",
+      "deck": "decks/tt_27C_3p3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_5V_m250mA",
+      "deck": "decks/tt_27C_5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_5V_m50mA",
+      "deck": "decks/tt_27C_5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_5V_0mA",
+      "deck": "decks/tt_27C_5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_5V_50mA",
+      "deck": "decks/tt_27C_5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_5V_250mA",
+      "deck": "decks/tt_27C_5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_5p5V_m250mA",
+      "deck": "decks/tt_27C_5p5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_5p5V_m50mA",
+      "deck": "decks/tt_27C_5p5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_5p5V_0mA",
+      "deck": "decks/tt_27C_5p5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_5p5V_50mA",
+      "deck": "decks/tt_27C_5p5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_5p5V_250mA",
+      "deck": "decks/tt_27C_5p5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_3V_m250mA",
+      "deck": "decks/tt_125C_3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_3V_m50mA",
+      "deck": "decks/tt_125C_3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_3V_0mA",
+      "deck": "decks/tt_125C_3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_3V_50mA",
+      "deck": "decks/tt_125C_3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_3V_250mA",
+      "deck": "decks/tt_125C_3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_3p3V_m250mA",
+      "deck": "decks/tt_125C_3p3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_3p3V_m50mA",
+      "deck": "decks/tt_125C_3p3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_3p3V_0mA",
+      "deck": "decks/tt_125C_3p3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_3p3V_50mA",
+      "deck": "decks/tt_125C_3p3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_3p3V_250mA",
+      "deck": "decks/tt_125C_3p3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_5V_m250mA",
+      "deck": "decks/tt_125C_5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_5V_m50mA",
+      "deck": "decks/tt_125C_5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_5V_0mA",
+      "deck": "decks/tt_125C_5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_5V_50mA",
+      "deck": "decks/tt_125C_5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_5V_250mA",
+      "deck": "decks/tt_125C_5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_5p5V_m250mA",
+      "deck": "decks/tt_125C_5p5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_5p5V_m50mA",
+      "deck": "decks/tt_125C_5p5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_5p5V_0mA",
+      "deck": "decks/tt_125C_5p5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_5p5V_50mA",
+      "deck": "decks/tt_125C_5p5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_125C_5p5V_250mA",
+      "deck": "decks/tt_125C_5p5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_3V_m250mA",
+      "deck": "decks/ff_m40C_3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_3V_m50mA",
+      "deck": "decks/ff_m40C_3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_3V_0mA",
+      "deck": "decks/ff_m40C_3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_3V_50mA",
+      "deck": "decks/ff_m40C_3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_3V_250mA",
+      "deck": "decks/ff_m40C_3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_3p3V_m250mA",
+      "deck": "decks/ff_m40C_3p3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_3p3V_m50mA",
+      "deck": "decks/ff_m40C_3p3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_3p3V_0mA",
+      "deck": "decks/ff_m40C_3p3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_3p3V_50mA",
+      "deck": "decks/ff_m40C_3p3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_3p3V_250mA",
+      "deck": "decks/ff_m40C_3p3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5V_m250mA",
+      "deck": "decks/ff_m40C_5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5V_m50mA",
+      "deck": "decks/ff_m40C_5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5V_0mA",
+      "deck": "decks/ff_m40C_5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5V_50mA",
+      "deck": "decks/ff_m40C_5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5V_250mA",
+      "deck": "decks/ff_m40C_5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5p5V_m250mA",
+      "deck": "decks/ff_m40C_5p5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5p5V_m50mA",
+      "deck": "decks/ff_m40C_5p5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5p5V_0mA",
+      "deck": "decks/ff_m40C_5p5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5p5V_50mA",
+      "deck": "decks/ff_m40C_5p5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5p5V_250mA",
+      "deck": "decks/ff_m40C_5p5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_3V_m250mA",
+      "deck": "decks/ff_27C_3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_3V_m50mA",
+      "deck": "decks/ff_27C_3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_3V_0mA",
+      "deck": "decks/ff_27C_3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_3V_50mA",
+      "deck": "decks/ff_27C_3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_3V_250mA",
+      "deck": "decks/ff_27C_3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_3p3V_m250mA",
+      "deck": "decks/ff_27C_3p3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_3p3V_m50mA",
+      "deck": "decks/ff_27C_3p3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_3p3V_0mA",
+      "deck": "decks/ff_27C_3p3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_3p3V_50mA",
+      "deck": "decks/ff_27C_3p3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_3p3V_250mA",
+      "deck": "decks/ff_27C_3p3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_5V_m250mA",
+      "deck": "decks/ff_27C_5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_5V_m50mA",
+      "deck": "decks/ff_27C_5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_5V_0mA",
+      "deck": "decks/ff_27C_5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_5V_50mA",
+      "deck": "decks/ff_27C_5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_5V_250mA",
+      "deck": "decks/ff_27C_5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_5p5V_m250mA",
+      "deck": "decks/ff_27C_5p5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_5p5V_m50mA",
+      "deck": "decks/ff_27C_5p5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_5p5V_0mA",
+      "deck": "decks/ff_27C_5p5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_5p5V_50mA",
+      "deck": "decks/ff_27C_5p5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_27C_5p5V_250mA",
+      "deck": "decks/ff_27C_5p5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_3V_m250mA",
+      "deck": "decks/ff_125C_3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_3V_m50mA",
+      "deck": "decks/ff_125C_3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_3V_0mA",
+      "deck": "decks/ff_125C_3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_3V_50mA",
+      "deck": "decks/ff_125C_3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_3V_250mA",
+      "deck": "decks/ff_125C_3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_3p3V_m250mA",
+      "deck": "decks/ff_125C_3p3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_3p3V_m50mA",
+      "deck": "decks/ff_125C_3p3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_3p3V_0mA",
+      "deck": "decks/ff_125C_3p3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_3p3V_50mA",
+      "deck": "decks/ff_125C_3p3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_3p3V_250mA",
+      "deck": "decks/ff_125C_3p3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_5V_m250mA",
+      "deck": "decks/ff_125C_5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_5V_m50mA",
+      "deck": "decks/ff_125C_5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_5V_0mA",
+      "deck": "decks/ff_125C_5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_5V_50mA",
+      "deck": "decks/ff_125C_5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_5V_250mA",
+      "deck": "decks/ff_125C_5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_5p5V_m250mA",
+      "deck": "decks/ff_125C_5p5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_5p5V_m50mA",
+      "deck": "decks/ff_125C_5p5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_5p5V_0mA",
+      "deck": "decks/ff_125C_5p5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_5p5V_50mA",
+      "deck": "decks/ff_125C_5p5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_125C_5p5V_250mA",
+      "deck": "decks/ff_125C_5p5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_3V_m250mA",
+      "deck": "decks/ss_m40C_3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_3V_m50mA",
+      "deck": "decks/ss_m40C_3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_3V_0mA",
+      "deck": "decks/ss_m40C_3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_3V_50mA",
+      "deck": "decks/ss_m40C_3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_3V_250mA",
+      "deck": "decks/ss_m40C_3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_3p3V_m250mA",
+      "deck": "decks/ss_m40C_3p3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_3p3V_m50mA",
+      "deck": "decks/ss_m40C_3p3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_3p3V_0mA",
+      "deck": "decks/ss_m40C_3p3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_3p3V_50mA",
+      "deck": "decks/ss_m40C_3p3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_3p3V_250mA",
+      "deck": "decks/ss_m40C_3p3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_5V_m250mA",
+      "deck": "decks/ss_m40C_5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_5V_m50mA",
+      "deck": "decks/ss_m40C_5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_5V_0mA",
+      "deck": "decks/ss_m40C_5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_5V_50mA",
+      "deck": "decks/ss_m40C_5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_5V_250mA",
+      "deck": "decks/ss_m40C_5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_5p5V_m250mA",
+      "deck": "decks/ss_m40C_5p5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_5p5V_m50mA",
+      "deck": "decks/ss_m40C_5p5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_5p5V_0mA",
+      "deck": "decks/ss_m40C_5p5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_5p5V_50mA",
+      "deck": "decks/ss_m40C_5p5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_m40C_5p5V_250mA",
+      "deck": "decks/ss_m40C_5p5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_3V_m250mA",
+      "deck": "decks/ss_27C_3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_3V_m50mA",
+      "deck": "decks/ss_27C_3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_3V_0mA",
+      "deck": "decks/ss_27C_3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_3V_50mA",
+      "deck": "decks/ss_27C_3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_3V_250mA",
+      "deck": "decks/ss_27C_3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_3p3V_m250mA",
+      "deck": "decks/ss_27C_3p3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_3p3V_m50mA",
+      "deck": "decks/ss_27C_3p3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_3p3V_0mA",
+      "deck": "decks/ss_27C_3p3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_3p3V_50mA",
+      "deck": "decks/ss_27C_3p3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_3p3V_250mA",
+      "deck": "decks/ss_27C_3p3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_5V_m250mA",
+      "deck": "decks/ss_27C_5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_5V_m50mA",
+      "deck": "decks/ss_27C_5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_5V_0mA",
+      "deck": "decks/ss_27C_5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_5V_50mA",
+      "deck": "decks/ss_27C_5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_5V_250mA",
+      "deck": "decks/ss_27C_5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_5p5V_m250mA",
+      "deck": "decks/ss_27C_5p5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_5p5V_m50mA",
+      "deck": "decks/ss_27C_5p5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_5p5V_0mA",
+      "deck": "decks/ss_27C_5p5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_5p5V_50mA",
+      "deck": "decks/ss_27C_5p5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_27C_5p5V_250mA",
+      "deck": "decks/ss_27C_5p5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3V_m250mA",
+      "deck": "decks/ss_125C_3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3V_m50mA",
+      "deck": "decks/ss_125C_3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3V_0mA",
+      "deck": "decks/ss_125C_3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3V_50mA",
+      "deck": "decks/ss_125C_3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3V_250mA",
+      "deck": "decks/ss_125C_3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3p3V_m250mA",
+      "deck": "decks/ss_125C_3p3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3p3V_m50mA",
+      "deck": "decks/ss_125C_3p3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3p3V_0mA",
+      "deck": "decks/ss_125C_3p3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3p3V_50mA",
+      "deck": "decks/ss_125C_3p3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3p3V_250mA",
+      "deck": "decks/ss_125C_3p3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_5V_m250mA",
+      "deck": "decks/ss_125C_5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_5V_m50mA",
+      "deck": "decks/ss_125C_5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_5V_0mA",
+      "deck": "decks/ss_125C_5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_5V_50mA",
+      "deck": "decks/ss_125C_5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_5V_250mA",
+      "deck": "decks/ss_125C_5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_5p5V_m250mA",
+      "deck": "decks/ss_125C_5p5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_5p5V_m50mA",
+      "deck": "decks/ss_125C_5p5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_5p5V_0mA",
+      "deck": "decks/ss_125C_5p5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_5p5V_50mA",
+      "deck": "decks/ss_125C_5p5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_5p5V_250mA",
+      "deck": "decks/ss_125C_5p5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_3V_m250mA",
+      "deck": "decks/fs_m40C_3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_3V_m50mA",
+      "deck": "decks/fs_m40C_3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_3V_0mA",
+      "deck": "decks/fs_m40C_3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_3V_50mA",
+      "deck": "decks/fs_m40C_3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_3V_250mA",
+      "deck": "decks/fs_m40C_3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_3p3V_m250mA",
+      "deck": "decks/fs_m40C_3p3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_3p3V_m50mA",
+      "deck": "decks/fs_m40C_3p3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_3p3V_0mA",
+      "deck": "decks/fs_m40C_3p3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_3p3V_50mA",
+      "deck": "decks/fs_m40C_3p3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_3p3V_250mA",
+      "deck": "decks/fs_m40C_3p3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_5V_m250mA",
+      "deck": "decks/fs_m40C_5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_5V_m50mA",
+      "deck": "decks/fs_m40C_5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_5V_0mA",
+      "deck": "decks/fs_m40C_5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_5V_50mA",
+      "deck": "decks/fs_m40C_5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_5V_250mA",
+      "deck": "decks/fs_m40C_5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_5p5V_m250mA",
+      "deck": "decks/fs_m40C_5p5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_5p5V_m50mA",
+      "deck": "decks/fs_m40C_5p5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_5p5V_0mA",
+      "deck": "decks/fs_m40C_5p5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_5p5V_50mA",
+      "deck": "decks/fs_m40C_5p5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_m40C_5p5V_250mA",
+      "deck": "decks/fs_m40C_5p5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_3V_m250mA",
+      "deck": "decks/fs_27C_3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_3V_m50mA",
+      "deck": "decks/fs_27C_3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_3V_0mA",
+      "deck": "decks/fs_27C_3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_3V_50mA",
+      "deck": "decks/fs_27C_3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_3V_250mA",
+      "deck": "decks/fs_27C_3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_3p3V_m250mA",
+      "deck": "decks/fs_27C_3p3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_3p3V_m50mA",
+      "deck": "decks/fs_27C_3p3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_3p3V_0mA",
+      "deck": "decks/fs_27C_3p3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_3p3V_50mA",
+      "deck": "decks/fs_27C_3p3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_3p3V_250mA",
+      "deck": "decks/fs_27C_3p3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_5V_m250mA",
+      "deck": "decks/fs_27C_5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_5V_m50mA",
+      "deck": "decks/fs_27C_5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_5V_0mA",
+      "deck": "decks/fs_27C_5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_5V_50mA",
+      "deck": "decks/fs_27C_5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_5V_250mA",
+      "deck": "decks/fs_27C_5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_5p5V_m250mA",
+      "deck": "decks/fs_27C_5p5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_5p5V_m50mA",
+      "deck": "decks/fs_27C_5p5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_5p5V_0mA",
+      "deck": "decks/fs_27C_5p5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_5p5V_50mA",
+      "deck": "decks/fs_27C_5p5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_27C_5p5V_250mA",
+      "deck": "decks/fs_27C_5p5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_3V_m250mA",
+      "deck": "decks/fs_125C_3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_3V_m50mA",
+      "deck": "decks/fs_125C_3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_3V_0mA",
+      "deck": "decks/fs_125C_3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_3V_50mA",
+      "deck": "decks/fs_125C_3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_3V_250mA",
+      "deck": "decks/fs_125C_3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_3p3V_m250mA",
+      "deck": "decks/fs_125C_3p3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_3p3V_m50mA",
+      "deck": "decks/fs_125C_3p3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_3p3V_0mA",
+      "deck": "decks/fs_125C_3p3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_3p3V_50mA",
+      "deck": "decks/fs_125C_3p3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_3p3V_250mA",
+      "deck": "decks/fs_125C_3p3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_5V_m250mA",
+      "deck": "decks/fs_125C_5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_5V_m50mA",
+      "deck": "decks/fs_125C_5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_5V_0mA",
+      "deck": "decks/fs_125C_5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_5V_50mA",
+      "deck": "decks/fs_125C_5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_5V_250mA",
+      "deck": "decks/fs_125C_5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_5p5V_m250mA",
+      "deck": "decks/fs_125C_5p5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_5p5V_m50mA",
+      "deck": "decks/fs_125C_5p5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_5p5V_0mA",
+      "deck": "decks/fs_125C_5p5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_5p5V_50mA",
+      "deck": "decks/fs_125C_5p5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "fs_125C_5p5V_250mA",
+      "deck": "decks/fs_125C_5p5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_3V_m250mA",
+      "deck": "decks/sf_m40C_3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_3V_m50mA",
+      "deck": "decks/sf_m40C_3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_3V_0mA",
+      "deck": "decks/sf_m40C_3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_3V_50mA",
+      "deck": "decks/sf_m40C_3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_3V_250mA",
+      "deck": "decks/sf_m40C_3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_3p3V_m250mA",
+      "deck": "decks/sf_m40C_3p3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_3p3V_m50mA",
+      "deck": "decks/sf_m40C_3p3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_3p3V_0mA",
+      "deck": "decks/sf_m40C_3p3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_3p3V_50mA",
+      "deck": "decks/sf_m40C_3p3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_3p3V_250mA",
+      "deck": "decks/sf_m40C_3p3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_5V_m250mA",
+      "deck": "decks/sf_m40C_5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_5V_m50mA",
+      "deck": "decks/sf_m40C_5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_5V_0mA",
+      "deck": "decks/sf_m40C_5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_5V_50mA",
+      "deck": "decks/sf_m40C_5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_5V_250mA",
+      "deck": "decks/sf_m40C_5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_5p5V_m250mA",
+      "deck": "decks/sf_m40C_5p5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_5p5V_m50mA",
+      "deck": "decks/sf_m40C_5p5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_5p5V_0mA",
+      "deck": "decks/sf_m40C_5p5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_5p5V_50mA",
+      "deck": "decks/sf_m40C_5p5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_m40C_5p5V_250mA",
+      "deck": "decks/sf_m40C_5p5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_3V_m250mA",
+      "deck": "decks/sf_27C_3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_3V_m50mA",
+      "deck": "decks/sf_27C_3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_3V_0mA",
+      "deck": "decks/sf_27C_3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_3V_50mA",
+      "deck": "decks/sf_27C_3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_3V_250mA",
+      "deck": "decks/sf_27C_3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_3p3V_m250mA",
+      "deck": "decks/sf_27C_3p3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_3p3V_m50mA",
+      "deck": "decks/sf_27C_3p3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_3p3V_0mA",
+      "deck": "decks/sf_27C_3p3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_3p3V_50mA",
+      "deck": "decks/sf_27C_3p3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_3p3V_250mA",
+      "deck": "decks/sf_27C_3p3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_5V_m250mA",
+      "deck": "decks/sf_27C_5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_5V_m50mA",
+      "deck": "decks/sf_27C_5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_5V_0mA",
+      "deck": "decks/sf_27C_5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_5V_50mA",
+      "deck": "decks/sf_27C_5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_5V_250mA",
+      "deck": "decks/sf_27C_5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_5p5V_m250mA",
+      "deck": "decks/sf_27C_5p5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_5p5V_m50mA",
+      "deck": "decks/sf_27C_5p5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_5p5V_0mA",
+      "deck": "decks/sf_27C_5p5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_5p5V_50mA",
+      "deck": "decks/sf_27C_5p5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_27C_5p5V_250mA",
+      "deck": "decks/sf_27C_5p5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_3V_m250mA",
+      "deck": "decks/sf_125C_3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_3V_m50mA",
+      "deck": "decks/sf_125C_3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_3V_0mA",
+      "deck": "decks/sf_125C_3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_3V_50mA",
+      "deck": "decks/sf_125C_3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_3V_250mA",
+      "deck": "decks/sf_125C_3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_3p3V_m250mA",
+      "deck": "decks/sf_125C_3p3V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_3p3V_m50mA",
+      "deck": "decks/sf_125C_3p3V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_3p3V_0mA",
+      "deck": "decks/sf_125C_3p3V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_3p3V_50mA",
+      "deck": "decks/sf_125C_3p3V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_3p3V_250mA",
+      "deck": "decks/sf_125C_3p3V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_5V_m250mA",
+      "deck": "decks/sf_125C_5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_5V_m50mA",
+      "deck": "decks/sf_125C_5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_5V_0mA",
+      "deck": "decks/sf_125C_5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_5V_50mA",
+      "deck": "decks/sf_125C_5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_5V_250mA",
+      "deck": "decks/sf_125C_5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_5p5V_m250mA",
+      "deck": "decks/sf_125C_5p5V_m250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_5p5V_m50mA",
+      "deck": "decks/sf_125C_5p5V_m50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_5p5V_0mA",
+      "deck": "decks/sf_125C_5p5V_0mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_5p5V_50mA",
+      "deck": "decks/sf_125C_5p5V_50mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "sf_125C_5p5V_250mA",
+      "deck": "decks/sf_125C_5p5V_250mA.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3p3V_m250mA_nodt",
+      "deck": "decks/tt_27C_3p3V_m250mA_nodt.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3p3V_m50mA_nodt",
+      "deck": "decks/tt_27C_3p3V_m50mA_nodt.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3p3V_0mA_nodt",
+      "deck": "decks/tt_27C_3p3V_0mA_nodt.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3p3V_50mA_nodt",
+      "deck": "decks/tt_27C_3p3V_50mA_nodt.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3p3V_250mA_nodt",
+      "deck": "decks/tt_27C_3p3V_250mA_nodt.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3V_m250mA_nodt",
+      "deck": "decks/ss_125C_3V_m250mA_nodt.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3V_m50mA_nodt",
+      "deck": "decks/ss_125C_3V_m50mA_nodt.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3V_0mA_nodt",
+      "deck": "decks/ss_125C_3V_0mA_nodt.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3V_50mA_nodt",
+      "deck": "decks/ss_125C_3V_50mA_nodt.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3V_250mA_nodt",
+      "deck": "decks/ss_125C_3V_250mA_nodt.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5p5V_m250mA_nodt",
+      "deck": "decks/ff_m40C_5p5V_m250mA_nodt.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5p5V_m50mA_nodt",
+      "deck": "decks/ff_m40C_5p5V_m50mA_nodt.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5p5V_0mA_nodt",
+      "deck": "decks/ff_m40C_5p5V_0mA_nodt.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5p5V_50mA_nodt",
+      "deck": "decks/ff_m40C_5p5V_50mA_nodt.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5p5V_250mA_nodt",
+      "deck": "decks/ff_m40C_5p5V_250mA_nodt.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3p3V_m250mA_fine",
+      "deck": "decks/tt_27C_3p3V_m250mA_fine.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "tt_27C_3p3V_250mA_fine",
+      "deck": "decks/tt_27C_3p3V_250mA_fine.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3V_m250mA_fine",
+      "deck": "decks/ss_125C_3V_m250mA_fine.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ss_125C_3V_250mA_fine",
+      "deck": "decks/ss_125C_3V_250mA_fine.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5p5V_m250mA_fine",
+      "deck": "decks/ff_m40C_5p5V_m250mA_fine.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    },
+    {
+      "id": "ff_m40C_5p5V_250mA_fine",
+      "deck": "decks/ff_m40C_5p5V_250mA_fine.spice",
+      "outputs": [
+        "vth.txt",
+        "wave.txt"
+      ],
+      "timeout_s": 1800
+    }
+  ],
+  "options": {
+    "ngspice_init": [
+      "set ngbehavior=hsa",
+      "set ng_nomodcheck",
+      "option noinit",
+      "option klu"
+    ],
+    "threads_per_worker": 1,
+    "require_pdk_match": true
+  },
+  "batch": {
+    "capacity_wait_s": 600
+  }
+}

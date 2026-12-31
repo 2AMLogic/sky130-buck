@@ -45,6 +45,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 from . import buck, buckmeas, evidence
@@ -66,7 +67,7 @@ from .report import (
     write_netlist_snapshot,
     write_record,
 )
-from .runner import PointResult, absolute_path, compose_deck, judge_output, parse_measurements, run_grid
+from .runner import PointResult, absolute_path, compose_deck, inspect_output, judge_output, run_grid
 from .testbench import Testbench, freeze, validate_netlist
 
 REPO_DIR = Path(__file__).resolve().parent.parent.parent
@@ -74,6 +75,7 @@ DUT_PATH = REPO_DIR / "design" / "vdrv_clamp.spice"
 EXPERIMENT_DIR = REPO_DIR / "sim" / "vdrv-clamp"
 TESTBENCH_DIR = EXPERIMENT_DIR / "testbench"
 DUT_SUBCKT = "vdrv_clamp"
+FLEET_REPORT = "klt-sim-report.json"
 
 #: The reference the clamp regulates against: the sibling bandgap's nominal
 #: 1.20 V output, assumed here (DR-0001 residual 1: the block's own 1.8 V
@@ -268,6 +270,7 @@ def rail_checks() -> dict[str, dict]:
     """Limit rows shared by the benches: the rail itself and the quiescent
     current against the bound and the allocation of DR-0001 section 5.2."""
     return {
+        "ea_out_min_v": {"min": 0.0, "description": "amplifier output relative to die ground"},
         "vdrv_dc_v": {"max": VDRV_TARGET_V, "description": "spec DEV/VABS design target: VDRV <= 5.0 V at every VIN"},
         "vdrv_max_v": {"max": VGS_LIMIT_V, "description": "spec 0.6 power-gate window, upper end (5.5 V)"},
         "vdrv_loaded_peak_v": {"max": VDRV_TARGET_V, "description": "DEV/VABS design target over all loaded cycles"},
@@ -443,6 +446,7 @@ def _pulse_experiment(load: str) -> Testbench:
         params["td_hs"] = td_hs
         stimulus.extend(_pulse_load("hs", td_hs, lines, charge_checks))
     stimulus.extend(_pulse_load("ls", td_ls, lines, charge_checks))
+    lines.add(*_meas("ea_out_min_v", "MIN", "v(xdut.ea_out)", 0.0, t_end))
     lines.add(*_meas("vdrv_dc_v", "FIND", "v(vdrv)", T_LOAD_START_S))
     lines.add(*_meas("iq_a", "AVG", "i(Vvin)", t_noload0, T_LOAD_START_S, sign=-1.0))
     lines.add(*_meas("vdrv_noload_min_v", "MIN", "v(vdrv)", t_noload0, T_LOAD_START_S))
@@ -522,6 +526,7 @@ def _dc_experiment() -> Testbench:
     lines = _Lines("op")
     for name, expr in (
         ("vdrv_dc_v", "v(vdrv)"), ("iq_a", "-i(Vvin)"), ("fb_v", "v(xdut.fb)"),
+        ("ea_out_min_v", "v(xdut.ea_out)"),
         ("ea_out_v", "v(xdut.ea_out)"), ("vdrv_max_v", "v(vdrv)"), ("vdrv_min_v", "v(vdrv)"),
     ):
         lines.exprs[name] = expr
@@ -595,6 +600,7 @@ def _ramp_experiment(mode: str, step: float = RAMP_STEP_S) -> Testbench:
         name, desc = "vdrv-clamp-vin-step", "VDRV clamp: 3.0 -> 5.5 V line step at 1 V/us"
         netlist = "vdrv_vin_step.spice"
     lines = _Lines("set wr_singlescale", f"tran {step:g} {t_end:g} 0 {step:g}")
+    lines.add(*_meas("ea_out_min_v", "MIN", "v(xdut.ea_out)", 0.0, t_end))
     lines.add(*_meas("vdrv_settled_v", "FIND", "v(vdrv)", t_ramp0 - 0.1e-6))
     lines.rail_peak(0.0, t_end)
     lines.let("rail_over_target", f"v(vdrv) - {VDRV_TARGET_V:g}")
@@ -634,10 +640,137 @@ def _ramp_experiment(mode: str, step: float = RAMP_STEP_S) -> Testbench:
     )
 
 
-def _tb(**fields) -> Testbench:
+#: The loop bench: DC load currents at which the loop is broken. They stand for
+#: the average the 2 MHz pulses draw: none, the LS charge alone (about
+#: 80 pC x 2 MHz) and both charges (about 340 pC x 2 MHz).
+AC_LOADS_A = {"noload": 0.0, "ls": 0.16e-3, "both": 0.7e-3}
+#: Loop-margin screen of this bench (a design criterion, not a spec row).
+AC_PM_MIN_DEG = 45.0
+BASELINE_DC_BUNDLE = EXPERIMENT_DIR / "corners" / "20261228-204827-9a9fc9a" / "frozen"
+#: The one card edit the loop bench makes: the OTA's feedback gate moves to
+#: its own node so a series source can sit between it and the divider tap.
+AC_BREAK = ("XM_IN1 EA_D1 FB ", "XM_IN1 EA_D1 FB_IN ")
+
+
+def _ac_experiment(baseline: bool = False) -> Testbench:
+    """Double injection at the feedback gate. A zero-DC series voltage
+    source closes the original wire. Drive that source, then drive a shunt
+    current at the divider side, leaving both port impedances in circuit.
+    The two excitations use the same transistor operating point.
+    """
+    source = DUT_PATH
+    if baseline:
+        archived = json.loads((BASELINE_DC_BUNDLE / "tb.json").read_text())
+        source = BASELINE_DC_BUNDLE / archived["netlist"]
+        block, sep, _ = source.read_text().partition("* ---- testbench stimulus")
+        if not sep or hashlib.sha256(block.encode()).hexdigest() != archived["dut_sha256"]:
+            raise ValueError("archived rail-dc fragment does not match its DUT hash")
+    else:
+        block = dut_block()
+    if block.count(AC_BREAK[0]) != 1:
+        raise ValueError(f"the loop bench needs exactly one {AC_BREAK[0]!r} card")
+    stimulus = [
+        "Vvin vin 0 {vdd_val}", f"Vref vref 0 {VREF_V:g}",
+        f"Xdut {' '.join('0' if p == 'vgnd' else p for p in dut_ports(block))} {DUT_SUBCKT}",
+        "Vinj xdut.fb_in xdut.fb DC 0 AC 1",
+        "Iinj 0 xdut.fb DC 0 AC 0",
+        "Iload vdrv 0 DC 0",
+        _nodeset() + f" v(xdut.fb_in)={{min(vdd_val,{VDRV_TARGET_V:g})*{VREF_V / VDRV_TARGET_V:g}}}",
+    ]
+    lines: list[str] = []
+    exprs: dict[str, str] = {}
+    checks: dict[str, dict] = {}
+    for tag, amps in AC_LOADS_A.items():
+        lines += [
+            f"alter iload dc = {amps:g}",
+            "op",
+            f"let const.{tag}_rail_v = v(vdrv)",
+            f"let const.{tag}_ea_v = v(xdut.ea_out)",
+            "alter @vinj[acmag] = 1",
+            "alter @iinj[acmag] = 0",
+            "ac dec 100 1 1g",
+            "let const.gate_v = v(xdut.fb_in)",
+            "let const.tap_v = v(xdut.fb)",
+            "alter @vinj[acmag] = 0",
+            "alter @iinj[acmag] = 1",
+            "ac dec 100 1 1g",
+            # With unit current injected into the tap, -i(Vinj) flows
+            # into the gate. For unit series voltage gate_v - tap_v = 1.
+            # Thus 1/(1+T) = gate_v - i(Vinj). Use -tap_v in the numerator
+            # to avoid subtracting nearly equal voltages in dropout.
+            "let lg = (i(Vinj) - tap_v)/(gate_v - i(Vinj))",
+            "let lg_db = db(lg)",
+            "let lg_ph = 180/pi*cph(lg)",
+            "let lg_re = real(lg)",
+            "let lg_im = imag(lg)",
+            "set nobreak",
+            f"echo BEGIN_LOOP {tag}",
+            "print lg_re lg_im",
+            f"echo END_LOOP {tag}",
+            "let pm_v = (180 + lg_ph)*(lg_db ge 0) + 999*(lg_db lt 0)",
+            "let fu_v = real(frequency)*(lg_db ge 0)",
+            "let gm_v = lg_db*(lg_ph le -180) - 999*(lg_ph gt -180)",
+            "let sens_v = db(1/(1 + lg))",
+            f"meas ac {tag}_gain_db FIND lg_db AT=1",
+            f"meas ac {tag}_fu_hz MAX fu_v",
+            f"meas ac {tag}_pm_deg MIN pm_v",
+            f"meas ac {tag}_g180_db MAX gm_v",
+            f"meas ac {tag}_sens_db MAX sens_v",
+        ]
+        # each analysis makes its own plot: keep the scalars where every later
+        # `let m_<name>` can see them
+        lines += [f"let const.{tag}_{name} = {tag}_{name}"
+                  for name in ("gain_db", "fu_hz", "pm_deg", "g180_db", "sens_db")]
+        for name in ("rail_v", "ea_v", "gain_db", "fu_hz", "pm_deg", "g180_db", "sens_db"):
+            exprs[f"{tag}_{name}"] = f"{tag}_{name}"
+        checks[f"{tag}_pm_deg"] = {"min": AC_PM_MIN_DEG, "description": "loop-margin screen of this bench"}
+        checks[f"{tag}_g180_db"] = {"max": -6.0, "description": "loop-margin screen: 6 dB gain margin"}
+    netlist = (block.replace(*AC_BREAK).rstrip("\n") + "\n"
+               + "* ---- testbench stimulus (sim/harness/vdrv.py) --------------------\n"
+               + "\n".join(stimulus) + "\n").encode("utf-8")
+    return _tb(
+        directory=TESTBENCH_DIR,
+        dut_source=source, dut_digest=hashlib.sha256(block.encode()).hexdigest(),
+        name="vdrv-clamp-loop-ac-baseline" if baseline else "vdrv-clamp-loop-ac",
+        netlist=TESTBENCH_DIR / "vdrv_loop_ac.spice",
+        description="VDRV clamp: small-signal loop gain at three average loads, C-full",
+        claim=(
+            f"Small-signal loop gain of {source.relative_to(REPO_DIR)} at DC load currents of "
+            + ", ".join(f"{a * 1e3:g} mA" for a in AC_LOADS_A.values())
+            + " (no load, representative mean LS current, representative mean combined current). The DUT copy "
+            "has one edit: M_IN1's gate is split from FB and reconnected by a 0 V DC source. "
+            "Drive that series source with 1 V AC and measure tap_v and gate_v. Then short the "
+            "source, inject 1 A AC into the tap, and measure i(Vinj) from gate to tap. "
+            "T = (i(Vinj) - tap_v)/(gate_v - i(Vinj)), including port loading in both directions. "
+            "Complex T is printed from 1 Hz to 1 GHz for crossing interpolation. The scalar "
+            "pm_deg is a screening minimum over |T| >= 1 (999: no sampled gain >= 1, fu 0 Hz); "
+            "g180_db the largest |T| where the "
+            "phase is at or beyond -180 deg (-999: never reached); sens_db the peak of |1/(1+T)|. "
+            "Recorded and graded pm_deg / g180_db are the worse of that sampled scalar and the "
+            "value interpolated at each crossing (harness.vdrv_margins); the log keeps the sampled one. "
+            "It does not model the pulsed, large-signal behaviour. "
+            f"VREF is an ideal {VREF_V:g} V."
+        ),
+        netlist_provenance=f"schematic ({source.relative_to(REPO_DIR)} with M_IN1's gate split for injection)",
+        nominal_supply_v=buck.NOMINAL_VIN_V,
+        supply_tolerance=0.0,
+        temperatures_c=buck.TEMPERATURES_C,
+        corners=buck.PROCESS_CORNERS,
+        analyses=tuple(lines),
+        measure=exprs,
+        params={},
+        checks=checks,
+        options=(),
+        netlist_bytes=netlist,
+    )
+
+
+def _tb(*, dut_source: Path = DUT_PATH, dut_digest: str | None = None, **fields) -> Testbench:
     """A hand-built :class:`Testbench` with its manifest captured in memory
     (the harness freezes it beside the fragment; no live ``tb.json`` exists
     for these generated benches)."""
+    source_name = str(dut_source.relative_to(REPO_DIR))
+    digest = dut_digest or dut_sha256()
     manifest = {
         "name": fields["name"], "description": fields["description"], "claim": fields["claim"],
         "netlist_provenance": fields["netlist_provenance"],
@@ -645,21 +778,28 @@ def _tb(**fields) -> Testbench:
         "corners": list(fields["corners"]), "temperatures_c": list(fields["temperatures_c"]),
         "params": {k: v for k, v in fields["params"].items()},
         "measure": sorted(fields["measure"]), "checks": sorted(fields["checks"]),
-        "dut": "design/vdrv_clamp.spice", "dut_sha256": dut_sha256(),
+        "dut": source_name, "dut_sha256": digest,
         "evidence": {
             "record_kind": "characterization",
             "data_provenance": "simulated: ngspice over sky130 models, design/vdrv_clamp.spice verbatim",
             "extra": {
-                "dut_netlist": "design/vdrv_clamp.spice (klt netlist --block of design/vdrv_clamp.sch)",
-                "dut_sha256": dut_sha256(),
+                "dut_netlist": source_name,
+                "dut_sha256": digest,
                 "fragment_sha256_covers": "DUT block + stimulus: the frozen fragment is the DUT verbatim plus the bench",
             },
             "notes": [
                 "VREF is an ideal 1.20 V source: the block's own reference is not designed yet (DR-0001 residual 1).",
-                "The high-side gate drive is reported as VIN minus the HS low rail, here the ideal level-shifted copy of VDRV (v(vin)-v(vdrv)).",
             ],
         },
     }
+    if fields["name"].startswith("vdrv-clamp-loop-ac"):
+        manifest["evidence"]["data_provenance"] = "simulated: ngspice over sky130 models; " + fields["netlist_provenance"]
+        manifest["evidence"]["extra"]["fragment_sha256_covers"] = (
+            "DUT with M_IN1 gate split for double injection, plus stimulus")
+    elif "vhs_lo_min_v" in fields["measure"]:
+        manifest["evidence"]["notes"].append(
+            "The high-side gate drive is reported as VIN minus the HS low rail, "
+            "here the ideal level-shifted copy of VDRV (v(vin)-v(vdrv)).")
     if "vdrv_excess_v" in fields["measure"]:
         manifest["evidence"]["notes"].append(
             "The 5.5 V check uses the maximum of VDRV minus 5.5 V before ngspice "
@@ -686,9 +826,18 @@ EXPERIMENTS = {
     "vin-step-0p25ns": lambda: _ramp_experiment("step", RAMP_STEP_S / 2),
 }
 
+#: Small-signal benches, apart from EXPERIMENTS: their fragment is an edited
+#: copy of the DUT (not verbatim) and they grade no device terminal.
+LOOP_EXPERIMENTS = {
+    "loop-ac": _ac_experiment,
+    "loop-ac-baseline": lambda: _ac_experiment(baseline=True),
+}
+
 #: The grid each experiment is judged against: the VIN axis it must cover.
 AXIS_VIN = {
     "rail-dc": buck.VIN_POINTS_V,
+    "loop-ac": buck.VIN_POINTS_V,
+    "loop-ac-baseline": buck.VIN_POINTS_V,
     "rail-pulse": buck.VIN_POINTS_V,
     "rail-pulse-ls": (3.0, 5.5),
     "vin-startup": buck.VIN_POINTS_V,
@@ -749,55 +898,110 @@ def crossings(coarse_dir: Path, fine_dir: Path, finest_dir: Path | None = None) 
     bundles = [coarse_dir, fine_dir]
     if finest_dir is not None:
         bundles.append(finest_dir)
+    _, states = read_ramp_results(bundles)
+    return states
 
+
+def read_ramp_results(bundles: list[Path]) -> tuple[
+    dict[str, list[dict[str, float]]], dict[str, dict[str, list[str]]],
+]:
+    """Read matched ramps in decreasing timestep order and classify their checks."""
     manifests = [json.loads((b / "frozen" / "tb.json").read_text()) for b in bundles]
     manifest = manifests[0]
-    fragment = (coarse_dir / "frozen" / manifest["netlist"]).read_bytes()
-    points = {p.name for p in coarse_dir.glob("*.log")}
+    fragment = (bundles[0] / "frozen" / manifest["netlist"]).read_bytes()
+    points = {p.stem for p in bundles[0].glob("*.log")}
     if not points:
-        raise ValueError(f"{coarse_dir}: no point logs")
+        raise ValueError(f"{bundles[0]}: no point logs")
+    runs = []
     for bundle, other in zip(bundles, manifests):
-        if (bundle / INCOMPLETE_MARKER).exists() or {p.name for p in bundle.glob("*.log")} != points:
+        if (bundle / INCOMPLETE_MARKER).exists() or {p.stem for p in bundle.glob("*.log")} != points:
             raise ValueError(f"{bundle}: incomplete or mismatched ramp grid")
         if (any(other[k] != manifest[k] for k in ("name", "params", "netlist", "checks"))
                 or (bundle / "frozen" / other["netlist"]).read_bytes() != fragment):
             raise ValueError(f"{bundle}: ramp inputs differ")
+        runs.append({point: values for point, _, values in read_bundle_logs(bundle, points, other["measure"])})
 
     checks = rail_checks() | terminal_checks(mos_devices(fragment.decode()))
+    by_point = {point: [run[point] for run in runs] for point in sorted(points)}
     out: dict[str, dict[str, list[str]]] = {}
-    for filename in sorted(points):
-        measurements = []
+    for point, measurements in by_point.items():
         previous_step = None
         previous_end = None
         for bundle in bundles:
-            log = bundle / filename
-            step, end = ramp_timing(log.with_suffix(".spice").read_text())
+            deck = bundle / f"{point}.spice"
+            step, end = ramp_timing(deck.read_text())
             if previous_step is not None and (2 * step != previous_step or end != previous_end):
-                raise ValueError(f"{log}: expected matched ramps at successive half steps")
+                raise ValueError(f"{deck}: expected matched ramps at successive half steps")
             previous_step, previous_end = step, end
-            measurements.append(parse_measurements(log.read_text()))
 
         for name in manifest["checks"]:
             row = checks[name]
             # Mirror a minimum into a maximum, preserving inclusivity.
             sign, limit = (1, row["max"]) if "max" in row else (-1, -row["min"])
             values = [sign * m[name] for m in measurements]
-            if not all(map(math.isfinite, values)):
-                raise ValueError(f"{filename}: nonfinite {name}")
             previous = values[0] if len(values) == 3 else None
             state = crossing_state(values[-2], values[-1], limit, previous=previous)
             state = {"above": "outside", "below": "inside"}.get(state, state)
-            out.setdefault(name, {}).setdefault(state, []).append(Path(filename).stem)
-    return out
+            out.setdefault(name, {}).setdefault(state, []).append(point)
+    return by_point, out
+
+
+def _fleet_unit_error(unit: dict) -> str:
+    status = unit.get("status", "unknown")
+    if status != "pass":
+        return f"klt sim unit {status}"
+    if unit.get("timed_out"):
+        return "klt sim unit timed out"
+    return ""
+
+
+def read_bundle_logs(
+    bundle: Path, points: set[str], measure: list[str],
+) -> Iterator[tuple[str, str, dict[str, float]]]:
+    """Read simulator output and measurements from successful retained points.
+
+    The fleet report supplies unit status and exit codes. For local bundles,
+    validity depends on the diagnostics and measurements in the log.
+    Successful points that violate a circuit limit are valid evidence.
+    """
+    report = bundle / FLEET_REPORT
+    units = None
+    if report.exists():
+        units = {}
+        for unit in json.loads(report.read_text())["units"]:
+            point = unit["id"]
+            if point in units:
+                raise ValueError(f"{report}: {point}: duplicate fleet unit")
+            units[point] = unit
+        if missing := sorted(points - units.keys()):
+            raise ValueError(f"{report}: {', '.join(missing)}: missing fleet unit(s)")
+        if extra := sorted(units.keys() - points):
+            raise ValueError(f"{report}: {', '.join(extra)}: unexpected fleet unit(s)")
+
+    required = set(measure)
+    for point in sorted(points):
+        path = bundle / f"{point}.log"
+        output = path.read_text()
+        returncode = 0
+        if units is not None:
+            unit = units[point]
+            if error := _fleet_unit_error(unit):
+                raise ValueError(f"{path}: {error}")
+            returncode = unit.get("exit_code")
+        values, _, error = inspect_output(measure, output, returncode)
+        if error:
+            raise ValueError(f"{path}: {error}")
+        if values.keys() != required:
+            raise ValueError(f"{path}: unexpected measurements: {', '.join(sorted(values.keys() - required))}")
+        yield point, output, values
 
 
 def _judge(tb, point, unit: dict, log: str, deck_path: Path, log_path: Path) -> PointResult:
     """A fleet unit must pass both the simulator checks and the fleet checks."""
     result = judge_output(tb, point, log, unit.get("exit_code"),
                           unit.get("duration_s") or 0.0, deck_path, log_path)
-    if unit["status"] != "pass":
+    if reason := _fleet_unit_error(unit):
         result.status = "failed"
-        reason = f"klt sim unit {unit['status']}"
         result.message = f"{reason}: {result.message}" if result.message else reason
     return result
 
@@ -833,7 +1037,7 @@ def submit_batch(tb, pdk: Pdk, points, bundle: Path, workspace: Path,
     proc = subprocess.run(
         ["klt", "sim", str(request_path), "--backend", "batch", "--format", "json",
          "--wait-for-capacity", str(capacity_wait_s), "-o", str(outdir),
-         "--report-out", str(bundle / "klt-sim-report.json")],
+         "--report-out", str(bundle / FLEET_REPORT)],
         capture_output=True, text=True, check=False)
     if proc.returncode not in (0, 3, 4):
         raise RuntimeError(f"klt sim exited {proc.returncode}:\n{(proc.stdout + proc.stderr)[-4000:]}")
@@ -880,8 +1084,9 @@ def run_experiment(
     if backend not in ("local", "batch"):
         print(f"error: unknown backend {backend!r}", file=sys.stderr)
         return 2
-    if experiment not in EXPERIMENTS:
-        print(f"error: unknown experiment {experiment!r}; known: {', '.join(EXPERIMENTS)}",
+    builders = {**EXPERIMENTS, **LOOP_EXPERIMENTS}
+    if experiment not in builders:
+        print(f"error: unknown experiment {experiment!r}; known: {', '.join(builders)}",
               file=sys.stderr)
         return 2
     try:
@@ -890,7 +1095,7 @@ def run_experiment(
         print(f"error: {exc}", file=sys.stderr)
         return 2
     try:
-        tb = EXPERIMENTS[experiment]()
+        tb = builders[experiment]()
     except (OSError, ValueError, KeyError, EOFError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -920,7 +1125,8 @@ def run_experiment(
     started = _dt.datetime.now(_dt.timezone.utc)
     workspace = buck._allocate_workspace(workdir or EXPERIMENT_DIR / "_build")
     print(f"scratch workspace: {workspace}", file=out)
-    print(f"grid: {len(points)} point(s) on {backend}; DUT {DUT_PATH.name} sha256 {dut_sha256()[:12]}", file=out)
+    print(f"grid: {len(points)} point(s) on {backend}; DUT {tb.evidence.extra['dut_netlist']} "
+          f"sha256 {tb.evidence.extra['dut_sha256'][:12]}", file=out)
     bundle = workspace
     if not no_write:
         git = git_provenance(REPO_DIR)
@@ -943,7 +1149,11 @@ def run_experiment(
             remote = (report.get("environment") or {}).get("remote") or {}
             tb.evidence.extra["fleet_job"] = (
                 f"klt sim decks job {remote.get('job_id')} on {remote.get('instance_type')}; "
-                "report klt-sim-report.json in the bundle")
+                f"report {FLEET_REPORT} in the bundle")
+        if experiment in LOOP_EXPERIMENTS:
+            from . import vdrv_margins  # imports this module
+
+            vdrv_margins.grade_at_crossings(results)
         analysis = analyze_results(tb, points, results, allow_unswept_axes=True)
         _print(results, analysis, out)
         if no_write:

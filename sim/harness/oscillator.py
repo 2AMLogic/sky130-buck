@@ -34,6 +34,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 from . import buck
@@ -69,6 +70,7 @@ T_STEP_S = 0.1e-9
 #: The trim sweep and faults measure frequency and function only, so they run
 #: at a coarser step and their terminal extremes are not graded.
 T_STEP_SWEEP_S = 0.25e-9
+T_STEP_REFINE_S = 0.05e-9
 #: Grid the four waveform vectors are interpolated to before they are written.
 T_PRINT_S = 0.5e-9
 T_WINDOW_S = 6e-6
@@ -85,6 +87,7 @@ WINDOWS = {
     "nfet_01v8": {"vds": (0.0, 1.95), "vgs": (0.0, 1.95), "vbs": (-1.95, 0.30)},
     "pfet_01v8": {"vds": (-1.95, 0.0), "vgs": (-1.95, 0.0), "vbs": (-0.10, 1.95)},
 }
+TERMINAL_PINS = {"vds": "d", "vgs": "g", "vbs": "b"}
 #: Devices whose terminals touch the VIN domain.
 VIN_DEVICES = ("XMRR",)
 
@@ -140,17 +143,23 @@ def terminal_commands(devices: list[dict]) -> list[str]:
     lines = []
     for i, dev in enumerate(devices):
         nodes = {k: _node(dev[k]) for k in "dgsb"}
-        for pair, (a, b) in {"vds": ("d", "s"), "vgs": ("g", "s"), "vbs": ("b", "s")}.items():
-            if nodes[a] == nodes[b]:
+        for pair, pin in TERMINAL_PINS.items():
+            if nodes[pin] == nodes["s"]:
                 continue  # tied terminals: identically zero
             tag = f"t{i}_{pair}"
-            lines += [f"let w = {_diff(nodes[a], nodes[b])}", f"let m_{tag}_min = vecmin(w)",
+            lines += [f"let w = {_diff(nodes[pin], nodes['s'])}", f"let m_{tag}_min = vecmin(w)",
                       f"let m_{tag}_max = vecmax(w)", f"print m_{tag}_min m_{tag}_max"]
     return lines
 
 
-def compose(case: dict, netlist_name: str, devices: list[dict], lib: str) -> str:
+def case_netlist_name(case: dict) -> str:
+    return f"oscillator_{case['fault']}.spice" if case["fault"] else "oscillator.spice"
+
+
+def compose(case: dict, netlists: dict[str, str], lib: str) -> str:
     """One cold-start transient deck."""
+    netlist_name = case_netlist_name(case)
+    devices = mos_devices(netlists[netlist_name])
     code, vin, vddc = case["code"], case["vin"], case["vddc"]
     ramp = f"{T_RAMP_S:g}"
     bits = [f"VB{i} b{i} 0 PWL(0 0 {ramp} {vddc * ((code >> i) & 1):g})" for i in range(5)]
@@ -194,12 +203,17 @@ def code_cases(nominal_code: int = 16) -> list[dict]:
     return cases
 
 
+def refinement_codes(selected: int) -> range:
+    """The selected code and its available numeric neighbours."""
+    return range(max(selected - 1, CODES[0]), min(selected + 1, CODES[-1]) + 1)
+
+
 def grid_cases(selected: dict[str, int]) -> list[dict]:
     cases = [case("grid", s, t, v, selected[s]) for s in SECTIONS for t in TEMPERATURES_C for v in VIN_V]
     cases += [case("vddc", s, t, 3.3, selected[s], vddc=d)
               for s in SECTIONS for t in TEMPERATURES_C for d in (1.71, 1.89)]
-    cases += [case("refine", s, 27.0, 3.3, k, step=0.05e-9)
-              for s in SECTIONS for k in sorted({max(selected[s] - 1, 0), selected[s], min(selected[s] + 1, 31)})]
+    cases += [case("refine", s, 27.0, 3.3, k, step=T_STEP_REFINE_S)
+              for s in SECTIONS for k in refinement_codes(selected[s])]
     cases.append(case("refine", "tt", 27.0, 3.3, selected["tt"], step=0.025e-9))
     return cases
 
@@ -252,7 +266,7 @@ def startup_time(edges: list[float], period: float) -> float | None:
     """First rising edge from which every later period is within
     ``SETTLE_TOL`` of ``period``; ``None`` if the oscillation is not sustained
     to the end of the run."""
-    if len(edges) < 3 or T_STOP_S - edges[-1] > 1.5 * period:
+    if len(edges) < 3 or T_STOP_S - edges[-1] > (1 + SETTLE_TOL) * period:
         return None
     start = None
     for i in range(len(edges) - 2, -1, -1):
@@ -279,7 +293,8 @@ def measure(wave: dict[str, list[float]], vin: float) -> dict:
     t_start = startup_time(edges, period)
     out.update(f_hz=1 / period, period_spread=spread, t_startup_s=t_start)
     out["checks"]["startup_sustained"] = t_start is not None and t_start <= T_START_TIMEOUT_S
-    out["checks"]["settled"] = spread <= SETTLE_TOL
+    # A frequency is settled only if the clock also runs to the end of the trace.
+    out["checks"]["settled"] = spread <= SETTLE_TOL and t_start is not None
 
     i0, i1 = bisect.bisect_left(t, win[0]), bisect.bisect_right(t, win[-1])
     hi, lo = max(clk[i0:i1]), min(clk[i0:i1])
@@ -319,7 +334,7 @@ def measure(wave: dict[str, list[float]], vin: float) -> dict:
     out.update(
         ramp_peak_v=sum(peaks) / n, ramp_min_v=min(mins), ramp_swing_v=sum(swings) / n,
         ramp_swing_per_vin=sum(swings) / n / vin, ramp_slope_gain=sum(slope_t) / n / vin,
-        ramp_lin_err=max(lin), ramp_reset_s=max(resets) if resets else None,
+        ramp_lin_err=max(lin) if all(map(math.isfinite, lin)) else None, ramp_reset_s=max(resets) if resets else None,
         ramp_low_s=max(low) if low else None,
     )
     out["checks"]["ramp_reset"] = len(resets) == n
@@ -342,12 +357,12 @@ def terminals(measurements: dict[str, float], devices: list[dict]) -> dict:
     for i, dev in enumerate(devices):
         row = {}
         for pair, (lo, hi) in WINDOWS[dev["model"]].items():
-            d_node, s_node = _node(dev[{"vds": "d", "vgs": "g", "vbs": "b"}[pair]]), _node(dev["s"])
-            if d_node == s_node:
+            if _node(dev[TERMINAL_PINS[pair]]) == _node(dev["s"]):
                 row[pair] = [0.0, 0.0]
                 continue
             mn, mx = measurements.get(f"t{i}_{pair}_min"), measurements.get(f"t{i}_{pair}_max")
-            if mn is None or mx is None:
+            # A non-finite endpoint compares false with any window: no evidence.
+            if mn is None or mx is None or not (math.isfinite(mn) and math.isfinite(mx)):
                 missing += 1
                 continue
             row[pair] = [mn, mx]
@@ -362,54 +377,59 @@ def terminals(measurements: dict[str, float], devices: list[dict]) -> dict:
     return {"rows": rows, "over": over, "reverse": reverse, "missing": missing}
 
 
+def settled_frequency(result: dict) -> float | None:
+    """Frequency eligible for comparisons. The raw estimate stays in the result."""
+    if result["status"] == "pass" and result["checks"].get("settled"):
+        return result["f_hz"]
+    return None
+
+
 def select_codes(codes: list[dict]) -> dict:
     """Per section: the trim figures and the code closest to 2.0 MHz (lowest
     numeric code on an exact tie)."""
     out = {}
     for s in SECTIONS:
-        f = {r["case"]["code"]: r.get("f_hz") for r in codes if r["case"]["section"] == s}
+        f = {r["case"]["code"]: settled_frequency(r) for r in codes if r["case"]["section"] == s}
         missing = [k for k in CODES if f.get(k) is None]
         have = {k: v for k, v in f.items() if v is not None}
         if not have:
-            raise BenchError(f"no code of section {s} oscillated")
+            raise BenchError(f"no code of section {s} has a settled frequency")
         ordered = sorted(have.values())
         gaps = [b - a for a, b in zip(ordered, ordered[1:])]
-        ranked = sorted(have, key=lambda k: (abs(have[k] - F_TARGET_HZ), k))
+        distance = {k: abs(freq - F_TARGET_HZ) for k, freq in have.items()}
+        ranked = sorted(have, key=lambda k: (distance[k], k))
+        selected = ranked[0]
+        runner_up = ranked[1] if len(ranked) > 1 else None
+        margin = distance[runner_up] - distance[selected] if runner_up is not None else None
         out[s] = {
             "f_hz": have, "missing": missing, "f_min_hz": ordered[0], "f_max_hz": ordered[-1],
             "distinct": len(set(ordered)), "max_gap_hz": max(gaps) if gaps else None,
             "min_gap_hz": min(gaps) if gaps else None,
             "monotonic": not missing and all(have[k + 1] > have[k] for k in CODES[:-1]),
-            "selected": ranked[0], "runner_up": ranked[1],
-            "margin_hz": abs(have[ranked[1]] - F_TARGET_HZ) - abs(have[ranked[0]] - F_TARGET_HZ),
+            "selected": selected, "runner_up": runner_up, "margin_hz": margin,
         }
     return out
 
 
 # ------------------------------------------------------------- execution ---
 
-def submit(cases: list[dict], netlists: dict[str, str], devices: list[dict], workspace: Path,
+def submit(cases: list[dict], netlists: dict[str, str], workspace: Path,
            name: str, capacity_wait_s: int) -> tuple[dict[str, dict], dict]:
     """One ``klt sim`` decks job; returns raw unit results and the report."""
     deck_dir = workspace / name / "decks"
     deck_dir.mkdir(parents=True, exist_ok=True)
-    wanted = {f"{c['id']}.spice": compose(c, f"oscillator{'_' + c['fault'] if c['fault'] else ''}.spice", devices,
-                                          "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice")
-              for c in cases} | netlists
+    lib = "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
+    wanted = netlists | {f"{c['id']}.spice": compose(c, netlists, lib) for c in cases}
     collected = workspace / name / "report.json"
     if collected.is_file() and "units" in json.loads(collected.read_text()):
         # --resume: reuse a finished job only if every input is byte-identical.
         if any(not (deck_dir / f).is_file() or (deck_dir / f).read_text() != t for f, t in wanted.items()):
             raise BenchError(f"cannot resume {name}: its decks differ from this run's")
         return _collect(json.loads(collected.read_text()), deck_dir, workspace / name / "out")
-    for fname, text in netlists.items():
+    for fname, text in wanted.items():
         (deck_dir / fname).write_text(text)
-    lib = "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
-    decks = []
-    for c in cases:
-        fname = f"oscillator{'_' + c['fault'] if c['fault'] else ''}.spice"
-        (deck_dir / f"{c['id']}.spice").write_text(compose(c, fname, devices, lib))
-        decks.append({"id": c["id"], "deck": f"decks/{c['id']}.spice", "outputs": ["wave.txt"], "timeout_s": 900})
+    decks = [{"id": c["id"], "deck": f"decks/{c['id']}.spice", "outputs": ["wave.txt"], "timeout_s": 900}
+             for c in cases]
     request = {
         "backend": "batch", "models": {"pdk": "sky130A"}, "decks": decks,
         "options": {"ngspice_init": list(NGSPICE_INIT), "require_pdk_match": True},
@@ -442,7 +462,7 @@ def _collect(report: dict, deck_dir: Path, outdir: Path) -> tuple[dict[str, dict
     return units, report
 
 
-def run_local(cases: list[dict], netlists: dict[str, str], devices: list[dict], workspace: Path,
+def run_local(cases: list[dict], netlists: dict[str, str], workspace: Path,
               pdk) -> dict[str, dict]:
     units = {}
     for c in cases:
@@ -451,9 +471,8 @@ def run_local(cases: list[dict], netlists: dict[str, str], devices: list[dict], 
         for fname, text in netlists.items():
             (d / fname).write_text(text)
         shutil.copyfile(SIM_DIR / "spiceinit", d / ".spiceinit")
-        fname = f"oscillator{'_' + c['fault'] if c['fault'] else ''}.spice"
         deck = d / f"{c['id']}.spice"
-        deck.write_text(compose(c, fname, devices, str(pdk.model_lib.resolve())))
+        deck.write_text(compose(c, netlists, str(pdk.model_lib.resolve())))
         proc = subprocess.run(["ngspice", "-b", deck.name], cwd=d, capture_output=True, text=True,
                               timeout=1800, check=False)
         units[c["id"]] = {"status": "pass" if proc.returncode == 0 else "failed",
@@ -464,7 +483,19 @@ def run_local(cases: list[dict], netlists: dict[str, str], devices: list[dict], 
 _MEAS_RE = re.compile(r"^\s*m_(t\d+_v[dgb]s_(?:min|max))\s*=\s*(\S+)", re.MULTILINE)
 
 
-def reduce_units(cases: list[dict], units: dict[str, dict], devices: list[dict]) -> list[dict]:
+def _meas_value(text: str) -> float:
+    try:
+        return float(text)
+    except ValueError:
+        return math.nan
+
+
+def terminal_results(log: str, netlist: str) -> dict:
+    meas = {k: _meas_value(v) for k, v in _MEAS_RE.findall(log)}
+    return terminals(meas, mos_devices(netlist))
+
+
+def reduce_units(cases: list[dict], units: dict[str, dict], netlists: dict[str, str]) -> list[dict]:
     results = []
     for c in cases:
         unit = units.get(c["id"])
@@ -474,8 +505,7 @@ def reduce_units(cases: list[dict], units: dict[str, dict], devices: list[dict])
             if unit["status"] == "pass":
                 try:
                     res.update(measure(read_wave(unit["wave"]), c["vin"]))
-                    meas = {k: float(v) for k, v in _MEAS_RE.findall(unit["log"])}
-                    res["terminals"] = terminals(meas, devices)
+                    res["terminals"] = terminal_results(unit["log"], netlists[case_netlist_name(c)])
                     if c["kind"] not in ("code", "fault"):
                         res["checks"]["terminal_overvoltage"] = (not res["terminals"]["over"]
                                                                  and not res["terminals"]["missing"])
@@ -506,8 +536,12 @@ def _mhz(v: float | None) -> str:
     return "n/a" if v is None else f"{v / 1e6:.4f}"
 
 
-def _pct(v: float) -> str:
-    return f"{v:+.2f}"
+def _khz(v: float | None) -> str:
+    return "n/a" if v is None else f"{v / 1e3:.2f}"
+
+
+def _pct(v: float | None, digits: int = 2) -> str:
+    return "n/a" if v is None else f"{v:+.{digits}f}"
 
 
 TERMINAL_KINDS = ("grid", "vddc", "refine")
@@ -515,26 +549,87 @@ TERMINAL_KINDS = ("grid", "vddc", "refine")
 
 def error_budget(grid: list[dict]) -> list[dict]:
     """Per grid point: total error and its section 5.3 terms, percent of 2 MHz."""
-    f = {(r["case"]["section"], r["case"]["temp"], r["case"]["vin"]): r["f_hz"] for r in grid}
+    def delta_pct(value: float | None, reference: float | None) -> float | None:
+        if value is None or reference is None:
+            return None
+        return 100 * (value - reference) / F_TARGET_HZ
+
+    def point(result: dict) -> tuple[str, float, float]:
+        c = result["case"]
+        return c["section"], c["temp"], c["vin"]
+
+    f = {point(r): settled_frequency(r) for r in grid}
     rows = []
-    for (s, t, v), value in f.items():
+    for r in grid:
+        s, t, v = point(r)
+        value = f[s, t, v]
         cal, ref_t = f.get((s, 27.0, 3.3)), f.get((s, t, 3.3))
-        if value is None or cal is None or ref_t is None:
-            rows.append({"section": s, "temp": t, "vin": v, "f_hz": value, "unresolved": True})
-            continue
         rows.append({
-            "section": s, "temp": t, "vin": v, "f_hz": value,
-            "total_pct": 100 * (value - F_TARGET_HZ) / F_TARGET_HZ,
-            "cal_pct": 100 * (cal - F_TARGET_HZ) / F_TARGET_HZ,
-            "temp_pct": 100 * (ref_t - cal) / F_TARGET_HZ,
-            "supply_pct": 100 * (value - ref_t) / F_TARGET_HZ,
+            "section": s, "temp": t, "vin": v, "f_hz": value, "raw_f_hz": r["f_hz"],
+            "total_pct": delta_pct(value, F_TARGET_HZ),
+            "cal_pct": delta_pct(cal, F_TARGET_HZ),
+            "temp_pct": delta_pct(ref_t, cal),
+            "supply_pct": delta_pct(value, ref_t),
         })
     return rows
 
 
+def refine_selection(selection: dict, results: list[dict]) -> dict:
+    """Compare settled frequencies at both steps for every scheduled refinement code."""
+    fine = {(r["case"]["section"], r["case"]["code"]): settled_frequency(r) for r in results
+            if r["case"]["kind"] == "refine" and r["case"]["step"] == T_STEP_REFINE_S}
+    out = {}
+    for s, summary in selection.items():
+        # Archived JSON has string keys for code frequencies.
+        coarse = {int(k): v for k, v in summary["f_hz"].items()}
+        expected = refinement_codes(summary["selected"])
+        missing = [k for k in expected if coarse.get(k) is None or fine.get((s, k)) is None]
+        delta = None if missing else max(abs(fine[s, k] - coarse[k]) for k in expected)
+        out[s] = {**summary, "f_hz": coarse, "missing_refinement": missing, "step_delta_hz": delta}
+    return out
+
+
+def selection_resolved(x: dict) -> bool:
+    """Require a full sweep and a lead greater than twice the section's complete step estimate."""
+    unc = x.get("step_delta_hz")
+    return not x["missing"] and unc is not None and x["margin_hz"] > 2 * unc
+
+
+def gap_bound_hz(selection: dict) -> float | None:
+    """Estimated numerical uncertainty of a sorted-code gap: twice the largest
+    time-step change seen in any section, a gap being a difference of two
+    frequencies. The codes around the largest gap need not have been refined."""
+    deltas = [x.get("step_delta_hz") for x in selection.values()]
+    return 2 * max(deltas) if deltas and None not in deltas else None
+
+
+def gap_provisional(max_gap_hz: float, bound_hz: float | None) -> bool:
+    return bound_hz is None or abs(max_gap_hz - GAP_MAX_HZ) <= bound_hz
+
+
+def largest_gap_codes(f_hz: dict[int, float]) -> tuple[int, int]:
+    """The two codes, adjacent in frequency, that bound the largest gap."""
+    order = sorted(f_hz, key=f_hz.get)
+    return max(zip(order, order[1:]), key=lambda p: f_hz[p[1]] - f_hz[p[0]])
+
+
+def extremum_is_conditional(rows: list[dict], key: str, extreme: float, conditional: set[str]) -> bool:
+    """True when only conditional sections reach ``extreme`` at printed precision."""
+    return all(r["section"] in conditional for r in rows if _pct(r[key]) == _pct(extreme))
+
+
+def excursion_counts(results: list[dict], kinds: tuple[str, ...], polarity: str) -> Counter[str]:
+    """Count excursions on one side of the terminal windows in the specified cases."""
+    return Counter(e["pair"] for r in results if r["case"]["kind"] in kinds
+                   for e in r.get("terminals", {}).get(polarity, []))
+
+
 def render(data: dict) -> str:
-    sel, grid = data["selection"], [r for r in data["results"] if r["case"]["kind"] == "grid"]
+    sel = refine_selection(data["selection"], data["results"])
+    grid = [r for r in data["results"] if r["case"]["kind"] == "grid"]
     budget = error_budget(grid)
+    conditional = {s for s in SECTIONS if not selection_resolved(sel[s])}
+    bound = gap_bound_hz(sel)
     L = [f"# Oscillator and PWM ramp characterization {data['record_id']}", "",
          "Design-stage evidence (issue #42). `FSW` and `TRIM-F` stay **Proposed**; no row is graded here.", "",
          "## Provenance", "",
@@ -551,62 +646,120 @@ def render(data: dict) -> str:
           f"{T_WINDOW_S * 1e6:g} us. CLK load {C_CLK_F * 1e15:g} fF, RAMP load {C_RAMP_F * 1e15:g} fF. "
           "Trim bits are ideal sources following VDDC.",
           f"- Startup rule: every period from the reported time to the end within {SETTLE_TOL:.0%} of the "
-          f"settled period, no later than {T_START_TIMEOUT_S * 1e6:g} us.", ""]
+          f"settled period, no later than {T_START_TIMEOUT_S * 1e6:g} us.",
+          "- Settled frequency: every whole period in the averaging window within that tolerance, and the "
+          "clock still running at the end of the run. Only settled frequencies are compared.", ""]
 
     L += ["## Trim sweep (27 degC, VIN 3.3 V, VDDC 1.8 V)", "",
           "| Section | f min (MHz) | f max (MHz) | distinct | largest sorted gap (kHz) | smallest gap (kHz) | "
           "monotonic in code | <= 1.40 MHz | >= 2.60 MHz | gap <= 40 kHz | selected code |",
           "|---|---|---|---|---|---|---|---|---|---|---|"]
     yn = lambda b: "yes" if b else "**MISS**"  # noqa: E731
+    gap_pairs = []
     for s in SECTIONS:
         x = sel[s]
-        L.append(f"| {s} | {x['f_min_hz'] / 1e6:.4f} | {x['f_max_hz'] / 1e6:.4f} | {x['distinct']} | "
-                 f"{x['max_gap_hz'] / 1e3:.2f} | {x['min_gap_hz'] / 1e3:.2f} | {yn(x['monotonic'])} | "
-                 f"{yn(x['f_min_hz'] <= SPAN_LO_HZ)} | {yn(x['f_max_hz'] >= SPAN_HI_HZ)} | "
-                 f"{yn(x['max_gap_hz'] <= GAP_MAX_HZ)} | {x['selected']} |")
-    L += ["", "Selection check (the winner's lead over the runner-up against twice the largest 250 ps to "
-          "50 ps frequency change of that section):", "",
-          "| Section | selected | runner-up | lead (kHz) | 2 x step change (kHz) | selection |",
+        if len(x["f_hz"]) >= 2:
+            a, b = largest_gap_codes(x["f_hz"])
+            gap_pairs.append(f"{s} {a}-{b}")
+        low_reached = x["f_min_hz"] <= SPAN_LO_HZ
+        high_reached = x["f_max_hz"] >= SPAN_HI_HZ
+        if x["missing"]:
+            # A measured endpoint can establish span even with other codes missing.
+            checks = ["unresolved", "yes" if low_reached else "unresolved",
+                      "yes" if high_reached else "unresolved", "unresolved"]
+        else:
+            gap = yn(x["max_gap_hz"] <= GAP_MAX_HZ)
+            if gap_provisional(x["max_gap_hz"], bound):
+                gap += " (provisional)"
+            checks = [yn(x["monotonic"]), yn(low_reached), yn(high_reached), gap]
+        L.append(f"| {s} | {_mhz(x['f_min_hz'])} | {_mhz(x['f_max_hz'])} | {x['distinct']} | "
+                 f"{_khz(x['max_gap_hz'])} | {_khz(x['min_gap_hz'])} | {' | '.join(checks)} | {x['selected']} |")
+    if any(x["missing"] for x in sel.values()):
+        L += ["", "For incomplete sweeps, frequencies, gaps and rankings cover only codes with settled results."]
+    if bound is None:
+        L += ["", "All gap decisions are provisional because the step-change estimate is unavailable."]
+    else:
+        L += ["", f"A gap decision is **provisional** within {_khz(bound)} kHz of 40 kHz. "
+              "This estimate uses twice the largest time-step change of any section because a gap is a "
+              "difference of two frequencies. The refinement runs cover only the calibration code and its neighbours."]
+    if gap_pairs:
+        L.append("The largest measured gaps span code pairs " + ", ".join(gap_pairs) + ".")
+
+    L += ["", "Resolving a selection requires settled frequencies for all 32 trim codes and a settled "
+          "250 ps to 50 ps comparison for the selected code and each available neighbour. The lead "
+          "must exceed twice the largest of those changes in the section.", "",
+          "| Section | selected | measured runner-up | lead (kHz) | 2 x step change (kHz) | selection |",
           "|---|---|---|---|---|---|"]
     for s in SECTIONS:
         x = sel[s]
         unc = x.get("step_delta_hz")
-        state = "unresolved (no refinement)" if unc is None else (
-            "resolved" if x["margin_hz"] > 2 * unc else "**UNRESOLVED**")
-        L.append(f"| {s} | {x['selected']} | {x['runner_up']} | {x['margin_hz'] / 1e3:.2f} | "
-                 f"{'n/a' if unc is None else f'{2 * unc / 1e3:.2f}'} | {state} |")
+        state = "**UNRESOLVED**" if s in conditional else "resolved"
+        if x["missing"]:
+            state += " (unavailable trim codes " + ", ".join(map(str, x["missing"])) + ")"
+        if x["missing_refinement"]:
+            state += " (incomplete 250/50 ps comparisons for codes " + ", ".join(map(str, x["missing_refinement"])) + ")"
+        runner_up = x["runner_up"] if x["runner_up"] is not None else "n/a"
+        L.append(f"| {s} | {x['selected']} | {runner_up} | {_khz(x['margin_hz'])} | "
+                 f"{_khz(None if unc is None else 2 * unc)} | {state} |")
     L += ["", "All codes (MHz):", "", "| code | " + " | ".join(SECTIONS) + " |", "|---" * 6 + "|"]
     for k in CODES:
         L.append(f"| {k} | " + " | ".join(_mhz(sel[s]["f_hz"].get(k)) for s in SECTIONS) + " |")
 
-    ok = [r for r in budget if not r.get("unresolved")]
     L += ["", "## Frequency over C-full at the selected code", "",
           "Percent of 2.0 MHz. total = f - 2 MHz; calibration = f(section, 27, 3.3) - 2 MHz; temperature = "
           "f(section, T, 3.3) - f(section, 27, 3.3); supply = f(section, T, VIN) - f(section, T, 3.3). "
-          "VDDC is held at 1.8 V, so the supply term covers VIN only.", "",
-          "| Term | worst low | worst high | DR-0001 §5.3 allocation | misses |", "|---|---|---|---|---|"]
-    for key, alloc, label in (("cal_pct", "quantisation", "trim error at calibration"),
-                              ("temp_pct", "temperature", "temperature drift"),
-                              ("supply_pct", "supply", "VIN pushing"),
-                              ("total_pct", "total", "total")):
-        vals = [r[key] for r in ok]
-        miss = sum(abs(v) > ALLOC_PCT[alloc] for v in vals)
-        L.append(f"| {label} | {_pct(min(vals))} | {_pct(max(vals))} | ±{ALLOC_PCT[alloc]:g} | {miss} |")
-    L += ["", f"Unresolved points: {len(budget) - len(ok)} of {len(budget)}.", "",
+          "VDDC is held at 1.8 V, so the supply term covers VIN only. Comparisons use settled frequencies.", "",
+          "| Term | worst low | worst high | DR-0001 §5.3 allocation | points evaluated | misses |",
+          "|---|---|---|---|---|---|"]
+    terms = (("cal_pct", "quantisation", "trim error at calibration"),
+             ("temp_pct", "temperature", "temperature drift"),
+             ("supply_pct", "supply", "VIN pushing"),
+             ("total_pct", "total", "total"))
+    for key, alloc, label in terms:
+        measured = [r for r in budget if r[key] is not None]
+        vals = [r[key] for r in measured]
+        if vals:
+            lo, hi = (_pct(v) + (" (conditional)" if extremum_is_conditional(measured, key, v, conditional) else "")
+                      for v in (min(vals), max(vals)))
+            miss = sum(abs(v) > ALLOC_PCT[alloc] for v in vals)
+        else:
+            lo = hi = miss = "n/a"
+        L.append(f"| {label} | {lo} | {hi} | ±{ALLOC_PCT[alloc]:g} | {len(vals)} | {miss} |")
+    missing_freq = sum(r["raw_f_hz"] is None for r in budget)
+    excluded_freq = sum(r["f_hz"] is None and r["raw_f_hz"] is not None for r in budget)
+    incomplete = sum(any(r[key] is None for key, _, _ in terms) for r in budget)
+    L += ["", f"Points with no frequency result: {missing_freq} of {len(budget)}.",
+          f"The error decomposition is incomplete at {incomplete} of {len(budget)} points."]
+    if excluded_freq:
+        L.append(f"Points with a raw frequency excluded from comparisons: {excluded_freq} of {len(budget)}. "
+                 "The raw readings and check results are retained in `results.json`.")
+    missing_cal = [r["section"] for r in budget if r["temp"] == 27 and r["vin"] == 3.3 and r["f_hz"] is None]
+    if missing_cal:
+        L.append("The unavailable 27 degC, 3.3 V calibration reference affects all grid points in "
+                 + ", ".join(missing_cal) + ".")
+    n_cond = sum(r["section"] in conditional for r in budget)
+    if n_cond:
+        which = ", ".join(f"`{s}` code {sel[s]['selected']}" for s in SECTIONS if s in conditional)
+        L.append(f"Points conditional on an unresolved code selection: {n_cond} of {len(budget)}: {which}. "
+                 "Their values, the extrema marked (conditional) and their share of the miss counts "
+                 "apply only to the code used in each section's grid.")
+    L += ["",
           "| Section | T (degC) | VIN (V) | code | f (MHz) | total % | cal % | temp % | supply % |",
           "|---|---|---|---|---|---|---|---|---|"]
     for r in budget:
-        head = f"| {r['section']} | {r['temp']:g} | {r['vin']:g} | {sel[r['section']]['selected']} | {_mhz(r['f_hz'])} | "
-        L.append(head + ("unresolved | | | |" if r.get("unresolved") else
-                         f"{_pct(r['total_pct'])} | {_pct(r['cal_pct'])} | {_pct(r['temp_pct'])} | "
-                         f"{r['supply_pct']:+.3f} |"))
+        code = f"{sel[r['section']]['selected']}{' (conditional)' if r['section'] in conditional else ''}"
+        head = f"| {r['section']} | {r['temp']:g} | {r['vin']:g} | {code} | {_mhz(r['f_hz'])} | "
+        L.append(head + f"{_pct(r['total_pct'])} | {_pct(r['cal_pct'])} | {_pct(r['temp_pct'])} | "
+                 f"{_pct(r['supply_pct'], 3)} |")
 
     L += ["", "## Ramp, startup and clock", "",
           "swing = peak - minimum per period; gain = swing / VIN at the die-side VIN (the source here); "
           "slope gain = (10-90 % slope) x period / VIN, the figure to compare with the loop study's 0.1 V/V. "
           f"Linearity: largest departure from the line through the 10 % and 90 % points of the period, as a "
           f"share of swing. Reset: CLK rising 0.9 V to RAMP below {RESET_LEVEL:.0%} of its peak; low-until: "
-          "CLK rising to RAMP back above that level.", "",
+          "CLK rising to RAMP back above that level. Both are crossings of that chosen level on the waveform, "
+          "with a capacitive load: RAMP already rises below it, and no comparator threshold, offset or blanking "
+          "is modelled, so low-until is not a measured unusable interval or minimum duty.", "",
           "| Section | T | VIN | swing (mV) | swing/VIN | slope gain | lin err % | ramp min (mV) | reset (ns) | "
           "low until (ns) | CLK width (ns) | startup (us) | failed checks |", "|---" * 13 + "|"]
     for r in grid:
@@ -616,7 +769,7 @@ def render(data: dict) -> str:
             L.append(head + "n/a | " * 9 + f"{', '.join(failed_checks(r))} |")
             continue
         L.append(head + f"{r['ramp_swing_v'] * 1e3:.1f} | {r['ramp_swing_per_vin']:.4f} | "
-                 f"{r['ramp_slope_gain']:.4f} | {r['ramp_lin_err'] * 100:.2f} | {r['ramp_min_v'] * 1e3:.1f} | "
+                 f"{r['ramp_slope_gain']:.4f} | {'n/a' if r['ramp_lin_err'] is None else format(r['ramp_lin_err'] * 100, '.2f')} | {r['ramp_min_v'] * 1e3:.1f} | "
                  f"{(r['ramp_reset_s'] or math.nan) * 1e9:.1f} | {(r['ramp_low_s'] or math.nan) * 1e9:.1f} | "
                  f"{(r['clk_width_s'] or math.nan) * 1e9:.1f} | "
                  f"{'FAIL' if r['t_startup_s'] is None else format(r['t_startup_s'] * 1e6, '.2f')} | "
@@ -628,7 +781,11 @@ def render(data: dict) -> str:
           "| VIN (V) | I(VDDC) min..max (uA) | I(VIN) min..max (uA) | largest total (uA) | "
           "duty that would fit 5 uA |", "|---|---|---|---|---|"]
     for v in VIN_V:
-        rs = [r for r in grid if r["case"]["vin"] == v and r.get("i_vddc_a") is not None]
+        rs = [r for r in grid if r["case"]["vin"] == v and settled_frequency(r) is not None
+              and r.get("i_vddc_a") is not None]
+        if not rs:
+            L.append(f"| {v:g} | n/a | n/a | n/a | n/a |")
+            continue
         a, b = [r["i_vddc_a"] * 1e6 for r in rs], [r["i_vin_a"] * 1e6 for r in rs]
         tot = max(x + y for x, y in zip(a, b))
         L.append(f"| {v:g} | {min(a):.2f}..{max(a):.2f} | {min(b):.2f}..{max(b):.2f} | {tot:.2f} | "
@@ -641,15 +798,26 @@ def render(data: dict) -> str:
           "simulator's time points (no §0.4 interval). Graded on the grid, `VDDC` and refinement cases (100 ps "
           "step or finer). The trim sweep and faults run at 250 ps, where integrator ringing on logic stack "
           "nodes makes their extremes unreliable; they are kept in `results.json` and not graded.", ""]
-    overs = [(r["case"]["id"], e) for r in data["results"] if r["case"]["kind"] in TERMINAL_KINDS
-             for e in r.get("terminals", {}).get("over", [])]
+    if note := data.get("terminal_reduction_note"):
+        L += [note, ""]
+    L += ["Counts are per case, device and terminal pair. The reverse side of the VBS window counts forward-body bias.", "",
+          "| Cases | Polarity | VDS | VGS | VBS | Total |", "|---|---|---|---|---|---|"]
+    for label, kinds in (("Graded", TERMINAL_KINDS), ("Ungraded trim sweep and faults (250 ps)", ("code", "fault"))):
+        for side, key in (("Rated", "over"), ("Reverse", "reverse")):
+            counts = excursion_counts(data["results"], kinds, key)
+            L.append(f"| {label} | {side} | {counts['vds']} | {counts['vgs']} | {counts['vbs']} | {counts.total()} |")
+    body = min((r["terminals"]["rows"][d["name"]]["vbs"][0] for r in data["results"]
+                if r["case"]["kind"] in TERMINAL_KINDS and "terminals" in r for d in data["devices"]
+                if d["model"] == "pfet_01v8" and "vbs" in r["terminals"]["rows"][d["name"]]), default=None)
+    if body is not None:
+        L += ["", f"Worst graded 1.8 V PMOS forward body {body:.5f} V against the "
+              f"{WINDOWS['pfet_01v8']['vbs'][0]:.2f} V limit."]
+    L.append("")
     revs = [(r["case"]["id"], e) for r in data["results"] if r["case"]["kind"] in TERMINAL_KINDS
             for e in r.get("terminals", {}).get("reverse", [])]
-    L += [f"- Rated-polarity overvoltage excursions: **{len(overs)}**.",
-          f"- Reverse-polarity / forward-body excursions: **{len(revs)}** (case, device, pair). "
-          "`VABS` stays open for them.", ""]
     if revs:
-        L += ["| Device | pair | count | largest excess (V) | case |", "|---|---|---|---|---|"]
+        L += ["`VABS` stays open for the reverse-side excursions in the graded cases below.", "",
+              "| Device | pair | count | largest excess (V) | case |", "|---|---|---|---|---|"]
         worst: dict = {}
         for cid, e in revs:
             key = (e["device"], e["pair"])
@@ -661,12 +829,14 @@ def render(data: dict) -> str:
     L += ["VIN-domain device (`XMRR`, `nfet_g5v0d10v5`, ramp reset), worst over the grid:", "",
           "| pair | min (V) | max (V) | window (V) |", "|---|---|---|---|"]
     for pair, (lo, hi) in WINDOWS["nfet_g5v0d10v5"].items():
-        rows = [r["terminals"]["rows"]["XMRR"][pair] for r in grid if "terminals" in r]
-        L.append(f"| {pair} | {min(x[0] for x in rows):.4f} | {max(x[1] for x in rows):.4f} | {lo:g} .. {hi:g} |")
+        rows = [r["terminals"]["rows"]["XMRR"][pair] for r in grid
+                if "terminals" in r and pair in r["terminals"]["rows"]["XMRR"]]
+        extrema = f"{min(x[0] for x in rows):.4f} | {max(x[1] for x in rows):.4f}" if rows else "n/a | n/a"
+        L.append(f"| {pair} | {extrema} | {lo:g} .. {hi:g} |")
 
     L += ["", "## VDDC sensitivity (extra, VIN 3.3 V, selected code)", "",
           "| Section | T | f at 1.71 V | f at 1.80 V | f at 1.89 V | span (% of 2 MHz) |", "|---" * 6 + "|"]
-    fv = {(r["case"]["section"], r["case"]["temp"], r["case"]["vddc"]): r["f_hz"] for r in data["results"]
+    fv = {(r["case"]["section"], r["case"]["temp"], r["case"]["vddc"]): settled_frequency(r) for r in data["results"]
           if r["case"]["kind"] in ("grid", "vddc") and r["case"]["vin"] == 3.3}
     for s in SECTIONS:
         for t in TEMPERATURES_C:
@@ -680,8 +850,9 @@ def render(data: dict) -> str:
         c = r["case"]
         if c["kind"] == "refine":
             base = sel[c["section"]]["f_hz"].get(c["code"])
-            d = "n/a" if base is None or r["f_hz"] is None else f"{(r['f_hz'] - base) / 1e3:+.2f}"
-            L.append(f"| {c['section']} | {c['code']} | {c['step'] * 1e12:.0f} | {_mhz(r['f_hz'])} | {d} |")
+            freq = settled_frequency(r)
+            d = "n/a" if base is None or freq is None else f"{(freq - base) / 1e3:+.2f}"
+            L.append(f"| {c['section']} | {c['code']} | {c['step'] * 1e12:.0f} | {_mhz(freq)} | {d} |")
 
     L += ["", "## Deliberate faults (scratch netlists, tt / 27 degC / 3.3 V)", "",
           "| Fault | netlist change | expected failing assertion | failed assertions | caught |",
@@ -742,7 +913,7 @@ def run(*, quick: bool = False, capacity_wait_s: int = 600, workdir: str | None 
     print(f"scratch workspace: {workspace}", file=out, flush=True)
     if quick:
         c = case("grid", "tt", 27.0, 3.3, 16)
-        r = reduce_units([c], run_local([c], netlists, devices, workspace, pdk), devices)[0]
+        r = reduce_units([c], run_local([c], netlists, workspace, pdk), netlists)[0]
         r.pop("terminals", None)
         print(json.dumps(r, indent=2), file=out)
         return 0 if not failed_checks(r) else 1
@@ -758,7 +929,7 @@ def run(*, quick: bool = False, capacity_wait_s: int = 600, workdir: str | None 
         for name in ("codes", "grid"):
             cases = code_cases() if name == "codes" else grid_cases({s: selection[s]["selected"] for s in SECTIONS})
             print(f"{name}: submitting {len(cases)} decks", file=out, flush=True)
-            units, report = submit(cases, netlists, devices, workspace, name, capacity_wait_s)
+            units, report = submit(cases, netlists, workspace, name, capacity_wait_s)
             provenance, ng, drifts = batch_environment(report, pins)
             if drifts and not allow_toolchain_drift:
                 mark_incomplete(bundle, "fleet toolchain drift: " + toolchain_mod.format_drifts(drifts))
@@ -770,23 +941,19 @@ def run(*, quick: bool = False, capacity_wait_s: int = 600, workdir: str | None 
             print(jobs[-1], file=out, flush=True)
             shutil.copyfile(workspace / name / "report.json", bundle / f"klt-sim-report-{name}.json")
             units_all.update(units)
-            results += reduce_units(cases, units, devices)
+            results += reduce_units(cases, units, netlists)
             if name == "codes":
                 selection = select_codes([r for r in results if r["case"]["kind"] == "code"])
     except (BenchError, OSError, ValueError) as exc:
         mark_incomplete(bundle, str(exc))
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    for s in SECTIONS:
-        deltas = [abs(r["f_hz"] - selection[s]["f_hz"][r["case"]["code"]]) for r in results
-                  if r["case"]["kind"] == "refine" and r["case"]["section"] == s and r["case"]["step"] == 0.05e-9
-                  and r["f_hz"] is not None and r["case"]["code"] in selection[s]["f_hz"]]
-        selection[s]["step_delta_hz"] = max(deltas) if deltas else None
+    selection = refine_selection(selection, results)
     data = {"record_id": record_id, "started": started.isoformat(), "git": git,
             "netlist_sha256": hashlib.sha256(netlist.encode()).hexdigest(),
             "pdk": f"{pdk.variant} open_pdks {pdk.version}", "ngspice": ngspice, "jobs": jobs,
             "devices": devices, "selection": selection, "results": results}
-    (bundle / "results.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
+    (bundle / "results.json").write_text(json.dumps(data, separators=(",", ":"), allow_nan=False) + "\n")
     _bundle_archive(bundle, units_all)
     nominal = case("grid", "tt", 27.0, 3.3, selection["tt"]["selected"])["id"]
     if nominal in units_all and units_all[nominal]["wave"].is_file():
