@@ -137,6 +137,11 @@ class DesignGeometryTest(unittest.TestCase):
         with self.assertRaisesRegex(powerstage.BenchError, "bulk"):
             powerstage.design_geometry(text.replace("XLS SW LG VGND VGND", "XLS SW LG VGND VB"))
 
+    def test_bare_parameter_raises_the_bench_error(self):
+        text = powerstage.DESIGN_NETLIST.read_text().replace("m=300", "m=300 bare")
+        with self.assertRaisesRegex(powerstage.BenchError, "^device parameter 'bare' is not name=value$"):
+            powerstage.design_geometry(text)
+
 
 class BenchTest(unittest.TestCase):
     def test_manifest_loads_as_a_characterization_with_gear(self):

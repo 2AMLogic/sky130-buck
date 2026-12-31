@@ -117,6 +117,9 @@ PROBE_MODELS: dict[str, str] = {
     "ls": "sky130_fd_pr__nfet_g5v0d10v5",
 }
 
+#: MOS instance parameters the design benches leave to the library defaults.
+FORBIDDEN_MOS_PARAMS = ("ad", "as", "pd", "ps", "nrd", "nrs", "sa", "sb", "sd", "mult")
+
 #: On-voltage above which each probe device counts as on for the dead-time
 #: measure: the nominal |Vth0| of the two models in the pinned library
 #: (0.789 V and 1.011 V). The corner skew of +/-40 mV moves an edge by 8 ps.
@@ -167,6 +170,17 @@ class SmokeRefused(RuntimeError):
     def __init__(self, message: str, exit_code: int = 1):
         super().__init__(message)
         self.exit_code = exit_code
+
+
+def instance_params(text: str, *, error_type: type[ValueError]) -> dict[str, str]:
+    """Read a device card's name=value pairs in card order, folding key case."""
+    out: dict[str, str] = {}
+    for token in text.split():
+        key, sep, value = token.partition("=")
+        if not sep:
+            raise error_type(f"device parameter {token!r} is not name=value")
+        out[key.lower()] = value
+    return out
 
 
 def lib_sections(text: str) -> set[str]:

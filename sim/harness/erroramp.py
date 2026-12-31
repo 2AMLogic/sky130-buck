@@ -186,7 +186,6 @@ class BenchError(ValueError):
 # ---------------------------------------------------------------- design ---
 
 _CARD_RE = re.compile(r"^(?P<name>\S+)\s+(?P<nodes>(?:\S+\s+)*\S+)\s+(?P<model>sky130_fd_pr__\S+?)(?=\s|$)(?P<params>.*)$")
-_FORBIDDEN_PARAMS = ("ad", "as", "pd", "ps", "nrd", "nrs", "sa", "sb", "sd", "mult")
 _MOS_MODELS = ("sky130_fd_pr__nfet_01v8", "sky130_fd_pr__pfet_01v8")
 RZ_MODEL, CC_MODEL = "sky130_fd_pr__res_high_po_1p41", "sky130_fd_pr__cap_mim_m3_1"
 #: The res_high_po_1p41 sheet's resistance as the PDK symbol states it (ohm).
@@ -196,16 +195,6 @@ POLY_R_OFFSET_OHM = 255.8
 #: area density (fF per square micron), as the library's symbols document them.
 POLY_SHEET_KOHM_PER_SQ = 1.41
 MIM_FF_PER_UM2 = 2.0
-
-
-def _instance_params(text: str) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for token in text.split():
-        key, sep, value = token.partition("=")
-        if not sep:
-            raise BenchError(f"device parameter {token!r} is not name=value")
-        out[key.lower()] = value
-    return out
 
 
 def design_devices(text: str | None = None) -> dict[str, dict]:
@@ -242,14 +231,14 @@ def design_devices(text: str | None = None) -> dict[str, dict]:
         match = _CARD_RE.match(line)
         if not match:
             raise BenchError(f"cannot read device card {line!r}")
-        params = _instance_params(match.group("params"))
+        params = buck.instance_params(match.group("params"), error_type=BenchError)
         name, model = match.group("name").upper(), match.group("model").lower()
         nodes = match.group("nodes").split()
         if name in DEVICES:
             family, role = DEVICES[name]
             if model != f"sky130_fd_pr__{family}":
                 raise BenchError(f"{name}: model {model} is not sky130_fd_pr__{family} as the bench names it")
-            bad = [k for k in params if k in _FORBIDDEN_PARAMS]
+            bad = [k for k in params if k in buck.FORBIDDEN_MOS_PARAMS]
             if bad:
                 raise BenchError(
                     f"{name}: instance parameter(s) {', '.join(bad)} must be omitted so the library defaults apply"
