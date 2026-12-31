@@ -100,6 +100,9 @@ class WrdataTest(unittest.TestCase):
             path.write_text("nothing\n")
             with self.assertRaisesRegex(ValueError, "wave.txt"):
                 bm.read_wrdata(path, self.NAMES)
+            path.write_bytes(b"\xff")
+            with self.assertRaisesRegex(ValueError, "wave.txt"):
+                bm.read_wrdata(path, self.NAMES)
             with self.assertRaisesRegex(ValueError, "missing.txt"):
                 bm.read_wrdata(Path(tmp) / "missing.txt", self.NAMES)
 
