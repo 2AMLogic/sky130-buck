@@ -535,6 +535,27 @@ class DieGroundTests(unittest.TestCase):
 
 
 class CrossingTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("ngspice"), "requires ngspice")
+    def test_ready_time_distinguishes_no_crossing_from_a_temporary_crossing(self):
+        # One rail crosses 1 V at 1 us, drops back below at 3 us, and
+        # recovers at 5 us. Stop the same trace in each of those states.
+        for stop_us, first, ready in ((0.5, -1, -1), (4, 1e-6, -1), (6, 1e-6, 5e-6)):
+            with self.subTest(stop_us=stop_us), tempfile.TemporaryDirectory() as tmp:
+                lines = vdrv._Lines(f"tran 20n {stop_us}u")
+                vdrv._ready_times(lines)
+                deck = Path(tmp) / "ready.spice"
+                deck.write_text("\n".join([
+                    "Rail readiness", "Vrail vdrv 0 PWL(0 0 2u 2 4u 0 6u 2)",
+                    ".csparam ready_v = 1", ".control", *lines.all(),
+                    "print t_first_s", "print t_ready_s", "quit", ".endc", ".end", "",
+                ]))
+                proc = subprocess.run(["ngspice", "-b", deck.name], cwd=tmp,
+                                      capture_output=True, text=True, check=True, timeout=30)
+                for key, value in (("t_first_s", first), ("t_ready_s", ready)):
+                    match = re.search(rf"^{key} = (\S+)$", proc.stdout, re.M)
+                    self.assertIsNotNone(match, proc.stdout + proc.stderr)
+                    self.assertAlmostEqual(float(match[1]), value, delta=1e-12)
+
     def test_states(self) -> None:
         # the converged tt/-40 C start-up case, and the unconverged one
         self.assertEqual(vdrv.crossing_state(-5.34588e-6, -5.34591e-6, 0.0), "below")
