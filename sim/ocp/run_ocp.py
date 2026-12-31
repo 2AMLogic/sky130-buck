@@ -333,6 +333,13 @@ def planted_ocp(text: str) -> str:
 
 # ------------------------------------------------------------ execution ---
 
+def check_stream_digests(unit: dict, streams: dict[str, bytes]) -> None:
+    for stream in ("stdout", "stderr"):
+        digest = unit.get(stream + "_sha256")
+        if digest and hashlib.sha256(streams.get(stream, b"")).hexdigest() != digest:
+            raise ValueError(f"{unit['id']}: missing or mismatched {stream} checksum")
+
+
 def read_unit_streams(out: Path, unit: dict) -> dict[str, bytes]:
     """Read exactly the streams the worker left, including their final bytes."""
     streams = {}
@@ -341,9 +348,7 @@ def read_unit_streams(out: Path, unit: dict) -> dict[str, bytes]:
             path = out / unit["id"] / Path(unit[stream]).name
             if path.is_file():
                 streams[stream] = path.read_bytes()
-        digest = unit.get(stream + "_sha256")
-        if digest and hashlib.sha256(streams.get(stream, b"")).hexdigest() != digest:
-            raise ValueError(f"{unit['id']}: missing or mismatched {stream} checksum")
+    check_stream_digests(unit, streams)
     if unit["status"] == "pass" and not streams.get("stdout", b"").strip():
         raise ValueError(f"{unit['id']}: missing stdout from passing unit")
     return streams
@@ -382,7 +387,7 @@ def submit(decks: dict[str, str], files: dict[str, str], work: Path, tag: str, t
     for unit in report.get("units", []):
         if unit["id"] not in decks:
             raise ValueError(f"{tag}: unexpected report unit {unit['id']}")
-        logs[unit["id"]] = {"status": unit["status"], "job": "all",
+        logs[unit["id"]] = {"status": unit["status"], "job": "all", "deck": decks[unit["id"]].encode(),
                             **source_output(read_unit_streams(outdir, unit))}
     missing = set(decks) - set(logs)
     if missing:
@@ -392,6 +397,15 @@ def submit(decks: dict[str, str], files: dict[str, str], work: Path, tag: str, t
 
 
 _NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
+CONTROL_END = re.compile(r"^Note: Simulation executed from \.control section[ \t]*\r?\n", re.MULTILINE)
+
+
+def complete_stdout(log: str) -> bool:
+    """ngspice -b closes these control decks with a banner even if a crossing was unexcited."""
+    end = CONTROL_END.search(log)
+    return end is not None and end.end() == len(log)
+
+
 _MEASUREMENT = re.compile(rf"^[ \t]*m_(\w+)[ \t]*=[ \t]*({_NUMBER})"
                           rf"(?:[ \t]+at=[ \t]*{_NUMBER})?[ \t]*\r?\n", re.MULTILINE)
 
@@ -492,12 +506,15 @@ def excursions(vals: dict, vin: float, flavors: dict | None = None) -> list[dict
                           "past_limit_v": past, "marginal": past <= MARGINAL_V,
                           "time_outside_s": vals.get(base + "__tlim"),
                           "time_past_marginal_s": tout if tout > 0 else None})
-    for key, v in vals.items():
-        if key.endswith("__swmin") and v < SW_WINDOW[0] or key.endswith("__swmax") and v > SW_WINDOW[1]:
-            k = key.split("__")[1]
-            past = max(SW_WINDOW[0] - v, v - SW_WINDOW[1])
-            found.append({"run": run_of(k), "inst": f"sw_{k}", "device": "SW node", "pair": "sw", "min_v": v,
-                          "max_v": v, "past_limit_v": past, "marginal": past <= MARGINAL_V,
+    for k in ("st", *RAMPS, "nrm", *ABOVE):
+        lo, hi = vals.get(f"s__{k}__swmin"), vals.get(f"s__{k}__swmax")
+        seen = [v for v in (lo, hi) if v is not None]
+        if not seen:
+            continue
+        past = max(SW_WINDOW[0] - min(seen), max(seen) - SW_WINDOW[1])
+        if past > 0:
+            found.append({"run": run_of(k), "inst": f"sw_{k}", "device": "SW node", "pair": "sw", "min_v": lo,
+                          "max_v": hi, "past_limit_v": past, "marginal": past <= MARGINAL_V,
                           "time_outside_s": None, "time_past_marginal_s": None})
     return found
 

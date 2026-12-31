@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import subprocess
+from pathlib import Path
 
 from harness import powerstage
 from harness.report import finalize_bundle
@@ -17,6 +18,8 @@ import run_ocp as r
 
 
 PROBE_NAMES = {"xhs_channel": "XHS channel", "pmos_source": "PMOS source", None: "--"}
+STRESS_CASES = {"st": "static ramp", **{k: f"{v / 1e6:g} A/µs ramp" for k, v in r.RAMPS.items()},
+                "nrm": "rated-load edges", **{k: f"{v:g} A pulse" for k, v in r.ABOVE.items()}}
 
 
 def _sha(text: str) -> str:
@@ -94,12 +97,14 @@ def fleet_id(report: dict) -> str:
     return job_id
 
 
-def check_sources(reports: dict, logs: dict, pins: dict, files: dict) -> None:
+def check_sources(reports: dict, logs: dict, pins: dict, files: dict) -> dict:
     """Resolve each source to a unit report. A measured unit must identify its
-    circuit includes, simulator and worker PDK, even if it was interrupted."""
+    executed deck, circuit includes, simulator and worker PDK, even if interrupted.
+    Return the verified deck digests by job and unit."""
     hashes = {name: _sha(text) for name, text in files.items()}
     reported = {}
     measured = {name: [] for name in reports}
+    verified_decks = {}
     job_ids = set()
     for name, report in reports.items():
         job_id = fleet_id(report)
@@ -120,8 +125,20 @@ def check_sources(reports: dict, logs: dict, pins: dict, files: dict) -> None:
                 raise ValueError(f"{name}: missing report for unit {unit}")
             if source["status"] != row["status"]:
                 raise ValueError(f"{name}: status disagrees with report for {unit}")
+            if row.get("stdout_sha256") or row.get("stderr_sha256"):
+                r.check_stream_digests(row, {"stdout": source["log"].encode(errors="surrogateescape"),
+                                             "stderr": source.get("stderr", "").encode(errors="surrogateescape")})
+            if source["status"] == "pass" and not r.complete_stdout(source["log"]):
+                raise ValueError(f"{name}/{unit}: incomplete passing unit stdout (missing ngspice closing banner)")
             measurements = r.values(source["log"])
             measurements.pop("xhs_channel_probe", None)
+            digest = row.get("deck_sha256")
+            deck = source.get("deck")
+            if measurements or "deck_sha256" in source or (digest and deck is not None):
+                if deck is None or hashlib.sha256(deck).hexdigest() != digest:
+                    raise ValueError(f"{name}/{unit}: cannot verify executed deck against fleet report; "
+                                     "supply the original request decks")
+                verified_decks[name, unit] = digest
             if not measurements:
                 if source["status"] == "pass":
                     raise ValueError(f"{name}/{unit}: no complete measurements in passing unit stdout")
@@ -141,14 +158,43 @@ def check_sources(reports: dict, logs: dict, pins: dict, files: dict) -> None:
         bad = [f"{d.tool}: {d.found} (pinned {d.pinned})" for d in drifts if d.tool != "python"]
         if bad:
             raise SystemExit(f"fleet job {name!r} is off the toolchain pins, not publishing: {'; '.join(bad)}")
+    return verified_decks
 
 
-def point_result(p, sources: list[dict], flavors: dict) -> dict:
+def expected_extrema(files: dict) -> dict[str, set[str]]:
+    """Enumerate both voltage extrema for each drawn MOS pair and SW in each case."""
+    # The blanking capacitor is observed by the existing, signed M_BKN VDS probe.
+    # Check the connection in the frozen fixture before attributing those values.
+    parts = {t[0]: t for line in files["ocp.spice"].splitlines() if (t := line.lower().split())}
+    bkn = parts["xm_bkn"]
+    if parts["xc_blank"][1:3] != [bkn[1], bkn[3]]:
+        raise ValueError("blanking capacitor terminals differ from the M_BKN VDS probe")
+    expected = {case: {f"s__{case}__swmin", f"s__{case}__swmax"} for case in STRESS_CASES}
+    for inst, name in (("xo", "ocp.spice"), ("xhb", "half_bridge.spice")):
+        for device in r.parse_subckt(files[name])[1]:
+            for case, keys in expected.items():
+                prefix = f"s__{inst}_{case}__{device['name'].lower()}"
+                keys.update(f"{prefix}__{pair}__{end}"
+                            for pair in r.WINDOWS[device["flavor"]] for end in ("min", "max"))
+    return expected
+
+
+def point_result(p, sources: list[dict], flavors: dict, expected: dict) -> dict:
     """Analyze whole runs independently. The primary run supplies the static table."""
     runs = []
     excursions = []
+    screens = []
     for source in sources:
         vals = r.values(source["log"])
+        for case, keys in expected.items():
+            seen = keys.intersection(vals)
+            cap = f"s__xo_{case}__xm_bkn__vds__"
+            screen = {"source_job": source["job"], "case": case,
+                      "observed_extrema": len(seen), "expected_extrema": len(keys),
+                      "blank_cap_min_v": vals.get(cap + "min"), "blank_cap_max_v": vals.get(cap + "max")}
+            if seen and seen != keys:
+                screen["missing_extrema"] = sorted(keys - seen)
+            screens.append(screen)
         if runs and not vals:
             continue
         run = r.analyze_point(*p, vals)
@@ -163,6 +209,7 @@ def point_result(p, sources: list[dict], flavors: dict) -> dict:
     result = runs[0]
     result["unit_status"] = sources[0]["status"]
     result["excursions"] = excursions
+    result["stress_screens"] = screens
     dynamics = [run["dynamic"] for run in runs if run["dynamic"]]
     result["dynamic"] = dynamics[0] if dynamics else {}
     if len(runs) > 1:
@@ -174,9 +221,10 @@ def point_result(p, sources: list[dict], flavors: dict) -> dict:
 
 def write(record_id, bundle, git, pins, grid, cells, logs, reports, files,
           commands=None, supersedes=None) -> None:
-    check_sources(reports, logs, pins, files)
+    verified_decks = check_sources(reports, logs, pins, files)
     flavors = r.device_flavors(files["ocp.spice"], files["half_bridge.spice"])
-    points = [point_result(p, logs["pt-" + r.point_id(*p)], flavors) for p in grid]
+    expected = expected_extrema(files)
+    points = [point_result(p, logs["pt-" + r.point_id(*p)], flavors, expected) for p in grid]
 
     mc = []
     for p in cells:
@@ -213,12 +261,20 @@ def write(record_id, bundle, git, pins, grid, cells, logs, reports, files,
 
     logs_dir = bundle / "logs"
     logs_dir.mkdir()
+    decks_dir = bundle / "decks"
+    decks_dir.mkdir()
     log_sources = {}
     for unit, runs in logs.items():
         sources = []
         for index, source in enumerate(runs):
             path = logs_dir / log_name(unit, index)
             descriptor = {k: source[k] for k in ("job", "status", "requested") if k in source}
+            digest = verified_decks.get((source["job"], unit))
+            if digest:
+                descriptor["deck_sha256"] = digest
+                deck_path = decks_dir / f"{digest}.spice.gz"
+                if not deck_path.exists():
+                    deck_path.write_bytes(gzip.compress(source["deck"], mtime=0))
             payload = source["log"].encode(errors="surrogateescape")
             if "stderr" in source:
                 descriptor["stdout_bytes"] = len(payload)
@@ -233,8 +289,13 @@ def write(record_id, bundle, git, pins, grid, cells, logs, reports, files,
     frozen.mkdir()
     for name, text in files.items():
         (frozen / name).write_text(text)
-    for name in ("run_ocp.py", "ocp_record.py", "supplement.py", "merge.py"):
-        (frozen / name).write_text((r.EXPERIMENT / name).read_text())
+    processing = bundle / "processing"
+    processing.mkdir()
+    scripts = [Path(r.__file__), Path(__file__)]
+    if commands:  # workspace merge or archive replay
+        scripts.append(Path(__file__).with_name("merge.py"))
+    for script in scripts:
+        (processing / script.name).write_bytes(script.read_bytes())
 
     exc = aggregate_excursions(points)
     data = {"record_id": record_id, "written_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(),
@@ -255,6 +316,41 @@ def write(record_id, bundle, git, pins, grid, cells, logs, reports, files,
     finalize_bundle(bundle)
     (records / f"{record_id}.md").write_text(summary)
     pointer.replace(records / "LATEST")
+
+
+def stress_summary(points: list[dict]) -> list[str]:
+    out = ["Coverage counts PVT points. A complete case has both extrema for every MOS pair and SW "
+           "in one run. Partial and missing cases leave the unmeasured extrema unknown.", "",
+           "| stress case | complete | partial | missing |", "|---|---|---|---|"]
+    observations = [(p, s) for p in points for s in p["stress_screens"]]
+    for case, label in STRESS_CASES.items():
+        complete = partial = 0
+        for p in points:
+            screens = [s for s in p["stress_screens"] if s["case"] == case]
+            if any(s["observed_extrema"] == s["expected_extrema"] for s in screens):
+                complete += 1
+            elif any(s["observed_extrema"] for s in screens):
+                partial += 1
+        out.append(f"| {label} | {complete} | {partial} | {len(points) - complete - partial} |")
+
+    lows = [s["blank_cap_min_v"] for _, s in observations if s["blank_cap_min_v"] is not None]
+    highs = [(p, s) for p, s in observations if s["blank_cap_max_v"] is not None]
+    cap = ("The blanking MIM capacitor (BKB to VGND) shares the M_BKN VDS probe. "
+           "Its voltage is outside the scope of §0.6. ")
+    cap += (f"Observed minimum {_f(min(lows), nd=6)} V. " if lows else "Minimum unknown. ")
+    if highs:
+        p, s = max(highs, key=lambda obs: obs[1]["blank_cap_max_v"])
+        cap += (f"Observed maximum {s['blank_cap_max_v']:.6f} V at {p['corner'].upper()}, {p['temp']:g} °C, "
+                f"VIN {p['vin']:g} V on the {STRESS_CASES[s['case']]} (job `{s['source_job']}`).")
+        p, s = max(highs, key=lambda obs: obs[1]["blank_cap_max_v"] - obs[0]["vin"])
+        excess = s["blank_cap_max_v"] - p["vin"]
+        if excess > r.ROUNDOFF_V:
+            cap += (f" Largest measured overshoot above the local VIN was {excess * 1e3:.3f} mV "
+                    f"at {p['corner'].upper()}, {p['temp']:g} °C, VIN {p['vin']:g} V "
+                    f"on the {STRESS_CASES[s['case']]} (job `{s['source_job']}`).")
+    else:
+        cap += "Maximum unknown."
+    return [*out, "", cap]
 
 
 def render(d: dict, flavors: dict) -> str:
@@ -290,7 +386,8 @@ def render(d: dict, flavors: dict) -> str:
         + " Missing values are `null` in `results.json`. A killed unit reports no engine version, which "
         "shows below as an `unknown` drift; publication checks the units that supplied measurements.",
         *(["", f"**Supersedes**: `{d['supersedes']}` (kept unchanged). This record was written by `merge.py` "
-           "from the fleet jobs listed below. Durations from logs that timed excursions against a limit plus "
+           "from the fleet jobs listed below. The voltage summary gives observed capacitor extrema and "
+           "identifies missing stress coverage. Durations from logs that timed excursions against a limit plus "
            f"{r.MARGINAL_V * 1000:.0f} mV are reported only against that threshold, and `static_current_a` is "
            "`null` where a log has no isolated supply probe."]
           if d.get("supersedes") else []),
@@ -304,7 +401,9 @@ def render(d: dict, flavors: dict) -> str:
     for n, h in d["netlist_sha256"].items():
         out.append(f"- `{n}` sha256 `{h[:16]}…`")
     out += [f"- Bundle `sim/ocp/corners/{rid}/`: `results.json` (every per-point value, every mismatch draw), "
-            "unit logs, klt reports, frozen netlists and scripts, planted prediction.",
+            "unit logs, klt reports, frozen circuit includes and the planted prediction. "
+            "Each source's fleet-verified deck is at `decks/<deck_sha256>.spice.gz`. "
+            "`processing/` contains the scripts used to write this record.",
             "", "## Fixture", "",
             "- Main device: committed `half_bridge` with LG = 0; HS gate from an ideal source, "
             "VIN to VIN − min(VIN, 5.0 V), 5 ns edges. Load: ideal current sink at SW.",
@@ -407,14 +506,12 @@ def render(d: dict, flavors: dict) -> str:
     out += ["", "A pulse current below a point's trip level does not assert `OC`; that is a miss only if the "
             "trip level is above the pulse current (see the trip table).",
             "", "## Signed device windows (spec §0.6) and SW", "",
-            f"VDS, VGS and VBS of every MOS instance, drawn terminals, all four transient classes at all points, "
-            f"through switching edges; every excursion past the spec limit is listed (worst over points and "
+            f"The requested screens measure VDS, VGS and VBS at the drawn MOS terminals and include switching "
+            f"edges. Every observed excursion past the spec limit is listed (worst over points and "
             f"instances within each job), and those within {r.MARGINAL_V * 1000:.0f} mV are flagged `marginal`: observed, but "
             "not convergence-checked. A duration of `--` is unknown: the time past the limit itself was not "
             f"measured. The `+{r.MARGINAL_V * 1000:.0f} mV` column is time past the limit plus that allowance, "
-            "a lower bound only. Dynamic-class coverage is only the points with dynamic measurements; static-only points "
-            "cover the slow ramp and its turn-on edge. No `*_01v8` device is in either netlist (the script refuses one). MIM capacitor voltage "
-            "is not in §0.6 and is bounded by VIN."]
+            "a lower bound only. The frozen netlists use 5 V devices.", "", *stress_summary(pts)]
     over = []
     for e in d["excursions"]:
         if e["pair"] == "sw":
@@ -424,12 +521,16 @@ def render(d: dict, flavors: dict) -> str:
         below, above = low - min(observed), max(observed) - high
         over.append((max(below if low else 0, above if high else 0),
                      max(above if not high else 0, below if not low else 0), e))
-    if over:
-        big, wrong = max(over, key=lambda x: x[0]), max(over, key=lambda x: x[1])
-        out += ["", f"Largest excursion past a magnitude limit (5.5 or 11 V): {big[0]:.2f} V "
-                f"({big[2]['device']} {big[2]['pair']}). Largest excursion past a 0 V bound (reverse polarity): "
-                f"{wrong[1]:.2f} V ({wrong[2]['device']} {wrong[2]['pair']}). `xls` VDS below 0 V is the body-diode "
-                "stand-in conducting. **`VABS` is open**: these are listed, not dispositioned."]
+    for i, bound in enumerate(("a magnitude limit (5.5 or 11 V)", "a 0 V bound (reverse polarity)")):
+        if over:
+            worst = max(over, key=lambda row: row[i])
+            if worst[i] > r.ROUNDOFF_V:
+                out += ["", f"Largest observed excursion past {bound} was {worst[i]:.2f} V "
+                        f"({worst[2]['device']} {worst[2]['pair']})."]
+    if any(e["device"] == "xls" and e["pair"] == "vds" and (e["min_v"] or 0) < -r.ROUNDOFF_V
+           for e in d["excursions"]):
+        out += ["", "The observed `xls` VDS below 0 V corresponds to conduction through the body-diode stand-in."]
+    out += ["", "**`VABS` remains open.**"]
     if d["excursions"]:
         out += ["", "| job | device | pair | instance | run | min V | max V | past limit mV | longest time outside limit ns "
                 f"| longest time past limit +{r.MARGINAL_V * 1000:.0f} mV ns | points |",
@@ -440,8 +541,10 @@ def render(d: dict, flavors: dict) -> str:
                        f"{_f(e['min_v'])} | {_f(e['max_v'])} | {e['past_limit_v'] * 1e3:.3f}{flag} | "
                        f"{_f(e['max_time_outside_s'], 1e9, 1)} | {_f(e['max_time_past_marginal_s'], 1e9, 1)} | "
                        f"{e['points']} |")
+    elif any(s["observed_extrema"] for p in pts for s in p["stress_screens"]):
+        out += ["", "No excursion was observed in the measured extrema."]
     else:
-        out += ["", "No excursion."]
+        out += ["", "Voltage excursions are unknown. No terminal or SW extrema were measured."]
 
     out += ["", "## Largest contributors to trip current", "",
             f"Mismatch: PDK `*_mm` sections, "

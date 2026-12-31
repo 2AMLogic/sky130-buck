@@ -21,7 +21,7 @@ use the XHS model's channel current, signed positive from VIN to SW. The
 timer starts when that current crosses the same run's static calibration
 and stops when `OC` crosses VIN/2.
 
-The 32 measured points in [record 20261229-224900-74f25fc](records/20261229-224900-74f25fc.md)
+The 32 measured points in the first fleet job (see [the latest record ID](records/LATEST))
 used the PMOS **source-terminal current** for both calibration and timing.
 Their 13.4–63.3 ns pulse delays and 7.3–16.5 ns ramp delays start at the
 source-current crossing. Source current includes gate-edge charging. Those
@@ -52,26 +52,39 @@ python3 sim/ocp/merge.py --from-record RECORD_ID
 
 The second command extends the newest record for the same first fleet job,
 including the earlier static supplement. Each source in `results.json` resolves
-to a job report and unit. Publication checks the reported circuit include
-hashes, worker PDK and simulator for every source that contributes measurements.
+to a job report and unit. Publication verifies the submitted deck and circuit
+includes against the worker's SHA-256 digests and checks its PDK and simulator.
+For any measured unit, including a supplement, decompress
+`decks/<deck_sha256>.spice.gz` from the bundle beside its `frozen/` netlists
+to recover its input fixture. The scripts under `processing/` identify the
+code that interpreted the measurements. For older records of the first job,
+replay regenerates the decks with the first record's generator and checks each
+one against the fleet report before archiving it.
 
 The primary point run supplies the static table. Each retained dynamic result
 carries the trip current and sense differential from its own run. Stress
 extrema and durations stay with their source job. An interrupted screen can
 establish a limit crossing with a single extremum. Missing values appear as
-`null` in JSON and `--` in the table.
+`null` in JSON and `--` in the table. Each point's `stress_screens` counts
+measured extrema per run and load case. A complete case covers both extrema
+of every MOS terminal pair and SW. The blanking capacitor shares the two
+terminals of M_BKN VDS, so its measured extrema are available even when they
+fall inside that device's window.
 
 In `log_sources`, the primary source uses the original unit log filename.
 Additional runs in `also_from` have their own `.1.log.gz`, `.2.log.gz`,
 … files in list order. New workspace records store the original stdout
 followed by stderr and record the stdout byte count and the digest of the
 whole log. Only newline-terminated stdout measurements enter the tables.
-Passing units require stdout with measurements. Interrupted units may have
-empty output.
+Passing units require measurements and the closing ngspice control-section
+banner on stdout. A completed run can have an unexcited trip crossing.
+Interrupted units may have empty output.
 
 Reopening a known job checks its supplied streams against the archive. If a
 legacy record captured only diagnostics for a passing unit, supplying the
 original workspace can restore its missing stdout in a superseding record.
+For records with stream boundaries, a truncated passing stdout can also be
+recovered when it is an exact prefix of the completed stdout and stderr matches.
 Legacy logs that combined several runs or padded an interrupted stream
 require the original workspaces to verify the boundaries.
 

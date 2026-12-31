@@ -12,8 +12,10 @@ from __future__ import annotations
 import fcntl
 import gzip
 import hashlib
+import importlib
 import json
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -79,6 +81,14 @@ def restore_output(unit: str, source: dict, payload: bytes, streams: dict | None
             raise ValueError(f"{label}: invalid stdout boundary")
         saved = {"stdout": payload[:end], "stderr": payload[end:]}
         if streams is not None and any(data != streams.get(key, b"") for key, data in saved.items()):
+            # Some older records published a passing unit while stdout was
+            # still arriving. Only a completed extension of the exact prefix,
+            # with identical diagnostics, can recover that unit.
+            full = r.source_output(streams)
+            if (source["status"] == "pass" and saved["stderr"] == streams.get("stderr", b"")
+                    and streams.get("stdout", b"").startswith(saved["stdout"])
+                    and not r.complete_stdout(r.source_output(saved)["log"]) and r.complete_stdout(full["log"])):
+                return full
             raise ValueError(f"{label}: workspace streams disagree with archive")
         return r.source_output(saved)
 
@@ -94,9 +104,49 @@ def restore_output(unit: str, source: dict, payload: bytes, streams: dict | None
                 raise ValueError(f"{label}: workspace streams disagree with legacy archive")
         return r.source_output(streams)
     legacy = payload.decode()
-    if source["status"] != "pass" and r.values(legacy):
+    if source["status"] == "pass":
+        # The old writer padded stdout with LF and appended padded stderr.
+        # The ngspice closing banner identifies the boundary of a finished run.
+        end = r.CONTROL_END.search(legacy)
+        if end is None or not legacy[end.end():].startswith("\n"):
+            raise ValueError(f"{label}: incomplete passing stdout in legacy archive; supply its workspace")
+        stderr = legacy[end.end() + 1:].removesuffix("\n")
+        return {"log": legacy[:end.end()], "stderr": stderr}
+    if r.values(legacy):
         raise ValueError(f"{label}: original workspace required for interrupted legacy output")
     return {"log": legacy}
+
+
+def original_point_decks(files: dict) -> dict:
+    """Regenerate the first fleet job from its checked-in, immutable generator.
+
+    Later legacy bundles froze the reprocessor instead. Never import code
+    selected by a workspace or record. Match each deck to the worker digest.
+    """
+    original = importlib.import_module("ocp.corners.20261229-134016-b1824ec.frozen.run_ocp")
+    nets = [original.parse_subckt(files[name]) for name in ("ocp.spice", "half_bridge.spice")]
+    grid = [(c, t, v) for c in original.PROCESS for t in original.TEMPS for v in original.VINS]
+    return {"pt-" + original.point_id(*p): original.point_deck(*p, ("half_bridge.spice", "ocp.spice"), *nets).encode()
+            for p in grid}
+
+
+def restore_deck(bundle: Path, unit: str, source: dict, submitted: bytes | None) -> bytes | None:
+    """Older bundles need their submitted decks. New bundles carry the verified bytes."""
+    if "deck_sha256" not in source:
+        return submitted
+    label = f"{source['job']}/{unit}"
+    digest = source["deck_sha256"]
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError(f"{label}: invalid archived deck digest")
+    path = bundle / "decks" / f"{digest}.spice.gz"
+    if not path.is_file():
+        raise ValueError(f"{label}: missing archived deck")
+    deck = gzip.decompress(path.read_bytes())
+    if hashlib.sha256(deck).hexdigest() != digest:
+        raise ValueError(f"{label}: archived deck checksum disagrees")
+    if submitted is not None and deck != submitted:
+        raise ValueError(f"{label}: workspace deck disagrees with archive")
+    return deck
 
 
 def load_record(bundle: Path, workspaces: dict | None = None) -> tuple[dict, dict]:
@@ -106,21 +156,28 @@ def load_record(bundle: Path, workspaces: dict | None = None) -> tuple[dict, dic
     results = json.loads((bundle / "results.json").read_text())
     if (bundle / INCOMPLETE_MARKER).exists():
         raise ValueError(f"{bundle.name}: incomplete evidence bundle")
+    files = {}
     for name in NETLISTS:
-        digest = hashlib.sha256((bundle / "frozen" / name).read_bytes()).hexdigest()
+        raw = (bundle / "frozen" / name).read_bytes()
+        files[name] = raw.decode()
+        digest = hashlib.sha256(raw).hexdigest()
         if digest != results["netlist_sha256"][name]:
             raise ValueError(f"{bundle.name}: frozen netlist {name} disagrees with results.json")
     for job, env in results["environments"].items():
         if job not in reports or ocp_record.fleet_id(reports[job]) != env["job_id"]:
             raise ValueError(f"{bundle.name}: missing or mismatched fleet report for {job}")
 
-    supplied = {}
+    supplied, decks = {}, {}
     for job, report in reports.items():
-        original = (workspaces or {}).get(ocp_record.fleet_id(report))
+        job_id = ocp_record.fleet_id(report)
+        original = (workspaces or {}).get(job_id)
         if original is not None:
             if original[0]["units"] != report["units"]:
                 raise ValueError(f"{job}: conflicting unit reports")
             supplied[job] = original[1]
+            decks[job] = original[2]
+        elif job_id == "klt-sim-19a46005b68a" and not (bundle / "decks").exists():
+            decks[job] = original_point_decks(files)
 
     sources = results.get("log_sources")
     requested = {"mc-" + r.point_id(m["corner"], m["temp"], m["vin"]): m["requested"]
@@ -144,8 +201,10 @@ def load_record(bundle: Path, workspaces: dict | None = None) -> tuple[dict, dic
         payloads = read_source_logs(bundle, unit, descriptors, supplied)
         runs = []
         for source, payload in zip(descriptors, payloads):
-            streams = supplied.get(source["job"], {}).get(unit)
-            runs.append({**source, **restore_output(unit, source, payload, streams)})
+            job = source["job"]
+            streams = supplied.get(job, {}).get(unit)
+            deck = restore_deck(bundle, unit, source, decks.get(job, {}).get(unit))
+            runs.append({**source, **restore_output(unit, source, payload, streams), "deck": deck})
         if unit in requested:
             runs[0].setdefault("requested", requested[unit])
         logs[unit] = runs
@@ -221,16 +280,17 @@ def from_record(old: str) -> str:
                  [*jobs, f"python3 sim/ocp/merge.py --from-record {old}"], old)
 
 
-def requested_draws(work: Path, tag: str) -> int:
-    """Count the OCP copies in each submitted mismatch deck, including failed units."""
+def submitted_decks(work: Path, tag: str) -> dict[str, bytes]:
     request = json.loads((work / f"{tag}.request.json").read_text())
-    counts = set()
-    for entry in request["decks"]:
-        if entry["id"].startswith("mc-"):
-            deck = (work / entry["deck"]).read_text()
-            counts.add(sum(line.startswith("Xo_") for line in deck.splitlines()))
+    return {entry["id"]: (work / entry["deck"]).read_bytes() for entry in request["decks"]}
+
+
+def requested_draws(decks: dict[str, bytes]) -> int:
+    """Count the OCP copies in each submitted mismatch deck, including failed units."""
+    counts = {sum(line.startswith(b"Xo_") for line in deck.splitlines())
+              for unit, deck in decks.items() if unit.startswith("mc-")}
     if len(counts) != 1 or 0 in counts:
-        raise ValueError(f"{tag}: expected a single positive mismatch draw count, got {sorted(counts)}")
+        raise ValueError(f"expected a single positive mismatch draw count, got {sorted(counts)}")
     return counts.pop()
 
 
@@ -246,13 +306,14 @@ def from_workspaces(first: str, static: str, mc: str) -> str:
             if unexpected:
                 raise ValueError(f"{role}: unexpected units {sorted(unexpected)}")
             streams = {row["id"]: r.read_unit_streams(out, row) for row in report["units"]}
+            decks = submitted_decks(out.parent, tag)
             job_id = ocp_record.fleet_id(report)
             if job_id in workspaces:
-                if workspaces[job_id] != (report, streams):
+                if workspaces[job_id] != (report, streams, decks):
                     raise ValueError(f"fleet job {job_id} has conflicting workspaces")
                 continue
-            workspaces[job_id] = (report, streams)
-            inputs[role] = (out, report, streams)
+            workspaces[job_id] = (report, streams, decks)
+            inputs[role] = (out, report, streams, decks)
     parent = published(ocp_record.fleet_id(inputs["points"][1]))
     commands = ["python3 sim/ocp/run_ocp.py"]
     if parent is None:
@@ -269,7 +330,7 @@ def from_workspaces(first: str, static: str, mc: str) -> str:
         commands = [*prior.get("commands", commands), f"# extend record {parent}"]
 
     known = {ocp_record.fleet_id(report): name for name, report in reports.items()}
-    for role, (out, report, streams) in inputs.items():
+    for role, (out, report, streams, decks) in inputs.items():
         job_id = ocp_record.fleet_id(report)
         if job_id in known:
             name = known[job_id]
@@ -287,11 +348,12 @@ def from_workspaces(first: str, static: str, mc: str) -> str:
                 name = f"{role}-{suffix}"
             reports[name] = report
             rows = report["units"]
-        extra = {row["id"]: {"status": row["status"], "job": name, **r.source_output(streams[row["id"]])}
+        extra = {row["id"]: {"status": row["status"], "job": name, "deck": decks.get(row["id"]),
+                             **r.source_output(streams[row["id"]])}
                  for row in rows}
         tag = out.name.removesuffix("-out")
         if role in ("points", "mismatch"):
-            draws = requested_draws(out.parent, tag)
+            draws = requested_draws(decks)
             for unit, entry in extra.items():
                 if unit.startswith("mc-"):
                     entry["requested"] = draws
