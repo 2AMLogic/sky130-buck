@@ -1,0 +1,11 @@
+{
+  "written_utc": "2026-12-29T13:40:16.982584+00:00",
+  "plant": "XSENSE m=1 -> m=2",
+  "prediction": "I_planted = (I_nom - I_os)/2 + I_os, I_os = (VSD_main - VSD_finger)/Ron_main of the nominal unit at the same point; the trip moves down",
+  "tolerance_frac": 0.03,
+  "points": [
+    "tt_27c_3p3v",
+    "ss_125c_3p0v",
+    "ff_m40c_5p5v"
+  ]
+}
