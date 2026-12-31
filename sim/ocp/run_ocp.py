@@ -402,8 +402,11 @@ class KltError(SystemExit):
     def __init__(self, proc: subprocess.CompletedProcess[str]):
         self.error_code = None
         for stream in (proc.stderr, proc.stdout):
+            # klt can print capacity progress before its final JSON document,
+            # whose opening brace is always at the start of a line.
+            start = stream.rfind("\n{") + 1
             try:
-                document = json.loads(stream)
+                document = json.loads(stream[start:])
             except ValueError:
                 continue
             self.error_code = klt_error_code(document)

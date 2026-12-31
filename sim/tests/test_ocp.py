@@ -707,7 +707,7 @@ class OcpBenchTest(unittest.TestCase):
                 envelope = json.dumps({"error": {"code": code}}, separators=(",", ":"))
                 long_diagnostics = "diagnostics\n" * 400
                 if code == "batch_concurrency_cap":
-                    return subprocess.CompletedProcess(argv, 1, long_diagnostics, envelope)
+                    return subprocess.CompletedProcess(argv, 1, "", long_diagnostics + envelope)
                 return subprocess.CompletedProcess(argv, 1, envelope, long_diagnostics)
             return run
 
