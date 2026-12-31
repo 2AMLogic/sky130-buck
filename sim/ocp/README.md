@@ -17,7 +17,16 @@ timeout and 120 s fleet startup allowance give a serial upper bound of
 solver thread. The first job measures the three nominal counterparts of
 the planted cases. Their job ID, measured currents and numerical predictions
 are written to `planted-prediction.json` before the planted job starts.
-The mismatch cells run next, followed by the other 57 nominal corners.
+The mismatch cells and the other 57 nominal corners do not depend on those
+two jobs and run alongside them, `--max-in-flight` jobs at a time (default 8).
+A failed job does not stop the others; rerunning retries only what is missing.
+Ctrl-C stops new submissions and keeps the workspace locked until active
+workers finish. Receipts from jobs that already launched allow resumption.
+For a definite launch refusal (`batch_no_capacity` or `batch_concurrency_cap`),
+the runner marks the refusal and cancels the job. It moves the receipt to
+`<job>-out.refused-N` after cancellation succeeds. If cancellation fails, the
+next run retries cancellation before submitting a replacement. A launch of
+unknown outcome (`batch_launch_unknown`) stays attachable by its receipt.
 
 Run the command on a worker with the batch provisioner and
 `batch-runner-submit` profile. Use the same workspace and arguments after
@@ -40,6 +49,17 @@ first, retains the measured current and differential, then switches to the
 dynamic fixtures and starts a fresh operating point. The fine transient
 uses a 0.2 ns maximum step.
 
+[Record 20261231-102507-c0880c2](records/20261231-102507-c0880c2.md) replays the
+fleet output of [20261231-093148-8a3cb70](records/20261231-093148-8a3cb70.md)
+with the corrected processing, without new simulation. It has all
+60 points, the nine mismatch cells and the three planted checks, all on
+channel current. Its bundle tabulates every signed terminal and SW extremum
+in `extrema.csv.gz`. For the above-trip pulses, `oc_minus_blank_s` is the signed
+time between the rising VIN/2 crossings of `BLANKOK` and `OC`. Negative values
+mean `OC` crossed first. `oc_t_s` and `blank_t_s` keep the raw times.
+`oc_vs_blank` is `timestep_sensitive` when the difference is smaller than the
+0.2 ns maximum step, and `unresolved` when a crossing is missing.
+
 The 32 measured points in [the reprocessed first fleet job](records/20261231-045122-0246e3d.md)
 used the PMOS **source-terminal current** for both calibration and timing.
 Their 13.4–63.3 ns pulse delays and 7.3–16.5 ns ramp delays start at the
@@ -50,7 +70,10 @@ in the table and in each run's `current_probe` field.
 For mismatch draws, SW drives both the comparator input and the main drain.
 The mean and sample deviation use each die's DC channel current (the draw's
 `itrip` in amperes) sampled at its own `RAW` crossing of VIN/2. The 0.2 V
-VSD current sample is used for the on-resistance ratio.
+VSD current sample is used for the on-resistance ratio. The sampled XSENSE
+current (`isns`) supplies the reference mirror and comparator reference-bias
+leg. `sense_finger_sigma_frac` measures their combined current spread. The
+archived draws do not isolate mirror-only spread or vary the external IREF.
 
 ## Replaying the original single-job run
 
