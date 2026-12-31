@@ -47,6 +47,11 @@ first, retains the measured current and differential, then switches to the
 dynamic fixtures and starts a fresh operating point. The fine transient
 uses a 0.2 ns maximum step.
 
+[Record 20261231-093148-8a3cb70](records/20261231-093148-8a3cb70.md) has all
+60 points, the nine mismatch cells and the three planted checks, all on
+channel current. Its bundle tabulates every signed terminal and SW extremum
+in `extrema.csv.gz`.
+
 The 32 measured points in [the reprocessed first fleet job](records/20261231-045122-0246e3d.md)
 used the PMOS **source-terminal current** for both calibration and timing.
 Their 13.4–63.3 ns pulse delays and 7.3–16.5 ns ramp delays start at the

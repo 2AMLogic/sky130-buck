@@ -1,0 +1,11 @@
+** klt-netlist-inputs: {"pdk_variant": "sky130A", "rcfile": "xschemrc", "xschem_version": "3.4.7"}
+** sch_path: design/half_bridge/half_bridge.sch
+.subckt half_bridge VIN SW HG LG VGND
+*.iopin VIN
+*.iopin SW
+*.ipin HG
+*.ipin LG
+*.iopin VGND
+XHS SW HG VIN VIN sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=100 nf=10 mult=300 m=300
+XLS SW LG VGND VGND sky130_fd_pr__nfet_g5v0d10v5 L=0.5 W=100 nf=10 mult=100 m=100
+.ends
