@@ -47,7 +47,6 @@ import math
 import re
 import shutil
 import statistics
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -56,7 +55,7 @@ from . import buck, buckmeas
 from . import toolchain as toolchain_mod
 from .corners import CORNERS, Corner, PvtPoint, check_unique_artifact_ids, register_corner, resolve_corners
 from .pdk import Pdk
-from .powerstage import NGSPICE_INIT, _batch_deck, _spiceinit_lines, batch_toolchain
+from .powerstage import NGSPICE_INIT, _batch_deck, _spiceinit_lines, batch_toolchain, submit_klt_sim
 from .report import (
     RECORDS_DIR,
     build_record,
@@ -737,26 +736,9 @@ def submit_batch(tb, pdk, points: list[PvtPoint], bundle: Path, workspace: Path,
         decks.append({"id": point.corner_id, "deck": f"decks/{name}", "outputs": list(OUTPUTS),
                       "timeout_s": max(1, 3480 // len(points))})
         decks_by_id[point.corner_id] = text
-    request = {
-        "backend": "batch",
-        "models": {"pdk": pdk.variant},
-        "decks": decks,
-        "options": {"ngspice_init": list(NGSPICE_INIT), "require_pdk_match": True},
-        "batch": {"capacity_wait_s": int(capacity_wait_s)},
-    }
-    request_path = workspace / f"{EXPERIMENT}.request.json"
-    request_path.write_text(json.dumps(request, indent=2) + "\n")
     outdir = workspace / "klt-sim"
-    report_path = bundle / "klt-sim-report.json"
-    argv = ["klt", "sim", str(request_path), "--backend", "batch", "--format", "json",
-            "--wait-for-capacity", str(capacity_wait_s), "-o", str(outdir), "--report-out", str(report_path)]
-    proc = subprocess.run(argv, capture_output=True, text=True, check=False)
-    transcript = proc.stdout + "\n" + proc.stderr
-    if on_stderr is not None:
-        on_stderr(transcript)
-    if proc.returncode not in (0, 3, 4):
-        raise BenchError(f"klt sim exited {proc.returncode} without a report:\n{transcript.strip()[-4000:]}")
-    report = json.loads(proc.stdout)
+    report = submit_klt_sim(decks, pdk.variant, workspace / f"{EXPERIMENT}.request.json", outdir,
+                            bundle / "klt-sim-report.json", capacity_wait_s, BenchError, on_stderr)
     absent = {p.corner_id for p in points} - {u["id"] for u in report.get("units", [])}
     if absent:
         raise BenchError(f"klt sim report has no unit for {', '.join(sorted(absent))}")
@@ -1423,20 +1405,9 @@ def _mc_batch(tb, pdk, units, bundle, workspace, capacity_wait_s: int, dut: Path
         (deck_dir / name).write_text(text)
         decks.append({"id": unit_id, "deck": f"decks/{name}", "outputs": [], "timeout_s": max(1, 3480 // len(units))})
         decks_by_id[unit_id] = text
-    request = {"backend": "batch", "models": {"pdk": pdk.variant}, "decks": decks,
-               "options": {"ngspice_init": list(NGSPICE_INIT), "require_pdk_match": True},
-               "batch": {"capacity_wait_s": int(capacity_wait_s)}}
-    request_path = workspace / "offset-mc.request.json"
-    request_path.write_text(json.dumps(request, indent=2) + "\n")
     outdir = workspace / "klt-sim"
-    report_path = bundle / "klt-sim-report.json"
-    proc = subprocess.run(["klt", "sim", str(request_path), "--backend", "batch", "--format", "json",
-                           "--wait-for-capacity", str(capacity_wait_s), "-o", str(outdir), "--report-out", str(report_path)],
-                          capture_output=True, text=True, check=False)
-    transcript = proc.stdout + "\n" + proc.stderr
-    if proc.returncode not in (0, 3, 4):
-        raise BenchError(f"klt sim exited {proc.returncode} without a report:\n{transcript.strip()[-4000:]}")
-    report = json.loads(proc.stdout)
+    report = submit_klt_sim(decks, pdk.variant, workspace / "offset-mc.request.json", outdir,
+                            bundle / "klt-sim-report.json", capacity_wait_s, BenchError)
     samples: dict[str, dict[str, float]] = {}
     failures: list[str] = []
     for unit in report.get("units", []):
