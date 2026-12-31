@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import gzip
 import hashlib
@@ -554,6 +555,34 @@ class OcpBenchTest(unittest.TestCase):
         logs[unit]["log"] = logs[unit]["log"].replace("0.91", "0.19")
         with self.assertRaisesRegex(ValueError, "stdout checksum"):
             ocp_record.check_sources({"all": fleet}, {unit: [logs[unit]]}, pins, files)
+
+    def test_concurrent_jobs_launch_planted_after_its_prediction_and_survive_a_failure(self):
+        launched = []
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+
+            def submit(decks, files, workdir, tag, timeout_s, wait_s):
+                if tag == "planted":
+                    self.assertTrue((work / "planted-prediction.json").is_file())
+                launched.append(tag)
+                if tag == "points-01":
+                    raise SystemExit("points-01: no capacity")
+                return {u: {"status": "pass"} for u in decks}, {}
+
+            def predict(path, nominal, report):
+                self.assertNotIn("planted", launched)
+                path.write_text("{}")
+
+            args = argparse.Namespace(draws=2, wait=0, max_in_flight=4)
+            with mock.patch.object(run_ocp, "submit", side_effect=submit), \
+                    mock.patch.object(run_ocp, "save_prediction", side_effect=predict), \
+                    mock.patch.object(ocp_record, "check_sources"), \
+                    mock.patch.object(merge, "build") as build, \
+                    self.assertRaisesRegex(SystemExit, "points-01: no capacity"):
+                run_ocp.run_batches(args, work)
+            build.assert_not_called()
+        self.assertEqual(len(launched), 24)
+        self.assertEqual(len(set(launched)), 24)
 
     def test_merge_workspace_with_archived_first_job_report(self):
         with scratch_experiment() as (tmp, experiment):

@@ -24,6 +24,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SIM_DIR = Path(__file__).resolve().parents[1]
@@ -705,18 +706,38 @@ def run_batches(args, work) -> int:
     files["ocp_planted.spice"] = planted_ocp(files["ocp.spice"])
     files["half_bridge_mm.spice"] = mc_half_bridge()
 
-    reports, logs = {}, {}
     pred_path = work / "planted-prediction.json"
-    for tag, group in batch_groups(GRID, CELLS, args.draws, ocp, hb):
-        entries, reports[tag] = submit(group, files, work, tag, UNIT_TIMEOUT_S, args.wait)
+    groups = dict(batch_groups(GRID, CELLS, args.draws, ocp, hb))
+    done = {}
+
+    def collect(tag: str) -> None:
+        group = groups[tag]
+        entries, report = submit(group, files, work, tag, UNIT_TIMEOUT_S, args.wait)
         for unit, entry in entries.items():
             entry["job"] = tag
             if unit.startswith("mc-"):
                 entry["requested"] = args.draws
-            logs[unit] = [entry]
-        check_sources({tag: reports[tag]}, {u: logs[u] for u in group}, pins, files)
-        if tag == "nominal":
-            save_prediction(pred_path, entries, reports[tag])
+        check_sources({tag: report}, {u: [entries[u]] for u in group}, pins, files)
+        done[tag] = entries, report
+
+    def controls() -> None:
+        # The one real dependency: the planted jobs are launched only after the
+        # prediction from the collected nominal job is on disk.
+        collect("nominal")
+        save_prediction(pred_path, *done["nominal"])
+        collect("planted")
+
+    with ThreadPoolExecutor(max_workers=args.max_in_flight) as pool:
+        jobs = [pool.submit(controls)]
+        jobs += [pool.submit(collect, tag) for tag in groups if tag not in ("nominal", "planted")]
+    # Every job has had its chance to finish, so a rerun only retries failures.
+    failed = [error for job in jobs if (error := job.exception()) is not None]
+    if failed:
+        raise SystemExit("\n".join(map(str, failed)))
+
+    # Publication order follows the groups, not completion order.
+    reports = {tag: done[tag][1] for tag in groups}
+    logs = {unit: [entry] for tag in groups for unit, entry in done[tag][0].items()}
 
     commands = [f"python3 sim/ocp/run_ocp.py --draws {args.draws} --wait {args.wait}"]
     rid = build(reports, logs, files, pred_path, commands, supersedes=None)
@@ -730,9 +751,10 @@ def main() -> int:
     ap.add_argument("--debug", metavar="CORNER,TEMP,VIN", help="one point, local ngspice, no evidence")
     ap.add_argument("--draws", type=int, default=100, help="mismatch draws per cell")
     ap.add_argument("--wait", type=int, default=2400, help="klt sim --wait-for-capacity seconds")
+    ap.add_argument("--max-in-flight", type=int, default=8, help="fleet jobs launched and collected at once")
     args = ap.parse_args()
-    if args.draws < 1 or args.wait < 0:
-        ap.error("--draws must be positive and --wait must be nonnegative")
+    if args.draws < 1 or args.wait < 0 or args.max_in_flight < 1:
+        ap.error("--draws and --max-in-flight must be positive and --wait must be nonnegative")
     return debug(args.debug) if args.debug else record_run(args)
 
 

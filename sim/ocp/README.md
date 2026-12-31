@@ -17,7 +17,9 @@ timeout and 120 s fleet startup allowance give a serial upper bound of
 solver thread. The first job measures the three nominal counterparts of
 the planted cases. Their job ID, measured currents and numerical predictions
 are written to `planted-prediction.json` before the planted job starts.
-The mismatch cells run next, followed by the other 57 nominal corners.
+The mismatch cells and the other 57 nominal corners do not depend on those
+two jobs and run alongside them, `--max-in-flight` jobs at a time (default 8).
+A failed job does not stop the others; rerunning retries only what is missing.
 
 Run the command on a worker with the batch provisioner and
 `batch-runner-submit` profile. Use the same workspace and arguments after
