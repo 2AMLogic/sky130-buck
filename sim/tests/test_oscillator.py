@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -95,6 +96,67 @@ class ReductionTest(unittest.TestCase):
     def test_a_ramp_that_never_resets_fails_the_reset_check(self):
         r = osc.measure(synthetic(reset=False), 3.3)
         self.assertFalse(r["checks"]["ramp_reset"])
+
+
+class WaveFileTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.wave = synthetic()
+        samples = zip(cls.wave["t"], cls.wave["clk"], cls.wave["ramp"], cls.wave["ivd"], cls.wave["ivi"])
+        cls.rows = [f"{t} {clk} {t} {ramp} {t} {ivd} {t} {ivi}"
+                    for t, clk, ramp, ivd, ivi in samples]
+
+    def reduce_rows(self, rows):
+        case = osc.case("code", "tt", 27.0, 3.3, 16)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "wave.txt"
+            path.write_text("\n".join(rows) + "\n")
+            units = {case["id"]: {"status": "pass", "wave": path, "log": ""}}
+            return osc.reduce_units([case], units, {"oscillator.spice": osc.DESIGN_NETLIST.read_text()})[0]
+
+    def test_swapping_adjacent_samples_invalidates_a_passing_point(self):
+        result = self.reduce_rows(self.rows)
+        self.assertEqual(result["status"], "pass")
+        for metric, expected in osc.measure(self.wave, 3.3).items():
+            self.assertEqual(result[metric], expected, metric)
+
+        rows = self.rows.copy()
+        rows[6500], rows[6501] = rows[6501], rows[6500]
+        result = self.reduce_rows(rows)
+        self.assertEqual(result["status"], "error")
+        self.assertRegex(result["error"], r"wave\.txt.*not monotonic")
+        self.assertIsNone(result["f_hz"])
+        self.assertEqual(result["checks"], {})
+
+    def test_swapping_one_vector_between_samples_is_an_error(self):
+        # The row timestamps in column 1 stay in order; only one (time, value)
+        # pair moves, so each vector's own time column has to be checked.
+        for column, name in enumerate(("ramp", "ivd", "ivi"), 1):
+            with self.subTest(name=name):
+                split = [row.split() for row in self.rows]
+                pair = slice(2 * column, 2 * column + 2)
+                split[6999][pair], split[7000][pair] = split[7000][pair], split[6999][pair]
+                result = self.reduce_rows([" ".join(row) for row in split])
+                self.assertEqual(result["status"], "error")
+                self.assertRegex(result["error"], rf"wave\.txt.*'{name}' time .* differs")
+                self.assertIsNone(result["f_hz"])
+                self.assertEqual(result["checks"], {})
+
+    def test_incomplete_and_unexpected_wave_formats_are_errors(self):
+        singlescale = [f"{t} 0 0 0 0" for t in self.wave["t"]]
+        for kind, rows in (
+            ("short", self.rows[-99:]),
+            ("truncated", self.rows[:-20]),
+            ("header", ["time clk time ramp time ivd time ivi", *self.rows]),
+            ("singlescale", singlescale),
+            ("ragged", [*self.rows[:-1], "1e-5 0"]),
+            ("non-finite repeated scale", [*self.rows[:-1], "1e-5 0 nan 0 1e-5 0 1e-5 0"]),
+        ):
+            with self.subTest(kind=kind):
+                result = self.reduce_rows(rows)
+                self.assertEqual(result["status"], "error")
+                self.assertIn("wave.txt", result["error"])
+                self.assertIsNone(result["f_hz"])
 
 
 class TerminalTest(unittest.TestCase):
