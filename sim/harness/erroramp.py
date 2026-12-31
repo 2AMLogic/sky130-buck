@@ -963,7 +963,7 @@ def run_erroramp(
         return 0 if results and ok == len(results) == len(points) else 1
 
     wall = (_dt.datetime.now(_dt.timezone.utc) - started).total_seconds()
-    record = build_record(tb, pdk, points, _as_point_results(results, raw), ngspice, SIM_DIR.parent,
+    record = build_record(tb, pdk, points, buck.graded_point_results(results, raw), ngspice, SIM_DIR.parent,
                           record_id, started.isoformat(), wall, claim=tb.claim, supersedes="",
                           subset_reason=MATRIX_JUSTIFICATION, git=git, toolchain=toolchain,
                           evidence_dir=bundle)
@@ -1010,19 +1010,6 @@ def _write_table(path: Path, data: dict[str, list[float]]) -> None:
     for k in range(len(data[names[0]])):
         lines.append("".join(f"{data[n][k]:16.7e}" for n in names))
     path.write_text("\n".join(lines) + "\n")
-
-
-def _as_point_results(results: list[dict], raw: list[PointResult]) -> list[PointResult]:
-    by_id = {r.point.corner_id: r for r in raw}
-    out = []
-    for r in results:
-        base = by_id.get(r["point"]["corner_id"])
-        if base is None:
-            continue
-        out.append(PointResult(point=base.point, status=r["status"], measurements=dict(r["measurements"]),
-                               seconds=base.seconds, deck=base.deck, log=base.log,
-                               deck_path=base.deck_path, log_path=base.log_path, message=r["reason"] or ""))
-    return out
 
 
 def _write_record(record: dict, experiment_dir: Path, bundle: Path | None, render) -> int | None:
