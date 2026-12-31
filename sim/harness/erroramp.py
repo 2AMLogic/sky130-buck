@@ -53,7 +53,7 @@ from pathlib import Path
 
 from . import buck, buckmeas
 from . import toolchain as toolchain_mod
-from .corners import CORNERS, Corner, PvtPoint, check_unique_artifact_ids, register_corner, resolve_corners
+from .corners import CORNERS, Corner, PvtPoint, register_corner, resolve_corners
 from .pdk import Pdk
 from .powerstage import NGSPICE_INIT, _batch_deck, _spiceinit_lines, batch_toolchain, submit_klt_sim
 from .report import (
@@ -675,20 +675,6 @@ def compare_allocations(results: list[dict]) -> dict:
 
 # ------------------------------------------------------------- execution ---
 
-def _grid(resolved: list[Corner], subset: tuple[tuple[str, float, float], ...] | None) -> list[PvtPoint]:
-    points = [PvtPoint(corner=c, temp_c=t, vdd=v, index=i)
-              for i, (c, t, v) in enumerate((c, t, v) for c in resolved for t in TEMPERATURES_C for v in VDDC_POINTS_V)]
-    check_unique_artifact_ids(points)
-    if subset is None:
-        return points
-    wanted = {(c, float(t), float(v)) for c, t, v in subset}
-    present = {(p.corner.name, p.temp_c, p.vdd) for p in points}
-    outside = wanted - present
-    if outside:
-        raise ValueError(f"subset point(s) outside the grid: {sorted(outside)}")
-    return [p for p in points if (p.corner.name, p.temp_c, p.vdd) in wanted]
-
-
 def quick_subset(resolved: list[Corner]) -> tuple[tuple[str, float, float], ...]:
     """The quick run's points: the axis extremes of the selected corners, and
     the nominal condition for a selected corner that has none."""
@@ -827,7 +813,7 @@ def run_erroramp(
         tb = load_bench()
         resolved = resolve_corners(list(corners))
         subset = quick_subset(resolved) if quick else None
-        points = _grid(resolved, subset)
+        points = buck._grid(resolved, subset, supplies=VDDC_POINTS_V)
         if not points:
             raise ValueError("the selection has no points; nothing simulated")
         dut_bytes = DESIGN_NETLIST.read_bytes()

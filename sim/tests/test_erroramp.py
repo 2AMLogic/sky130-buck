@@ -25,9 +25,9 @@ SIM = Path(__file__).resolve().parents[1]
 if str(SIM) not in sys.path:
     sys.path.insert(0, str(SIM))
 
-from harness import erroramp  # noqa: E402
+from harness import buck, erroramp  # noqa: E402
 from harness.buckmeas import read_wrdata  # noqa: E402
-from harness.corners import build_grid  # noqa: E402
+from harness.corners import DuplicateArtifactError, build_grid  # noqa: E402
 from harness.runner import parse_measurements  # noqa: E402
 from harness.testbench import load  # noqa: E402
 
@@ -352,11 +352,37 @@ class OffsetMcTest(unittest.TestCase):
 
 
 class SelectionAndSnapshotTest(unittest.TestCase):
+    def test_full_dev_grid_order(self):
+        resolved = erroramp.resolve_corners(erroramp.PROCESS_CORNERS)
+        points = buck._grid(resolved, None, supplies=erroramp.VDDC_POINTS_V)
+        expected_ids = [
+            f"{corner}_{temp}c_{vdd:.2f}v"
+            for corner in ("tt", "ff", "ss", "fs", "sf")
+            for temp in (-40, 27, 125)
+            for vdd in (1.71, 1.80, 1.89)
+        ]
+        self.assertEqual([(p.index, p.corner_id) for p in points], list(enumerate(expected_ids)))
+
     def test_every_selected_corner_has_a_quick_point(self):
+        expected = {
+            "tt": (4, "tt_27c_1.80v"), "ff": (8, "ff_125c_1.89v"), "ss": (0, "ss_-40c_1.71v"),
+            "fs": (4, "fs_27c_1.80v"), "sf": (4, "sf_27c_1.80v"),
+        }
         for name in erroramp.PROCESS_CORNERS:
-            resolved = erroramp.resolve_corners([name])
-            points = erroramp._grid(resolved, erroramp.quick_subset(resolved))
-            self.assertEqual({p.corner.name for p in points}, {name})
+            with self.subTest(corner=name):
+                resolved = erroramp.resolve_corners([name])
+                points = buck._grid(resolved, erroramp.quick_subset(resolved), supplies=erroramp.VDDC_POINTS_V)
+                self.assertEqual([(p.index, p.corner_id) for p in points], [expected[name]])
+
+    def test_dev_subset_validation(self):
+        resolved = erroramp.resolve_corners(["tt"])
+        supplies = erroramp.VDDC_POINTS_V
+        self.assertEqual(buck._grid(resolved, (), supplies=supplies), [])
+        with self.assertRaisesRegex(ValueError, r"subset point\(s\) outside the grid") as caught:
+            buck._grid(resolved, (("tt", 27.0, 3.3),), supplies=supplies)
+        self.assertIn(f"{supplies} V", str(caught.exception))
+        with self.assertRaises(DuplicateArtifactError):
+            buck._grid(resolved, (), supplies=(*supplies, 1.80))
 
     def test_the_deck_includes_the_retained_copy_not_the_live_netlist(self):
         copy = erroramp.DESIGN_NETLIST

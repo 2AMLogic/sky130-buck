@@ -45,7 +45,7 @@ from pathlib import Path
 
 from . import buck, buckmeas, stressmeas
 from . import toolchain as toolchain_mod
-from .corners import PvtPoint, check_unique_artifact_ids, resolve_corners
+from .corners import PvtPoint, resolve_corners
 from .pdk import Pdk
 from .report import (
     RECORDS_DIR,
@@ -624,7 +624,6 @@ def run_powerstage(
         resolved = resolve_corners(list(corners))
         subset = QUICK_SUBSET if quick else None
         points = buck._grid(resolved, subset)
-        check_unique_artifact_ids(points)
         geo = design_geometry()
         design_include(None)
     except (KeyError, ValueError, OSError) as exc:
