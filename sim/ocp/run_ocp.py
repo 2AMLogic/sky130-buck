@@ -396,6 +396,26 @@ def klt_command(argv: list[str], accepted: tuple[int, ...]) -> dict:
     return json.loads(proc.stdout)
 
 
+#: klt's final error code when the fleet never admitted the launch. A launch of
+#: unknown outcome (``batch_launch_unknown``) may still start and is attached to.
+CAPACITY_REFUSAL = '"code": "batch_no_capacity"'
+
+
+def withdraw(request: Path, outdir: Path) -> None:
+    """klt leaves a refused job ``submitted``, possibly holding a vCPU
+    reservation. Cancel it (best effort) and move its receipt out of the way, so
+    a rerun submits instead of attaching."""
+    receipt = outdir / "batch-receipt.json"
+    if receipt.is_file():
+        job_id = json.loads(receipt.read_bytes())["job_id"]
+        subprocess.run(["klt", "sim", str(request), "--cancel", job_id], capture_output=True, check=False)
+    if outdir.is_dir():
+        n = 1
+        while (refused := outdir.with_name(f"{outdir.name}.refused-{n}")).exists():
+            n += 1
+        outdir.rename(refused)
+
+
 def submit(decks: dict[str, str], files: dict[str, str], work: Path, tag: str, timeout_s: int,
            wait_s: int) -> tuple[dict[str, dict], dict]:
     """Submit one job, or collect its existing report after verifying the saved inputs."""
@@ -430,7 +450,12 @@ def submit(decks: dict[str, str], files: dict[str, str], work: Path, tag: str, t
     if not receipt.is_file():
         if report_path.exists():
             raise ValueError(f"{tag}: report without a submission receipt")
-        klt_command([*argv, "--submit-only", "--wait-for-capacity", str(wait_s)], (0,))
+        try:
+            klt_command([*argv, "--submit-only", "--wait-for-capacity", str(wait_s)], (0,))
+        except SystemExit as error:
+            if CAPACITY_REFUSAL in str(error):
+                withdraw(path, outdir)
+            raise
     job_id = json.loads(receipt.read_bytes())["job_id"]
     report = json.loads(report_path.read_bytes()) if report_path.is_file() else None
     # A failed collection can leave a klt error envelope in place of the

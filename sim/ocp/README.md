@@ -20,6 +20,11 @@ are written to `planted-prediction.json` before the planted job starts.
 The mismatch cells and the other 57 nominal corners do not depend on those
 two jobs and run alongside them, `--max-in-flight` jobs at a time (default 8).
 A failed job does not stop the others; rerunning retries only what is missing.
+When the fleet refuses a launch for capacity (`batch_no_capacity`), the job is
+cancelled and its receipt moved to `<job>-out.refused-N`, so that the rerun
+submits it again. A launch of unknown outcome (`batch_launch_unknown`) is left
+alone: check it with `klt sim <job>.request.json --job-status <id>`, and if it
+never started, cancel it and move `<job>-out` aside.
 
 Run the command on a worker with the batch provisioner and
 `batch-runner-submit` profile. Use the same workspace and arguments after

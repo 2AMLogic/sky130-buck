@@ -584,6 +584,30 @@ class OcpBenchTest(unittest.TestCase):
         self.assertEqual(len(launched), 24)
         self.assertEqual(len(set(launched)), 24)
 
+    def test_only_a_refused_launch_is_submitted_again_instead_of_attached(self):
+        def launch(code):
+            def run(argv, **kwargs):
+                if "--cancel" in argv:
+                    self.assertEqual((code, argv[-1]), ("batch_no_capacity", "j"))
+                    return subprocess.CompletedProcess(argv, 0, "", "")
+                self.assertIn("--submit-only", argv)
+                out = Path(argv[argv.index("-o") + 1])
+                out.mkdir(parents=True, exist_ok=True)
+                (out / "batch-receipt.json").write_text(json.dumps({"job_id": "j"}))
+                envelope = json.dumps({"error": {"code": code}}, indent=2)
+                return subprocess.CompletedProcess(argv, 1, envelope, "launch failed (exit 75)")
+            return run
+
+        for code, kept in (("batch_no_capacity", ["ocp-out.refused-1", "ocp-out.refused-2"]),
+                           ("batch_launch_unknown", ["ocp-out"])):
+            with tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                with mock.patch.object(run_ocp.subprocess, "run", side_effect=launch(code)):
+                    for _ in range(2 if code == "batch_no_capacity" else 1):
+                        with self.assertRaisesRegex(SystemExit, code):
+                            run_ocp.submit({"u": "deck"}, {}, work, "ocp", 900, 0)
+                self.assertEqual(sorted(p.name for p in work.glob("ocp-out*")), kept)
+
     def test_merge_workspace_with_archived_first_job_report(self):
         with scratch_experiment() as (tmp, experiment):
             draws = 7
