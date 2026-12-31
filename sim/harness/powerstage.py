@@ -45,7 +45,7 @@ from pathlib import Path
 
 from . import buck, buckmeas, stressmeas
 from . import toolchain as toolchain_mod
-from .corners import PvtPoint, check_unique_artifact_ids, resolve_corners
+from .corners import PvtPoint, resolve_corners
 from .pdk import Pdk
 from .report import (
     RECORDS_DIR,
@@ -130,18 +130,7 @@ class BenchError(ValueError):
 
 _GEOM_RE = re.compile(r"^(?P<name>\S+)\s+(?P<d>\S+)\s+(?P<g>\S+)\s+(?P<s>\S+)\s+(?P<b>\S+)\s+"
                       r"(?P<model>sky130_fd_pr__\S+?)(?=\s|$)(?P<params>.*)$")
-_FORBIDDEN_PARAMS = ("ad", "as", "pd", "ps", "nrd", "nrs", "sa", "sb", "sd", "mult")
 _MODELS = {"hs": "sky130_fd_pr__pfet_g5v0d10v5", "ls": "sky130_fd_pr__nfet_g5v0d10v5"}
-
-
-def _instance_params(text: str) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for token in text.split():
-        key, sep, value = token.partition("=")
-        if not sep:
-            raise BenchError(f"device parameter {token!r} is not name=value")
-        out[key.lower()] = value
-    return out
 
 
 def design_geometry(text: str | None = None) -> dict[str, dict]:
@@ -171,8 +160,8 @@ def design_geometry(text: str | None = None) -> dict[str, dict]:
         match = _GEOM_RE.match(line)
         if not match:
             raise BenchError(f"cannot read device card {line!r}")
-        params = _instance_params(match.group("params"))
-        bad = [k for k in params if k in _FORBIDDEN_PARAMS]
+        params = buck.instance_params(match.group("params"), error_type=BenchError)
+        bad = [k for k in params if k in buck.FORBIDDEN_MOS_PARAMS]
         if bad:
             raise BenchError(
                 f"{match.group('name')}: instance parameter(s) {', '.join(bad)} must be omitted "
@@ -455,6 +444,31 @@ def _batch_deck(deck: str, pdk: Pdk, names: dict[str, str]) -> str:
     return "\n".join(out) + "\n"
 
 
+def submit_klt_sim(decks: list[dict], variant: str, request_path: Path, outdir: Path, report_path: Path,
+                   capacity_wait_s: int, error: type[Exception], on_stderr=None) -> dict:
+    """The fleet submission every batch-deck bench shares: write the ``decks``
+    request, run ``klt sim`` and return the report it prints. Exits 3 and 4
+    still carry a report, which the caller collects unit by unit; any other
+    nonzero exit raises ``error`` with the tail of the transcript."""
+    request = {
+        "backend": "batch",
+        "models": {"pdk": variant},
+        "decks": decks,
+        "options": {"ngspice_init": list(NGSPICE_INIT), "require_pdk_match": True},
+        "batch": {"capacity_wait_s": int(capacity_wait_s)},
+    }
+    request_path.write_text(json.dumps(request, indent=2) + "\n")
+    argv = ["klt", "sim", str(request_path), "--backend", "batch", "--format", "json",
+            "--wait-for-capacity", str(capacity_wait_s), "-o", str(outdir), "--report-out", str(report_path)]
+    proc = subprocess.run(argv, capture_output=True, text=True, check=False)
+    transcript = proc.stdout + "\n" + proc.stderr
+    if on_stderr is not None:
+        on_stderr(transcript)
+    if proc.returncode not in (0, 3, 4):
+        raise error(f"klt sim exited {proc.returncode} without a report:\n{transcript.strip()[-4000:]}")
+    return json.loads(proc.stdout)
+
+
 def submit_batch(tb, pdk, points, bundle: Path, workspace: Path, capacity_wait_s: int,
                  on_stderr=None) -> tuple[list[PointResult], dict]:
     """Run every point's deck on the fleet through ``klt sim`` (a ``decks``
@@ -479,26 +493,9 @@ def submit_batch(tb, pdk, points, bundle: Path, workspace: Path, capacity_wait_s
         decks.append({"id": point.corner_id, "deck": f"decks/{name}", "outputs": [WAVE_FILENAME],
                       "timeout_s": max(1, 3480 // len(points))})
         decks_by_id[point.corner_id] = text
-    request = {
-        "backend": "batch",
-        "models": {"pdk": pdk.variant},
-        "decks": decks,
-        "options": {"ngspice_init": list(NGSPICE_INIT), "require_pdk_match": True},
-        "batch": {"capacity_wait_s": int(capacity_wait_s)},
-    }
-    request_path = workspace / "powerstage.request.json"
-    request_path.write_text(json.dumps(request, indent=2) + "\n")
     outdir = workspace / "klt-sim"
-    report_path = bundle / "klt-sim-report.json"
-    argv = ["klt", "sim", str(request_path), "--backend", "batch", "--format", "json",
-            "--wait-for-capacity", str(capacity_wait_s), "-o", str(outdir), "--report-out", str(report_path)]
-    proc = subprocess.run(argv, capture_output=True, text=True, check=False)
-    transcript = proc.stdout + "\n" + proc.stderr
-    if on_stderr is not None:
-        on_stderr(transcript)
-    if proc.returncode not in (0, 3, 4):
-        raise BenchError(f"klt sim exited {proc.returncode} without a report:\n{transcript.strip()[-4000:]}")
-    report = json.loads(proc.stdout)
+    report = submit_klt_sim(decks, pdk.variant, workspace / "powerstage.request.json", outdir,
+                            bundle / "klt-sim-report.json", capacity_wait_s, BenchError, on_stderr)
     results = []
     for unit in report.get("units", []):
         point = next(p for p in points if p.corner_id == unit["id"])
@@ -616,7 +613,6 @@ def run_powerstage(
         resolved = resolve_corners(list(corners))
         subset = QUICK_SUBSET if quick else None
         points = buck._grid(resolved, subset)
-        check_unique_artifact_ids(points)
         geo = design_geometry()
         design_include(None)
     except (KeyError, ValueError, OSError) as exc:
@@ -744,7 +740,7 @@ def run_powerstage(
     # The generic core's matrix check expects the nominal supply +/- 10 % (4.5 V
     # here); the buck's mandated matrix is C-full (spec 0.1), which this grid
     # covers completely, so the subset line carries that as its justification.
-    record = build_record(tb, pdk, points, _as_point_results(results, raw), ngspice, SIM_DIR.parent,
+    record = build_record(tb, pdk, points, buck.graded_point_results(results, raw), ngspice, SIM_DIR.parent,
                           record_id, started.isoformat(), wall, claim=tb.claim, supersedes="",
                           subset_reason=MATRIX_JUSTIFICATION, git=git, toolchain=toolchain,
                           evidence_dir=bundle)
@@ -773,20 +769,6 @@ def run_powerstage(
         return 1
     finalize_bundle(bundle)
     return rc
-
-
-def _as_point_results(results: list[dict], raw: list[PointResult]) -> list[PointResult]:
-    """The graded measurements back on the PointResults build_record reads."""
-    by_id = {r.point.corner_id: r for r in raw}
-    out = []
-    for r in results:
-        base = by_id.get(r["point"]["corner_id"])
-        if base is None:
-            continue
-        out.append(PointResult(point=base.point, status=r["status"], measurements=dict(r["measurements"]),
-                               seconds=base.seconds, deck=base.deck, log=base.log,
-                               deck_path=base.deck_path, log_path=base.log_path, message=r["reason"] or ""))
-    return out
 
 
 def _write_record(record: dict, experiment_dir: Path, bundle: Path | None):

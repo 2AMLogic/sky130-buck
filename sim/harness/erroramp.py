@@ -47,16 +47,15 @@ import math
 import re
 import shutil
 import statistics
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 from . import buck, buckmeas
 from . import toolchain as toolchain_mod
-from .corners import CORNERS, Corner, PvtPoint, check_unique_artifact_ids, register_corner, resolve_corners
+from .corners import CORNERS, Corner, PvtPoint, register_corner, resolve_corners
 from .pdk import Pdk
-from .powerstage import NGSPICE_INIT, _batch_deck, _spiceinit_lines, batch_toolchain
+from .powerstage import NGSPICE_INIT, _batch_deck, _spiceinit_lines, batch_toolchain, submit_klt_sim
 from .report import (
     RECORDS_DIR,
     build_record,
@@ -186,7 +185,6 @@ class BenchError(ValueError):
 # ---------------------------------------------------------------- design ---
 
 _CARD_RE = re.compile(r"^(?P<name>\S+)\s+(?P<nodes>(?:\S+\s+)*\S+)\s+(?P<model>sky130_fd_pr__\S+?)(?=\s|$)(?P<params>.*)$")
-_FORBIDDEN_PARAMS = ("ad", "as", "pd", "ps", "nrd", "nrs", "sa", "sb", "sd", "mult")
 _MOS_MODELS = ("sky130_fd_pr__nfet_01v8", "sky130_fd_pr__pfet_01v8")
 RZ_MODEL, CC_MODEL = "sky130_fd_pr__res_high_po_1p41", "sky130_fd_pr__cap_mim_m3_1"
 #: The res_high_po_1p41 sheet's resistance as the PDK symbol states it (ohm).
@@ -196,16 +194,6 @@ POLY_R_OFFSET_OHM = 255.8
 #: area density (fF per square micron), as the library's symbols document them.
 POLY_SHEET_KOHM_PER_SQ = 1.41
 MIM_FF_PER_UM2 = 2.0
-
-
-def _instance_params(text: str) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for token in text.split():
-        key, sep, value = token.partition("=")
-        if not sep:
-            raise BenchError(f"device parameter {token!r} is not name=value")
-        out[key.lower()] = value
-    return out
 
 
 def design_devices(text: str | None = None) -> dict[str, dict]:
@@ -242,14 +230,14 @@ def design_devices(text: str | None = None) -> dict[str, dict]:
         match = _CARD_RE.match(line)
         if not match:
             raise BenchError(f"cannot read device card {line!r}")
-        params = _instance_params(match.group("params"))
+        params = buck.instance_params(match.group("params"), error_type=BenchError)
         name, model = match.group("name").upper(), match.group("model").lower()
         nodes = match.group("nodes").split()
         if name in DEVICES:
             family, role = DEVICES[name]
             if model != f"sky130_fd_pr__{family}":
                 raise BenchError(f"{name}: model {model} is not sky130_fd_pr__{family} as the bench names it")
-            bad = [k for k in params if k in _FORBIDDEN_PARAMS]
+            bad = [k for k in params if k in buck.FORBIDDEN_MOS_PARAMS]
             if bad:
                 raise BenchError(
                     f"{name}: instance parameter(s) {', '.join(bad)} must be omitted so the library defaults apply"
@@ -676,20 +664,6 @@ def compare_allocations(results: list[dict]) -> dict:
 
 # ------------------------------------------------------------- execution ---
 
-def _grid(resolved: list[Corner], subset: tuple[tuple[str, float, float], ...] | None) -> list[PvtPoint]:
-    points = [PvtPoint(corner=c, temp_c=t, vdd=v, index=i)
-              for i, (c, t, v) in enumerate((c, t, v) for c in resolved for t in TEMPERATURES_C for v in VDDC_POINTS_V)]
-    check_unique_artifact_ids(points)
-    if subset is None:
-        return points
-    wanted = {(c, float(t), float(v)) for c, t, v in subset}
-    present = {(p.corner.name, p.temp_c, p.vdd) for p in points}
-    outside = wanted - present
-    if outside:
-        raise ValueError(f"subset point(s) outside the grid: {sorted(outside)}")
-    return [p for p in points if (p.corner.name, p.temp_c, p.vdd) in wanted]
-
-
 def quick_subset(resolved: list[Corner]) -> tuple[tuple[str, float, float], ...]:
     """The quick run's points: the axis extremes of the selected corners, and
     the nominal condition for a selected corner that has none."""
@@ -737,26 +711,9 @@ def submit_batch(tb, pdk, points: list[PvtPoint], bundle: Path, workspace: Path,
         decks.append({"id": point.corner_id, "deck": f"decks/{name}", "outputs": list(OUTPUTS),
                       "timeout_s": max(1, 3480 // len(points))})
         decks_by_id[point.corner_id] = text
-    request = {
-        "backend": "batch",
-        "models": {"pdk": pdk.variant},
-        "decks": decks,
-        "options": {"ngspice_init": list(NGSPICE_INIT), "require_pdk_match": True},
-        "batch": {"capacity_wait_s": int(capacity_wait_s)},
-    }
-    request_path = workspace / f"{EXPERIMENT}.request.json"
-    request_path.write_text(json.dumps(request, indent=2) + "\n")
     outdir = workspace / "klt-sim"
-    report_path = bundle / "klt-sim-report.json"
-    argv = ["klt", "sim", str(request_path), "--backend", "batch", "--format", "json",
-            "--wait-for-capacity", str(capacity_wait_s), "-o", str(outdir), "--report-out", str(report_path)]
-    proc = subprocess.run(argv, capture_output=True, text=True, check=False)
-    transcript = proc.stdout + "\n" + proc.stderr
-    if on_stderr is not None:
-        on_stderr(transcript)
-    if proc.returncode not in (0, 3, 4):
-        raise BenchError(f"klt sim exited {proc.returncode} without a report:\n{transcript.strip()[-4000:]}")
-    report = json.loads(proc.stdout)
+    report = submit_klt_sim(decks, pdk.variant, workspace / f"{EXPERIMENT}.request.json", outdir,
+                            bundle / "klt-sim-report.json", capacity_wait_s, BenchError, on_stderr)
     absent = {p.corner_id for p in points} - {u["id"] for u in report.get("units", [])}
     if absent:
         raise BenchError(f"klt sim report has no unit for {', '.join(sorted(absent))}")
@@ -845,7 +802,7 @@ def run_erroramp(
         tb = load_bench()
         resolved = resolve_corners(list(corners))
         subset = quick_subset(resolved) if quick else None
-        points = _grid(resolved, subset)
+        points = buck._grid(resolved, subset, supplies=VDDC_POINTS_V)
         if not points:
             raise ValueError("the selection has no points; nothing simulated")
         dut_bytes = DESIGN_NETLIST.read_bytes()
@@ -963,7 +920,7 @@ def run_erroramp(
         return 0 if results and ok == len(results) == len(points) else 1
 
     wall = (_dt.datetime.now(_dt.timezone.utc) - started).total_seconds()
-    record = build_record(tb, pdk, points, _as_point_results(results, raw), ngspice, SIM_DIR.parent,
+    record = build_record(tb, pdk, points, buck.graded_point_results(results, raw), ngspice, SIM_DIR.parent,
                           record_id, started.isoformat(), wall, claim=tb.claim, supersedes="",
                           subset_reason=MATRIX_JUSTIFICATION, git=git, toolchain=toolchain,
                           evidence_dir=bundle)
@@ -1010,19 +967,6 @@ def _write_table(path: Path, data: dict[str, list[float]]) -> None:
     for k in range(len(data[names[0]])):
         lines.append("".join(f"{data[n][k]:16.7e}" for n in names))
     path.write_text("\n".join(lines) + "\n")
-
-
-def _as_point_results(results: list[dict], raw: list[PointResult]) -> list[PointResult]:
-    by_id = {r.point.corner_id: r for r in raw}
-    out = []
-    for r in results:
-        base = by_id.get(r["point"]["corner_id"])
-        if base is None:
-            continue
-        out.append(PointResult(point=base.point, status=r["status"], measurements=dict(r["measurements"]),
-                               seconds=base.seconds, deck=base.deck, log=base.log,
-                               deck_path=base.deck_path, log_path=base.log_path, message=r["reason"] or ""))
-    return out
 
 
 def _write_record(record: dict, experiment_dir: Path, bundle: Path | None, render) -> int | None:
@@ -1423,20 +1367,9 @@ def _mc_batch(tb, pdk, units, bundle, workspace, capacity_wait_s: int, dut: Path
         (deck_dir / name).write_text(text)
         decks.append({"id": unit_id, "deck": f"decks/{name}", "outputs": [], "timeout_s": max(1, 3480 // len(units))})
         decks_by_id[unit_id] = text
-    request = {"backend": "batch", "models": {"pdk": pdk.variant}, "decks": decks,
-               "options": {"ngspice_init": list(NGSPICE_INIT), "require_pdk_match": True},
-               "batch": {"capacity_wait_s": int(capacity_wait_s)}}
-    request_path = workspace / "offset-mc.request.json"
-    request_path.write_text(json.dumps(request, indent=2) + "\n")
     outdir = workspace / "klt-sim"
-    report_path = bundle / "klt-sim-report.json"
-    proc = subprocess.run(["klt", "sim", str(request_path), "--backend", "batch", "--format", "json",
-                           "--wait-for-capacity", str(capacity_wait_s), "-o", str(outdir), "--report-out", str(report_path)],
-                          capture_output=True, text=True, check=False)
-    transcript = proc.stdout + "\n" + proc.stderr
-    if proc.returncode not in (0, 3, 4):
-        raise BenchError(f"klt sim exited {proc.returncode} without a report:\n{transcript.strip()[-4000:]}")
-    report = json.loads(proc.stdout)
+    report = submit_klt_sim(decks, pdk.variant, workspace / "offset-mc.request.json", outdir,
+                            bundle / "klt-sim-report.json", capacity_wait_s, BenchError)
     samples: dict[str, dict[str, float]] = {}
     failures: list[str] = []
     for unit in report.get("units", []):
