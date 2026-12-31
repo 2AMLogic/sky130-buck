@@ -11,7 +11,7 @@ import math
 import subprocess
 
 from harness import powerstage
-from harness.pdk import find_pdk  # noqa: F401
+from harness.report import finalize_bundle
 
 import run_ocp as r
 
@@ -39,16 +39,18 @@ def _rng(values, scale=1.0, nd=3) -> str:
 
 
 def aggregate_excursions(points: list[dict]) -> list[dict]:
-    """Worst case of each (run class, instance class, device, pair)."""
+    """Worst observed extrema and durations per source job and stress screen."""
     worst: dict[tuple, dict] = {}
     for p in points:
         for e in p["excursions"]:
-            key = (e["run"], e["inst"].split("_", 1)[1], e["device"], e["pair"])
+            key = (e["run"], e["inst"].split("_", 1)[1], e["device"], e["pair"], e["source_job"])
             w = worst.setdefault(key, {"run": key[0], "inst": key[1], "device": key[2], "pair": key[3],
-                                       "min_v": e["min_v"], "max_v": e["max_v"], "max_time_outside_s": 0.0,
+                                       "source_job": key[4], "min_v": None, "max_v": None, "max_time_outside_s": 0.0,
                                        "max_time_past_marginal_s": None, "past_limit_v": 0.0, "points": set()})
-            w["min_v"] = min(w["min_v"], e["min_v"])
-            w["max_v"] = max(w["max_v"], e["max_v"])
+            for field, extreme in (("min_v", min), ("max_v", max)):
+                value = e[field]
+                if value is not None:
+                    w[field] = value if w[field] is None else extreme(w[field], value)
             # one unknown duration makes the longest one unknown
             if e["time_outside_s"] is None or w["max_time_outside_s"] is None:
                 w["max_time_outside_s"] = None
@@ -62,7 +64,7 @@ def aggregate_excursions(points: list[dict]) -> list[dict]:
     for w in worst.values():
         w["points"] = len(w["points"])
         out.append(w)
-    return sorted(out, key=lambda w: (w["device"], w["pair"], w["inst"], w["run"]))
+    return sorted(out, key=lambda w: (w["device"], w["pair"], w["inst"], w["run"], w["source_job"]))
 
 
 def finite(x):
@@ -74,48 +76,116 @@ def finite(x):
     return None if isinstance(x, float) and not math.isfinite(x) else x
 
 
-def check_simulator(reports: dict, logs: list[dict], pins: dict) -> None:
-    """Refuse publication unless every unit that supplied a measurement ran the
-    pinned simulator and PDK. A killed unit with no measurement is not checked."""
-    used = [entry for group in logs for entry in group.values() if r.values(entry["log"])]
-    for name, rep in reports.items():
-        units = [u for u in rep.get("units", [])
-                 if any(e["log"] and e.get("unit") == u["id"]
-                        and name in [s.get("job") for s in (e, *e.get("also_from", []))] for e in used)]
+def log_name(unit: str, index: int = 0) -> str:
+    """Keep the primary log at the original path and each additional run in its own file."""
+    prefix, pid = unit.split("-", 1)
+    kind = {"pt": "point", "mc": "mismatch", "plant": "planted"}[prefix]
+    suffix = f".{index}" if index else ""
+    return f"{kind}-{pid}{suffix}.log.gz"
+
+
+def fleet_id(report: dict) -> str:
+    job_id = report.get("environment", {}).get("remote", {}).get("job_id")
+    if not job_id:
+        raise ValueError("missing fleet job ID")
+    return job_id
+
+
+def check_sources(reports: dict, logs: dict, pins: dict, files: dict) -> None:
+    """Resolve each source to a unit report. A measured unit must identify its
+    circuit includes, simulator and worker PDK, even if it was interrupted."""
+    hashes = {name: _sha(text) for name, text in files.items()}
+    reported = {}
+    measured = {name: [] for name in reports}
+    job_ids = set()
+    for name, report in reports.items():
+        job_id = fleet_id(report)
+        if job_id in job_ids:
+            raise ValueError(f"duplicate report for fleet job {job_id}")
+        job_ids.add(job_id)
+        for row in report["units"]:
+            key = (name, row["id"])
+            if key in reported:
+                raise ValueError(f"{name}: duplicate unit {row['id']}")
+            reported[key] = row
+
+    for unit, sources in logs.items():
+        for source in sources:
+            name = source["job"]
+            row = reported.get((name, unit))
+            if row is None:
+                raise ValueError(f"{name}: missing report for unit {unit}")
+            if source["status"] != row["status"]:
+                raise ValueError(f"{name}: status disagrees with report for {unit}")
+            if not r.values(source["log"]):
+                continue
+            bridge = "half_bridge_mm.spice" if unit.startswith("mc-") else "half_bridge.spice"
+            ocp = "ocp_planted.spice" if unit.startswith("plant-") else "ocp.spice"
+            expected = {bridge: hashes[bridge], ocp: hashes[ocp]}
+            if row.get("include_sha256") != expected:
+                raise ValueError(f"{name}/{unit}: reported circuit includes {row.get('include_sha256')} "
+                                 f"disagree with frozen netlists {expected}")
+            measured[name].append(row)
+
+    for name, units in measured.items():
         if not units:
             continue
-        drifts = powerstage.batch_environment({**rep, "units": units}, pins)[2]
+        drifts = powerstage.batch_environment({**reports[name], "units": units}, pins)[2]
         bad = [f"{d.tool}: {d.found} (pinned {d.pinned})" for d in drifts if d.tool != "python"]
         if bad:
             raise SystemExit(f"fleet job {name!r} is off the toolchain pins, not publishing: {'; '.join(bad)}")
 
 
-def write(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_logs, pl_logs,
-          predicted, reports, files, commands=None, supersedes=None) -> None:
-    check_simulator(reports, [st_logs, mc_logs, pl_logs], pins)
-    points = []
-    for p in grid:
-        res = r.analyze_point(*p, st[p], dy.get(p))
-        res["excursions"] = r.excursions(st[p], p[2])
-        res["unit_status"] = st_logs[r.point_id(*p)]["status"]
-        if res["unit_status"] != "pass" and res["static"]["i_trip_a"] is None:
-            res["static"]["unexcited"] = f"unit {res['unit_status']}, no result"
-        points.append(res)
+def point_result(p, sources: list[dict], flavors: dict) -> dict:
+    """Analyze whole runs independently. The primary run supplies the static table."""
+    runs = []
+    excursions = []
+    for source in sources:
+        vals = r.values(source["log"])
+        run = r.analyze_point(*p, vals)
+        run["static"]["source_job"] = source["job"]
+        if source["status"] != "pass" and run["static"]["i_trip_a"] is None:
+            run["static"]["unexcited"] = f"unit {source['status']}, no result"
+        if run["dynamic"]:
+            run["dynamic"]["source_job"] = source["job"]
+        excursions.extend({**e, "source_job": source["job"]} for e in r.excursions(vals, p[2], flavors))
+        runs.append(run)
+
+    result = runs[0]
+    result["unit_status"] = sources[0]["status"]
+    result["excursions"] = excursions
+    dynamics = [run["dynamic"] for run in runs if run["dynamic"]]
+    result["dynamic"] = dynamics[0] if dynamics else {}
+    if len(runs) > 1:
+        result["additional_static"] = [run["static"] for run in runs[1:]]
+    if len(dynamics) > 1:
+        result["additional_dynamic"] = dynamics[1:]
+    return result
+
+
+def write(record_id, bundle, git, pins, grid, cells, logs, reports, files,
+          commands=None, supersedes=None) -> None:
+    check_sources(reports, logs, pins, files)
+    flavors = r.device_flavors(files["ocp.spice"], files["half_bridge.spice"])
+    points = [point_result(p, logs["pt-" + r.point_id(*p)], flavors) for p in grid]
 
     mc = []
     for p in cells:
-        log = mc_logs[r.point_id(*p)]
+        log = logs["mc-" + r.point_id(*p)][0]
         draws = r.analyze_mc(log["log"])
         entry = {"corner": p[0], "temp": p[1], "vin": p[2], "unit_status": log["status"],
-                 "source_job": log.get("job"), "requested": log.get("requested", args.draws), "draws": draws}
+                 "source_job": log["job"], "requested": log["requested"], "draws": draws}
         if len(draws) > 1:
             entry.update(r.mc_stats(draws, p[2]))
         mc.append(entry)
 
     planted = []
-    for pid, pred in predicted.items():
-        got = r.values(pl_logs[pid]["log"]).get("i_trip")
-        nom = next(st[p] for p in grid if r.point_id(*p) == pid).get("i_trip")
+    by_point = dict(zip(grid, points))
+    for p in r.PLANT_POINTS:
+        pid = r.point_id(*p)
+        got = r.values(logs["plant-" + pid][0]["log"]).get("i_trip")
+        nominal = by_point[p]["static"]
+        nom, pred = nominal["i_trip_a"], r.planted_prediction(nominal)
         known = got is not None and pred is not None and nom is not None
         planted.append({"point": pid, "nominal_a": nom, "predicted_a": pred, "planted_a": got,
                         "error_frac": got / pred - 1 if known else None,
@@ -135,9 +205,18 @@ def write(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_l
 
     logs_dir = bundle / "logs"
     logs_dir.mkdir()
-    for name, logs in (("point", st_logs), ("mismatch", mc_logs), ("planted", pl_logs)):
-        for unit, entry in logs.items():
-            (logs_dir / f"{name}-{unit}.log.gz").write_bytes(gzip.compress(entry["log"].encode(), mtime=0))
+    log_sources = {}
+    for unit, runs in logs.items():
+        sources = []
+        for index, source in enumerate(runs):
+            path = logs_dir / log_name(unit, index)
+            path.write_bytes(gzip.compress(source["log"].encode(), mtime=0))
+            descriptor = {k: source[k] for k in ("job", "status", "requested") if k in source}
+            descriptor["log_sha256"] = _sha(source["log"])
+            sources.append(descriptor)
+        log_sources[unit] = sources[0]
+        if sources[1:]:
+            log_sources[unit]["also_from"] = sources[1:]
     frozen = bundle / "frozen"
     frozen.mkdir()
     for name, text in files.items():
@@ -150,8 +229,7 @@ def write(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_l
             "git": git, "klt": _klt_version(), "environments": envs,
             "netlist_sha256": {n: _sha(t) for n, t in files.items()},
             "assumptions": {"iref_a": r.IREF_A, "ibias_a": r.IBIAS_A, "iref_tol_frac": r.IREF_TOL},
-            "log_sources": {e["unit"]: {k: e[k] for k in ("job", "status", "requested", "also_from") if k in e}
-                            for group in (st_logs, mc_logs, pl_logs) for e in group.values()},
+            "log_sources": log_sources,
             "points": points, "mismatch": mc, "planted": planted, "excursions": exc,
             "commands": commands or ["python3 sim/ocp/run_ocp.py"], "supersedes": supersedes}
     data = finite(data)
@@ -159,11 +237,15 @@ def write(args, record_id, bundle, git, pins, grid, cells, st, dy, st_logs, mc_l
 
     records = r.EXPERIMENT / "records"
     records.mkdir(exist_ok=True)
-    (records / f"{record_id}.md").write_text(render(data, args))
-    (records / "LATEST").write_text(record_id + "\n")
+    summary = render(data, flavors)
+    pointer = records / f".{record_id}.latest"
+    pointer.write_text(record_id + "\n")
+    finalize_bundle(bundle)
+    (records / f"{record_id}.md").write_text(summary)
+    pointer.replace(records / "LATEST")
 
 
-def render(d: dict, args) -> str:
+def render(d: dict, flavors: dict) -> str:
     rid, pts = d["record_id"], d["points"]
     st = [p["static"] for p in pts]
     trips = [s["i_trip_a"] for s in st]
@@ -185,7 +267,7 @@ def render(d: dict, args) -> str:
         "converter, no series-inductor current or §0.2 bias inductor, no inductor peak, no latch or gate driver), "
         "so it is **not an `OCP` grade**. Trip currents are main PMOS source current.",
         "",
-        f"**Completeness**: {done} of {len(pts)} point units completed; {with_dyn} have dynamic "
+        f"**Completeness**: {done} of {len(pts)} points have a passing primary run; {with_dyn} have dynamic "
         f"measurements (delay, blanking, false trip, above-trip pulses; a partial log supplies only some); "
         f"{sum('trip_mean_a' in m for m in d['mismatch'])} of {len(d['mismatch'])} mismatch cells and "
         f"{sum(p['planted_a'] is not None for p in d['planted'])} of {len(d['planted'])} planted-error points "
@@ -220,7 +302,7 @@ def render(d: dict, args) -> str:
             f"comparator bias {r.IBIAS_A * 1e6:.0f} µA, both ideal sources with an **assumed** ±"
             f"{r.IREF_TOL * 100:.0f} % tolerance. Sense-gate rail `SGON` = VIN − min(VIN, 5.0 V), ideal.",
             "- Comparator output `OC`: VIN/VGND domain, **high = turn the PMOS off**, gated by the on-die blanking.",
-            "- Each point is one ngspice run. Static part: 10 mA/µs ramp 0.2 to 2.0 A (max step 50 ns). Then, in the same run: fast ramps from 0.45 A, "
+            "- The full point deck uses one ngspice run. Static part: 10 mA/µs ramp 0.2 to 2.0 A (max step 50 ns). Then, in the same run: fast ramps from 0.45 A, "
             "two 2 MHz pulses at 0.478 A, constant 1.5 A and 2.0 A pulses (max step 0.2 ns).",
             "", "## Trip current (static, 10 mA/µs), all 60 C-full points", "",
             f"Trip point: the unblanked comparator decision (`RAW` crossing VIN/2), offset included. "
@@ -260,12 +342,16 @@ def render(d: dict, args) -> str:
     out += ["", f"Slope between {r.TRANSFER_A[1]} and {r.TRANSFER_A[3]} A: {_rng(slopes, 1e3, 0)} mV/A."]
 
     out += ["", "## Delay, crossing to turn-off command", "",
-            "Origin: main PMOS current crossing that point's static trip current. End: `OC` crossing VIN/2. "
+            "The trip table uses the primary static run for each point. "
+            "Origin: main PMOS current crossing the static trip current measured in the same run. "
+            "Each dynamic result names its source job and calibration in `results.json`. End: `OC` crossing VIN/2. "
             "\"Left\" is 50 ns minus this delay, for latch, level shift, driver and time to the inductor peak. "
             "A negative delay means `OC` led the static level.", "",
-            "| slope A/µs or pulse | measured / 60 | delay ns | left of 50 ns (worst to best) | "
+            "| slope A/µs or pulse | measured runs | delay ns | left of 50 ns (worst to best) | "
             "sense differential crossing after origin ns | main current at OC A |", "|---|---|---|---|---|---|"]
-    dyn = [p["dynamic"] for p in pts if p["dynamic"]]
+    dynamic_runs = [(p, d) for p in pts if p["dynamic"]
+                    for d in (p["dynamic"], *p.get("additional_dynamic", []))]
+    dyn = [d for _, d in dynamic_runs]
     for k, slope in r.RAMPS.items():
         rows = [x[k] for x in dyn]
         n = sum(x["delay_s"] is not None for x in rows)
@@ -283,21 +369,20 @@ def render(d: dict, args) -> str:
             f"of the blanking time. {len(over50)} pulse results exceed 50 ns before latch and driver"
             + (f" (worst left: {(50e-9 - max(over50)) * 1e9:.2f} ns)" if over50 else "")
             + ". The ramp rows apply only to crossings after blanking. The integrated `OCP` grade stays open."]
-    early = [p for p in pts if p["dynamic"] and any(
-        (p["dynamic"][k]["early_oc_v"] or 0) > 0.1 * p["vin"] for k in r.RAMPS)]
+    early = sum(any((d[k]["early_oc_v"] or 0) > 0.1 * p["vin"] for k in r.RAMPS) for p, d in dynamic_runs)
     observed = sum(any(x[k]["early_oc_v"] is not None for k in r.RAMPS) for x in dyn)
     false = [x["normal"]["false_trip"] for x in dyn if x["normal"]["false_trip"] is not None]
-    out += ["", f"Points where `OC` was already high before a fast ramp started: {len(early)} of {observed} observed.",
+    out += ["", f"Runs where `OC` was already high before a fast ramp started: {early} of {observed} observed.",
             "", "## Blanking, false trip and pulses that start above threshold", "",
             "Blanking: `BLANKOK` is the HS gate signal delayed by a weak NMOS discharging a MIM capacitor; "
             "`OC` = comparator decision AND `BLANKOK`. It resets as soon as the HS gate returns high.", "",
             f"- blanking from the HG 50 % crossing: {_rng([x['normal']['blank_s'] for x in dyn], 1e9, 1)} ns",
             f"- normal turn-on at {r.RATED_PEAK_A} A (two pulses, two turn-offs): `OC` asserted at "
-            f"{sum(false)} of {len(false)} points; "
+            f"{sum(false)} of {len(false)} observed runs; "
             f"max V(OC) {_rng([x['normal']['oc_max_v'] for x in dyn])} V",
             f"- unblanked comparator decision during the rated-load pulses: max V(RAW) "
             f"{_rng([x['normal']['raw_max_v'] for x in dyn])} V (what blanking and the AND gate have to mask)", ""]
-    out += ["| pulse current A | OC asserted / points | OC after HG 50 % ns |", "|---|---|---|"]
+    out += ["| pulse current A | OC asserted / observed runs | OC after HG 50 % ns |", "|---|---|---|"]
     for k, amps in r.ABOVE.items():
         rows = [x[k] for x in dyn]
         seen = [x["asserted"] for x in rows if x["asserted"] is not None]
@@ -308,7 +393,7 @@ def render(d: dict, args) -> str:
             "", "## Signed device windows (spec §0.6) and SW", "",
             f"VDS, VGS and VBS of every MOS instance, drawn terminals, all four transient classes at all points, "
             f"through switching edges; every excursion past the spec limit is listed (worst over points and "
-            f"instances), and those within {r.MARGINAL_V * 1000:.0f} mV are flagged `marginal`: observed, but "
+            f"instances within each job), and those within {r.MARGINAL_V * 1000:.0f} mV are flagged `marginal`: observed, but "
             "not convergence-checked. A duration of `--` is unknown: the time past the limit itself was not "
             f"measured. The `+{r.MARGINAL_V * 1000:.0f} mV` column is time past the limit plus that allowance, "
             "a lower bound only. Dynamic-class coverage is only the points with dynamic measurements; static-only points "
@@ -318,10 +403,11 @@ def render(d: dict, args) -> str:
     for e in d["excursions"]:
         if e["pair"] == "sw":
             continue
-        kind = "nfet_g5v0d10v5" if r.dev_flavor(e["device"]) == "n" else "pfet_g5v0d10v5"
-        low, high = r.WINDOWS[kind][e["pair"]]
-        over.append((max(low - e["min_v"] if low else 0, e["max_v"] - high if high else 0),
-                     max(e["max_v"] - high if not high else 0, low - e["min_v"] if not low else 0), e))
+        low, high = r.WINDOWS[flavors[e["device"]]][e["pair"]]
+        observed = [v for v in (e["min_v"], e["max_v"]) if v is not None]
+        below, above = low - min(observed), max(observed) - high
+        over.append((max(below if low else 0, above if high else 0),
+                     max(above if not high else 0, below if not low else 0), e))
     if over:
         big, wrong = max(over, key=lambda x: x[0]), max(over, key=lambda x: x[1])
         out += ["", f"Largest excursion past a magnitude limit (5.5 or 11 V): {big[0]:.2f} V "
@@ -329,13 +415,13 @@ def render(d: dict, args) -> str:
                 f"{wrong[1]:.2f} V ({wrong[2]['device']} {wrong[2]['pair']}). `xls` VDS below 0 V is the body-diode "
                 "stand-in conducting. **`VABS` is open**: these are listed, not dispositioned."]
     if d["excursions"]:
-        out += ["", "| device | pair | instance | run | min V | max V | past limit mV | longest time outside limit ns "
+        out += ["", "| job | device | pair | instance | run | min V | max V | past limit mV | longest time outside limit ns "
                 f"| longest time past limit +{r.MARGINAL_V * 1000:.0f} mV ns | points |",
-                "|---|---|---|---|---|---|---|---|---|---|"]
+                "|---|---|---|---|---|---|---|---|---|---|---|"]
         for e in d["excursions"]:
             flag = " marginal" if e["past_limit_v"] <= r.MARGINAL_V else ""
-            out.append(f"| {e['device']} | {e['pair']} | {e['inst']} | {e['run']} | {e['min_v']:.3f} | "
-                       f"{e['max_v']:.3f} | {e['past_limit_v'] * 1e3:.3f}{flag} | "
+            out.append(f"| {e['source_job']} | {e['device']} | {e['pair']} | {e['inst']} | {e['run']} | "
+                       f"{_f(e['min_v'])} | {_f(e['max_v'])} | {e['past_limit_v'] * 1e3:.3f}{flag} | "
                        f"{_f(e['max_time_outside_s'], 1e9, 1)} | {_f(e['max_time_past_marginal_s'], 1e9, 1)} | "
                        f"{e['points']} |")
     else:

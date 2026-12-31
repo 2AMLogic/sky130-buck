@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
-import hashlib
 import json
 import math
 import re
@@ -31,7 +30,7 @@ sys.path.insert(0, str(SIM_DIR))
 from harness import powerstage  # noqa: E402
 from harness import toolchain as toolchain_mod  # noqa: E402
 from harness.pdk import find_pdk  # noqa: E402
-from harness.report import finalize_bundle, git_provenance, mark_incomplete, reserve_record_id  # noqa: E402
+from harness.report import git_provenance, mark_incomplete, reserve_record_id  # noqa: E402
 from harness.runner import absolute_path, parse_measurements  # noqa: E402
 
 EXPERIMENT = SIM_DIR / "ocp"
@@ -323,6 +322,16 @@ def planted_ocp(text: str) -> str:
 
 # ------------------------------------------------------------ execution ---
 
+def read_unit_log(out: Path, unit: dict) -> str:
+    chunks = []
+    for stream in ("stdout", "stderr"):
+        if unit.get(stream):
+            path = out / unit["id"] / Path(unit[stream]).name
+            if path.is_file():
+                chunks.append(path.read_text(errors="replace") + "\n")
+    return "".join(chunks)
+
+
 def submit(decks: dict[str, str], files: dict[str, str], work: Path, tag: str, timeout_s: int,
            wait_s: int) -> tuple[dict[str, dict], dict]:
     """One ``klt sim`` decks request on the fleet; logs by deck id."""
@@ -348,12 +357,9 @@ def submit(decks: dict[str, str], files: dict[str, str], work: Path, tag: str, t
     report = json.loads(proc.stdout)
     logs = {}
     for unit in report.get("units", []):
-        unit_dir = outdir / unit["id"]
-        log = ""
-        for stream in ("stdout", "stderr"):
-            if unit.get(stream) and (unit_dir / Path(unit[stream]).name).is_file():
-                log += (unit_dir / Path(unit[stream]).name).read_text(errors="replace") + "\n"
-        logs[unit["id"]] = {"status": unit["status"], "log": log, "job": "all", "unit": unit["id"]}
+        if unit["id"] not in decks:
+            raise ValueError(f"{tag}: unexpected report unit {unit['id']}")
+        logs[unit["id"]] = {"status": unit["status"], "log": read_unit_log(outdir, unit), "job": "all"}
     missing = set(decks) - set(logs)
     if missing:
         raise SystemExit(f"{tag}: no result for {sorted(missing)}")
@@ -374,56 +380,57 @@ def values(log: str) -> dict[str, float]:
 
 # ------------------------------------------------------------- analysis ---
 
-def analyze_point(corner, temp, vin, st: dict, dy: dict | None) -> dict:
+def analyze_point(corner, temp, vin, vals: dict) -> dict:
     res = {"corner": corner, "temp": temp, "vin": vin, "static": {}, "dynamic": {}, "excursions": []}
     s = res["static"]
-    s["i_trip_a"] = st.get("i_trip")
-    if "i_trip" in st:
+    s["i_trip_a"] = vals.get("i_trip")
+    if "i_trip" in vals:
         # A partial log can stop after any line: each value stands on its own.
-        vm, vs = st.get("vm_trip"), st.get("vs_trip")
-        s["d_trip_v"] = st.get("d_trip")
+        vm, vs = vals.get("vm_trip"), vals.get("vs_trip")
+        s["d_trip_v"] = vals.get("d_trip")
         s["vsd_main_v"] = vm
         s["vsd_sense_v"] = vs
         s["vsd_mismatch_v"] = None if vm is None or vs is None else vm - vs
-        s["ron_main_ohm"] = None if vm is None else vm / st["i_trip"]
-        s["in_window"] = WINDOW_A[0] <= st["i_trip"] <= WINDOW_A[1]
+        s["ron_main_ohm"] = None if vm is None else vm / vals["i_trip"]
+        s["in_window"] = WINDOW_A[0] <= vals["i_trip"] <= WINDOW_A[1]
     else:
-        s["unexcited"] = "raw already high at ramp end" if st.get("raw_start", 0) > vin / 2 else "no crossing"
+        s["unexcited"] = "raw already high at ramp end" if vals.get("raw_start", 0) > vin / 2 else "no crossing"
     s["transfer"] = [
-        {"i_a": a, "d_v": st.get(f"tf{n}_d"), "vsd_main_v": st.get(f"tf{n}_vm"), "vsd_sense_v": st.get(f"tf{n}_vs")}
+        {"i_a": a, "d_v": vals.get(f"tf{n}_d"), "vsd_main_v": vals.get(f"tf{n}_vm"), "vsd_sense_v": vals.get(f"tf{n}_vs")}
         for n, a in enumerate(TRANSFER_A)]
-    s["blank_from_hg_s"] = st["blank_t"] - 1.0025e-6 if "blank_t" in st else None
+    s["blank_from_hg_s"] = vals["blank_t"] - 1.0025e-6 if "blank_t" in vals else None
     # ``i_q`` of older logs sampled the shared VIN source: not a standing current.
-    s["static_current_a"] = abs(st["i_q_st"]) if math.isfinite(st.get("i_q_st", math.nan)) else None
+    s["static_current_a"] = abs(vals["i_q_st"]) if math.isfinite(vals.get("i_q_st", math.nan)) else None
     # Dynamic observations are independent of the static trip; only quantities
     # measured from the trip crossing need it. Missing is ``None``, never a pass or a miss.
-    if not any(n.split("_")[0] in (*RAMPS, "nrm", *ABOVE) for n in dy):
+    if not any(n.split("_")[0] in (*RAMPS, "nrm", *ABOVE) for n in vals):
         return res
-    crossed = "i_trip" in st
+    crossed = "i_trip" in vals
     d = res["dynamic"]
+    d.update(i_trip_a=vals.get("i_trip"), d_trip_v=vals.get("d_trip"))
     for k, slope in RAMPS.items():
         r = {"slope_a_per_us": slope / 1e6}
-        tx, toc, ts = dy.get(f"{k}_tx") if crossed else None, dy.get(f"{k}_toc"), dy.get(f"{k}_ts")
-        r["early_oc_v"] = dy.get(f"{k}_oc_early")
-        r["i_at_oc_a"] = dy.get(f"{k}_i_oc")
+        tx, toc, ts = vals.get(f"{k}_tx") if crossed else None, vals.get(f"{k}_toc"), vals.get(f"{k}_ts")
+        r["early_oc_v"] = vals.get(f"{k}_oc_early")
+        r["i_at_oc_a"] = vals.get(f"{k}_i_oc")
         r["delay_s"] = toc - tx if tx and toc else None
-        r["sense_cross_after_origin_s"] = ts - tx if tx and ts else None
+        r["sense_cross_after_origin_s"] = ts - tx if tx and ts and "d_trip" in vals else None
         r["left_of_50ns_s"] = 50e-9 - r["delay_s"] if r["delay_s"] is not None else None
         d[k] = r
-    thg = dy.get("nrm_thg")
-    oc_max = dy.get("nrm_oc_max")
+    thg = vals.get("nrm_thg")
+    oc_max = vals.get("nrm_oc_max")
     d["normal"] = {
-        "oc_max_v": oc_max, "raw_max_v": dy.get("nrm_raw_max"),
+        "oc_max_v": oc_max, "raw_max_v": vals.get("nrm_raw_max"),
         "false_trip": None if oc_max is None else oc_max > 0.1 * vin,
-        "raw_high_at_end_of_pulse_v": dy.get("nrm_raw_late"),
-        "blank_s": dy["nrm_tblk"] - thg if thg and "nrm_tblk" in dy else None,
-        "raw_settle_s": dy["nrm_traw"] - thg if thg and "nrm_traw" in dy else None,
+        "raw_high_at_end_of_pulse_v": vals.get("nrm_raw_late"),
+        "blank_s": vals["nrm_tblk"] - thg if thg and "nrm_tblk" in vals else None,
+        "raw_settle_s": vals["nrm_traw"] - thg if thg and "nrm_traw" in vals else None,
     }
     for k, amps in ABOVE.items():
-        thg, tb, toc, tx = (dy.get(f"{k}_{n}") for n in ("thg", "tblk", "toc", "tx"))
+        thg, tb, toc, tx = (vals.get(f"{k}_{n}") for n in ("thg", "tblk", "toc", "tx"))
         # the SW screen is printed after every measurement: without it, an
         # absent OC time may only mean the log stopped first
-        ran = f"s__{k}__swmin" in dy
+        ran = f"s__{k}__swmin" in vals
         d[k] = {"i_a": amps,
                 "asserted": True if toc is not None else False if ran else None,
                 "oc_from_hg_s": toc - thg if toc and thg else None,
@@ -436,29 +443,30 @@ def run_of(inst: str) -> str:
     return "static" if inst.endswith("st") else "dynamic"
 
 
-def excursions(vals: dict, vin: float) -> list[dict]:
+def excursions(vals: dict, vin: float, flavors: dict | None = None) -> list[dict]:
     """Out-of-window device terminals (and SW) in one deck's results.
 
     A ``__tlim`` duration is time past the spec limit. A ``__tout`` duration
     (older logs) is time past the limit plus ``MARGINAL_V``: the time past the
     limit itself is then unknown, and a positive ``__tout`` is only kept as
     ``time_past_marginal_s``, a lower bound on it."""
+    if flavors is None:
+        flavors = device_flavors(OCP_NETLIST.read_text(), HB_NETLIST.read_text())
     found = []
-    for key, v in vals.items():
-        parts = key.split("__")
-        if parts[0] != "s" or parts[-1] not in ("tlim", "tout"):
-            continue
-        _, inst, dev, pair, kind = parts
-        base = "s__" + "__".join((inst, dev, pair))
-        lo, hi = vals[base + "__min"], vals[base + "__max"]
-        flavor = "nfet_g5v0d10v5" if dev_flavor(dev) == "n" else "pfet_g5v0d10v5"
-        low, high = WINDOWS[flavor][pair]
-        past = max(low - lo, hi - high)
+    # A killed unit can end after either extremum, before the duration.
+    screens = dict.fromkeys(key.rsplit("__", 1)[0] for key in vals
+                            if key.startswith("s__") and key.endswith(("__min", "__max")))
+    for base in screens:
+        _, inst, dev, pair = base.split("__")
+        lo, hi = vals.get(base + "__min"), vals.get(base + "__max")
+        low, high = WINDOWS[flavors[dev]][pair]
+        past = max(max(low - v, v - high) for v in (lo, hi) if v is not None)
         if past > ROUNDOFF_V:
+            tout = vals.get(base + "__tout", 0)
             found.append({"run": run_of(inst), "inst": inst, "device": dev, "pair": pair, "min_v": lo, "max_v": hi,
                           "past_limit_v": past, "marginal": past <= MARGINAL_V,
-                          "time_outside_s": v if kind == "tlim" else None,
-                          "time_past_marginal_s": v if kind == "tout" and v > 0 else None})
+                          "time_outside_s": vals.get(base + "__tlim"),
+                          "time_past_marginal_s": tout if tout > 0 else None})
     for key, v in vals.items():
         if key.endswith("__swmin") and v < SW_WINDOW[0] or key.endswith("__swmax") and v > SW_WINDOW[1]:
             k = key.split("__")[1]
@@ -469,29 +477,18 @@ def excursions(vals: dict, vin: float) -> list[dict]:
     return found
 
 
-def planted_predictions(st: dict) -> dict[str, float | None]:
-    """Predicted trip of each planted point; ``None`` if its nominal run has none."""
-    predicted: dict[str, float | None] = {}
-    for p in PLANT_POINTS:
-        s = st.get(p, {})
-        if not all(n in s for n in ("i_trip", "vm_trip", "vs_trip")):
-            predicted[point_id(*p)] = None
-            continue
-        # offset current: the part of the trip level the sense ratio does not scale
-        i_os = (s["vm_trip"] - s["vs_trip"]) / (s["vm_trip"] / s["i_trip"])
-        predicted[point_id(*p)] = (s["i_trip"] - i_os) / 2 + i_os
-    return predicted
+def planted_prediction(static: dict) -> float | None:
+    """Predict the planted trip from the selected nominal run's offset and on-resistance."""
+    mismatch, ron = static.get("vsd_mismatch_v"), static.get("ron_main_ohm")
+    if mismatch is None or not ron:
+        return None
+    i_os = mismatch / ron
+    return (static["i_trip_a"] - i_os) / 2 + i_os
 
 
-_FLAVOR: dict[str, str] = {}
-
-
-def dev_flavor(dev: str) -> str:
-    if not _FLAVOR:
-        for path in (OCP_NETLIST, HB_NETLIST):
-            for d in parse_subckt(path.read_text())[1]:
-                _FLAVOR[d["name"].lower()] = d["flavor"][0]
-    return _FLAVOR[dev]
+def device_flavors(ocp: str, bridge: str) -> dict[str, str]:
+    return {device["name"].lower(): device["flavor"] for netlist in (ocp, bridge)
+            for device in parse_subckt(netlist)[1]}
 
 
 def analyze_mc(log: str) -> list[dict]:
@@ -550,8 +547,7 @@ def debug(spec: str) -> int:
     print(work)
     st = run("point", point_deck(c, t, v, inc, ocp, hb))
     print({k: x for k, x in st.items() if not k.startswith("s__")})
-    dy = st
-    res = analyze_point(c, t, v, st, dy)
+    res = analyze_point(c, t, v, st)
     res["excursions"] = excursions(st, v)
     print(json.dumps(res, indent=1))
     return 0
@@ -591,20 +587,14 @@ def record_run(args) -> int:
         decks |= {f"plant-{point_id(*p)}": point_deck(*p, ("half_bridge.spice", "ocp_planted.spice"), ocp, hb,
                                                       dynamic=False) for p in plant_points}
         logs, reports["all"] = submit(decks, files, work, "ocp", 900, args.wait)
-        st_logs = {point_id(*p): logs[f"pt-{point_id(*p)}"] for p in grid}
-        mc_logs = {point_id(*p): logs[f"mc-{point_id(*p)}"] for p in cells}
-        pl_logs = {point_id(*p): logs[f"plant-{point_id(*p)}"] for p in plant_points}
-        st = {p: values(st_logs[point_id(*p)]["log"]) for p in grid}
-
-        predicted = planted_predictions(st)
-
-        write_record(args, record_id, bundle, git, pins, grid, cells, st, st, st_logs, mc_logs,
-                     pl_logs, predicted, reports, files)
+        for unit, entry in logs.items():
+            if unit.startswith("mc-"):
+                entry["requested"] = args.draws
+        write_record(record_id, bundle, git, pins, grid, cells, {unit: [entry] for unit, entry in logs.items()}, reports, files)
     except BaseException as exc:
         mark_incomplete(bundle, f"{type(exc).__name__}: {exc}")
         print(f"workspace kept: {work}")
         raise
-    finalize_bundle(bundle)
     print(f"record {record_id} (workspace {work})")
     return 0
 

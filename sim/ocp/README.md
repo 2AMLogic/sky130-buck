@@ -23,11 +23,32 @@ Only 32 of the 60 points completed. `supplement.py` (static-only units for the
 rest, the planted error and the mismatch cells) did not get fleet capacity in
 time, so it has produced no evidence yet. `merge.py` writes a record from a
 first run's workspace plus any supplement workspaces, or reprocesses a
-published bundle (`--from-record`), always under a fresh ID. Across jobs, a
-unit's result is replaced only by one at least as useful, and `results.json`
-`log_sources` records which job supplied each unit.
-When a static-only retry replaces an interrupted point unit that holds dynamic
-values, the unit's log keeps both (the retry wins on shared values) and
-`also_from` names the earlier job. A future full run should
+published bundle (`--from-record`), always under a fresh ID.
+
+```
+python3 sim/ocp/merge.py FIRST STATIC -
+python3 sim/ocp/merge.py FIRST - MC
+python3 sim/ocp/merge.py --from-record RECORD_ID
+```
+
+The second command extends the newest record for the same first fleet job,
+including the earlier static supplement. Each source in `results.json` resolves
+to a job report and unit. Publication checks the reported circuit include
+hashes, worker PDK and simulator for every source that contributes measurements.
+
+The primary point run supplies the static table. Each retained dynamic result
+carries the trip current and sense differential from its own run. Stress
+extrema and durations stay with their source job. An interrupted screen can
+establish a limit crossing with a single extremum. Missing values appear as
+`null` in JSON and `--` in the table.
+
+In `log_sources`, the primary source uses the original unit log filename.
+Additional point runs in `also_from` have their own `.1.log.gz`, `.2.log.gz`,
+… files in list order. Each source records the digest of its log.
+Reprocessing an older combined log requires the original contributing
+workspaces so the writer can verify the individual streams against the
+archived bytes.
+
+A future full run should
 put the static and dynamic parts in separate units, set `num_threads=1`, and
 split the request with `batch.max_units_per_job`.
