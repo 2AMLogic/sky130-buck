@@ -553,19 +553,24 @@ def render(d: dict, flavors: dict, sw: list[str]) -> str:
             f"- unblanked comparator decision during the rated-load pulses: max V(RAW) "
             f"{_rng([x['normal']['raw_max_v'] for x in dyn])} V (what blanking and the AND gate have to mask)", ""]
     out += ["Compare the first rising VIN/2 crossings of `OC` and `BLANKOK`. "
-            "A negative OC − BLANKOK time means the output crossed first. Missing crossings or "
-            "equal recorded times leave the ordering unresolved.",
+            "A negative OC − BLANKOK time means the output crossed first. Missing crossings leave "
+            "the ordering unresolved. A difference smaller than the "
+            f"{r.PULSE_MAX_STEP_S * 1e9:g} ns maximum step is `timestep_sensitive`: its sign can change with "
+            "the step, so it is counted as neither before nor after. This is a screen, not a per-point "
+            "convergence run. At SS, −40 °C, 3.3 V, a review replay of the archived deck on ngspice 47 "
+            "gave −17 ps at a 200 ps step, −3 ps at 50 ps and +1 ps at 25 and 12.5 ps for both pulses.",
             "",
-            "| pulse current A | OC asserted / observed runs | before | after | unresolved assertions | OC after HG 50 % ns |",
-            "|---|---|---|---|---|---|"]
+            "| pulse current A | OC asserted / observed runs | before | after | timestep-sensitive | unresolved assertions | OC after HG 50 % ns |",
+            "|---|---|---|---|---|---|---|"]
     for k, amps in r.ABOVE.items():
         rows = [x[k] for x in dyn]
         seen = [x["asserted"] for x in rows if x["asserted"] is not None]
         order = [x["oc_vs_blank"] for x in rows if x["asserted"]]
         out.append(f"| {amps} | {sum(seen)} / {len(seen)} | {order.count('before')} | {order.count('after')} | "
-                   f"{order.count('unresolved')} | {_rng([x['oc_from_hg_s'] for x in rows], 1e9, 1)} |")
-    out += ["", "| corner | T °C | VIN | source job | pulse A | OC − BLANKOK ns | ordering | delay from trip ns |",
-            "|---|---|---|---|---|---|---|---|"]
+                   f"{order.count('timestep_sensitive')} | {order.count('unresolved')} | {_rng([x['oc_from_hg_s'] for x in rows], 1e9, 1)} |")
+    out += ["", "| corner | T °C | VIN | source job | pulse A | OC crossing ns | BLANKOK crossing ns | OC − BLANKOK ns | "
+            "ordering | delay from trip ns |",
+            "|---|---|---|---|---|---|---|---|---|---|"]
     for p in pts:
         for dynamic in (p["dynamic"], *p.get("additional_dynamic", [])):
             job = dynamic.get("source_job", p["static"]["source_job"])
@@ -574,6 +579,7 @@ def render(d: dict, flavors: dict, sw: list[str]) -> str:
                 asserted = row.get("asserted")
                 ordering = "unobserved" if asserted is None else row["oc_vs_blank"] if asserted else "no OC crossing"
                 out.append(f"| {p['corner']} | {p['temp']:.0f} | {p['vin']} | {job} | {amps} | "
+                           f"{_f(row.get('oc_t_s'), 1e9, 3)} | {_f(row.get('blank_t_s'), 1e9, 3)} | "
                            f"{_f(row.get('oc_minus_blank_s'), 1e9, 3)} | {ordering} | "
                            f"{_f(row.get('oc_from_crossing_s'), 1e9, 2)} |")
     out += ["", "## Signed device windows (spec §0.6) and SW", "",

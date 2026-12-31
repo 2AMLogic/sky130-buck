@@ -342,8 +342,10 @@ class OcpBenchTest(unittest.TestCase):
     def test_pulse_order_is_independent_of_hg_and_trip_measurements(self):
         for oc, blank, screened, asserted, order, expected_ns in (
             (156.908, 157.490, True, True, "before", -0.582),
-            (156.908, 156.900, True, True, "after", 0.008),
-            (156.908, 156.908, True, True, "unresolved", 0.0),
+            (156.908, 156.900, True, True, "timestep_sensitive", 0.008),
+            (156.883, 156.900, True, True, "timestep_sensitive", -0.017),
+            (156.908, 156.908, True, True, "timestep_sensitive", 0.0),
+            (157.500, 156.900, True, True, "after", 0.600),
             (156.908, None, False, True, "unresolved", None),
             (None, 156.900, True, False, "unresolved", None),
             (None, 156.900, False, None, "unresolved", None),
@@ -419,7 +421,7 @@ class OcpBenchTest(unittest.TestCase):
                 summary = (experiment / "records" / f"{rid}.md").read_text()
                 self.assertIn("| XHS channel | pulse 2.0 A | 1 | 12.00 to 12.00", summary)
                 self.assertIn("| PMOS source | pulse 2.0 A | 32 |", summary)
-                self.assertIn("| tt | 27 | 3.3 | static-supplement | 2.0 | -- | unresolved | 12.00 |", summary)
+                self.assertIn("| tt | 27 | 3.3 | static-supplement | 2.0 | 113.000 | -- | -- | unresolved | 12.00 |", summary)
                 main = data["log_sources"][unit]
                 self.assertEqual(len({s["deck_sha256"] for s in [main, *main["also_from"]]}), 2)
                 for source in (main, *main["also_from"]):
@@ -787,6 +789,47 @@ class OcpBenchTest(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "replacement submitted"):
                     run_ocp.submit({"u": "deck"}, {}, work, "ocp", 900, 0)
 
+    def test_restart_resubmits_only_a_confirmed_unlaunched_job(self):
+        nothing = '{"error":{"code":"batch_cancel_nothing_to_cancel"}}'
+        cancelled = '{"job_id":"first","state":"cancelled"}'
+        for state, unknown, cancel, restart in (
+            ("submitted", None, (0, cancelled), "--submit-only"),
+            ("submitted", None, (1, nothing), "--submit-only"),
+            ("submitted", None, (1, "cancel failed"), None),
+            ("submitted", True, None, "--attach"),
+            ("launching", True, None, "--attach"),
+            ("launched", None, None, "--attach"),
+            (None, None, None, "--attach"),
+        ):
+            with self.subTest(state=state, unknown=unknown, cancel=cancel), tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                out = work / "ocp-out"
+                calls = []
+
+                def run(argv, **kwargs):
+                    if "--cancel" in argv:
+                        calls.append("--cancel")
+                        return subprocess.CompletedProcess(argv, *cancel, "")
+                    calls.append("--attach" if "--attach" in argv else "--submit-only")
+                    if len(calls) > 1:
+                        raise SystemExit("restarted")
+                    out.mkdir()
+                    saved = {"job_id": "first", "launch_outcome_unknown": unknown}
+                    if state:
+                        saved["launch_state"] = state
+                    (out / "batch-receipt.json").write_text(json.dumps(saved))
+                    envelope = '{"error":{"code":"batch_client_interrupted"}}'
+                    return subprocess.CompletedProcess(argv, 1, envelope, "")
+
+                with mock.patch.object(run_ocp.subprocess, "run", side_effect=run):
+                    with self.assertRaisesRegex(SystemExit, "batch_client_interrupted"):
+                        run_ocp.submit({"u": "deck"}, {}, work, "ocp", 900, 0)
+                    with self.assertRaisesRegex(SystemExit, "restarted" if restart else "cancellation of first failed"):
+                        run_ocp.submit({"u": "deck"}, {}, work, "ocp", 900, 0)
+                withdrawn = ["--cancel"] if cancel else []
+                self.assertEqual(calls, ["--submit-only", *withdrawn, *([restart] if restart else [])])
+                self.assertEqual((work / "ocp-out.refused-1").exists(), restart == "--submit-only")
+
     def test_merge_workspace_with_archived_first_job_report(self):
         with scratch_experiment() as (tmp, experiment):
             draws = 7
@@ -860,7 +903,7 @@ class OcpBenchTest(unittest.TestCase):
                 self.assertIn("Voltage excursions are unknown", summary)
                 self.assertIn("Minimum unknown. Maximum unknown.", summary)
                 self.assertNotIn("No excursion", summary)
-                self.assertIn("| tt | 27 | 3.3 | points | 1.5 | -- | unobserved | -- |", summary)
+                self.assertIn("| tt | 27 | 3.3 | points | 1.5 | -- | -- | -- | unobserved | -- |", summary)
                 for label in ocp_record.STRESS_CASES.values():
                     self.assertIn(f"| {label} | 0 | 0 | 60 |", summary)
             unit = "pt-tt_27c_3p3v"

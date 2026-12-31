@@ -54,8 +54,9 @@ uses a 0.2 ns maximum step.
 channel current. Its bundle tabulates every signed terminal and SW extremum
 in `extrema.csv.gz`. For the above-trip pulses, `oc_minus_blank_s` is the signed
 time between the rising VIN/2 crossings of `BLANKOK` and `OC`. Negative values
-mean `OC` crossed first. `oc_vs_blank` gives the ordering or marks it unresolved
-when a crossing is missing or the printed timestamps match.
+mean `OC` crossed first. `oc_t_s` and `blank_t_s` keep the raw times.
+`oc_vs_blank` is `timestep_sensitive` when the difference is smaller than the
+0.2 ns maximum step, and `unresolved` when a crossing is missing.
 
 The 32 measured points in [the reprocessed first fleet job](records/20261231-045122-0246e3d.md)
 used the PMOS **source-terminal current** for both calibration and timing.

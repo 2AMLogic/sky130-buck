@@ -262,7 +262,7 @@ def dyn_control(vin, ocp, hb) -> list[str]:
     # fixtures replace the static fixture. Both solves start at their own OP.
     lines += ["set itrip = $&m_i_trip", "set dtrip = $&m_d_trip",
               "alterparam fast=1", "reset", "save all " + " ".join(map(xhs_id, (*RAMPS, *ABOVE))),
-              f"tran 0.2n {stop:.6g} 0 0.2n"]
+              f"tran {PULSE_STEP} {stop:.6g} 0 {PULSE_STEP}"]
     for k in RAMPS:
         lines += probe_lets(k)
         lines += meas(f"m_{k}_tx", f"WHEN im_{k}=$itrip rise=1 td=0.3u")
@@ -369,6 +369,11 @@ def source_output(streams: dict[str, bytes]) -> dict:
             "stderr": streams.get("stderr", b"").decode(errors="surrogateescape")}
 
 
+# Maximum step of the ramp and pulse transient. Crossing differences below it
+# are not resolved.
+PULSE_STEP = "0.2n"
+PULSE_MAX_STEP_S = 0.2e-9
+
 # Three 900 s unit budgets plus klt's 120 s startup allowance fit the fleet's
 # 3600 s job ceiling even if all three decks execute serially.
 UNIT_TIMEOUT_S = 900
@@ -427,15 +432,31 @@ def klt_command(argv: list[str], accepted: tuple[int, ...]) -> dict:
 CAPACITY_REFUSALS = {"batch_no_capacity", "batch_concurrency_cap"}
 
 
+def never_launched(receipt: Path) -> bool:
+    """Whether the receipt shows a staged job with no launch outstanding.
+
+    klt writes ``submitted`` once the inputs are uploaded and returns to it
+    when the fleet refuses a launch, so Ctrl-C during the capacity backoff
+    leaves it there. A launch in progress or of unknown outcome does not."""
+    if not receipt.is_file():
+        return False
+    saved = json.loads(receipt.read_bytes())
+    return saved.get("launch_state") in ("pending", "submitted") and not saved.get("launch_outcome_unknown")
+
+
 def withdraw(request: Path, outdir: Path) -> None:
-    """Archive a definite refusal only after its saved job is withdrawn."""
+    """Archive a definite refusal or unlaunched job only after it is withdrawn."""
     receipt = outdir / "batch-receipt.json"
     if receipt.is_file():
         job_id = json.loads(receipt.read_bytes())["job_id"]
         try:
             result = klt_command(["klt", "sim", str(request), "--format", "json", "--cancel", job_id], (0,))
         except KltError as error:
-            raise SystemExit(f"{outdir.name}: cancellation of {job_id} failed; retry with this workspace\n{error}") from error
+            # The fleet has no instance to cancel for a job it never launched.
+            if error.error_code != "batch_cancel_nothing_to_cancel" or not never_launched(receipt):
+                raise SystemExit(f"{outdir.name}: cancellation of {job_id} failed; retry with this workspace\n{error}") from error
+            print(f"{outdir.name}: nothing to cancel for unlaunched job {job_id}\n{error}", flush=True)
+            result = {"job_id": job_id, "state": "cancelled"}
         if result.get("job_id") != job_id or result.get("state") != "cancelled" or result.get("unterminated_instances"):
             raise SystemExit(f"{outdir.name}: cancellation of {job_id} was incomplete; retry with this workspace")
     n = 1
@@ -477,7 +498,8 @@ def submit(decks: dict[str, str], files: dict[str, str], work: Path, tag: str, t
     receipt = outdir / "batch-receipt.json"
     refused = outdir / "launch-refused"
     report = json.loads(report_path.read_bytes()) if report_path.is_file() else None
-    if refused.is_file() or klt_error_code(report) in CAPACITY_REFUSALS:
+    collected = report is not None and "units" in report
+    if refused.is_file() or klt_error_code(report) in CAPACITY_REFUSALS or (not collected and never_launched(receipt)):
         if stopping and stopping():
             raise InterruptedError
         withdraw(path, outdir)
@@ -592,8 +614,11 @@ def analyze_point(corner, temp, vin, vals: dict) -> dict:
         thg, tb, toc, tx = (vals.get(f"{k}_{n}") for n in ("thg", "tblk", "toc", "tx"))
         delta = toc - tb if toc is not None and tb is not None else None
         ordering = "unresolved"
-        if delta:
-            ordering = "before" if delta < 0 else "after"
+        if delta is not None:
+            if abs(delta) < PULSE_MAX_STEP_S:
+                ordering = "timestep_sensitive"
+            else:
+                ordering = "before" if delta < 0 else "after"
         # the SW screen is printed after every measurement: without it, an
         # absent OC time may only mean the log stopped first
         ran = f"s__{k}__swmin" in vals
@@ -601,6 +626,7 @@ def analyze_point(corner, temp, vin, vals: dict) -> dict:
                 "asserted": True if toc is not None else False if ran else None,
                 "oc_from_hg_s": toc - thg if toc and thg else None,
                 "blank_from_hg_s": tb - thg if tb and thg else None,
+                "oc_t_s": toc, "blank_t_s": tb,
                 "oc_minus_blank_s": delta,
                 "oc_vs_blank": ordering,
                 "oc_from_crossing_s": toc - tx if crossed and toc and tx else None}
