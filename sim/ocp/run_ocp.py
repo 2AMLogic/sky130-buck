@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import hashlib
 import json
 import math
 import re
@@ -31,7 +32,7 @@ from harness import powerstage  # noqa: E402
 from harness import toolchain as toolchain_mod  # noqa: E402
 from harness.pdk import find_pdk  # noqa: E402
 from harness.report import git_provenance, mark_incomplete, reserve_record_id  # noqa: E402
-from harness.runner import absolute_path, parse_measurements  # noqa: E402
+from harness.runner import absolute_path  # noqa: E402
 
 EXPERIMENT = SIM_DIR / "ocp"
 OCP_NETLIST = REPO / "design" / "ocp" / "ocp.spice"
@@ -176,9 +177,15 @@ def stress_all(k: str, ocp, hb) -> list[str]:
     return cards
 
 
+def xhs_id(k: str | int) -> str:
+    return f"@m.xhb_{k}.xhs.msky130_fd_pr__pfet_g5v0d10v5[id]"
+
+
 def probe_lets(k: str) -> list[str]:
     return [
-        f"let im_{k} = i(vhp_{k})",
+        # The model reports Id in its active orientation. Sign it positive
+        # from VIN to SW, including when the drawn drain rises above VIN.
+        f"let im_{k} = ((v(vin) gt v(sw_{k})) - (v(vin) lt v(sw_{k}))) * {xhs_id(k)}",
         f"let d_{k} = v(xo_{k}.sws) - v(xo_{k}.sns)",
         f"let vm_{k} = v(vin) - v(sw_{k})",
         f"let vs_{k} = v(vin) - v(xo_{k}.sd)",
@@ -203,7 +210,10 @@ def point_deck(corner, temp, vin, includes, ocp, hb, dynamic: bool = True) -> st
     lines += instance(k, hg([(1e-6, None)]), f"PWL(0 {i0} {t0} {i0} {t1:.6g} {i1})", supply="vina_st")
     if dynamic:
         lines += dyn_circuit()
-    lines += [".control", "set numdgt=10", f"tran 50n {t1:.6g} 0 50n"] + probe_lets(k)
+    probes = [k, *RAMPS, *ABOVE] if dynamic else [k]
+    lines += [".control", "set numdgt=10", "save all " + " ".join(map(xhs_id, probes)),
+              "let m_xhs_channel_probe = 1", "print m_xhs_channel_probe",
+              f"tran 50n {t1:.6g} 0 50n"] + probe_lets(k)
     half = vin / 2
     cross = f"WHEN v(xo_{k}.raw)={half} rise=1 td=1.5u"
     lines += meas("m_t_trip", cross)
@@ -274,19 +284,19 @@ def mc_deck(corner, temp, vin, includes, draws: int, seed: int) -> str:
     von = vin - min(vin, 5.0)
     lines = header("mismatch draws", f"{corner}_mm", temp, vin, includes)
     lines.insert(1, f".option seed={seed}")
-    lines += [f"Vhg hg 0 {von}", f"Vsw sw 0 {vin - 0.2}", f"Vswm swm 0 {vin - 0.2}"]
+    lines += [f"Vhg hg 0 {von}", f"Vsw sw 0 {vin - 0.2}"]
     saves = ["v(sw)"]
     for k in range(draws):
         lines += [
             f"Ir_{k} vin iref_{k} {IREF_A}",
             f"Ib_{k} vin ibias_{k} {IBIAS_A}",
             f"Xo_{k} vin sw hg sgon iref_{k} ibias_{k} oc_{k} 0 ocp",
-            f"Vhp_{k} vin vinm_{k} 0",
-            f"Xhb_{k} vinm_{k} swm hg 0 0 half_bridge",
+            f"Xhb_{k} vin sw hg 0 0 half_bridge",
         ]
-        saves += [f"v(xo_{k}.raw)", f"v(xo_{k}.sd)", f"i(vhp_{k})",
+        saves += [f"v(xo_{k}.raw)", f"v(xo_{k}.sd)", xhs_id(k),
                   f"@m.xo_{k}.xsense.msky130_fd_pr__pfet_g5v0d10v5[id]"]
-    # sweep index 150 is SW = VIN - 0.2 V (main device at the VSD of the trip region)
+    # SW stays below VIN, so model Id is forward channel current throughout.
+    # The fixed 0.2 V sample is only for the on-resistance ratio.
     lines += [".control", "set numdgt=10", "save " + " ".join(saves),
               f"dc vsw {vin - 0.05} {vin - 0.45} -0.001"]
     for k in range(draws):
@@ -294,9 +304,10 @@ def mc_deck(corner, temp, vin, includes, draws: int, seed: int) -> str:
         lines += [
             f"let m_isns__{k} = abs({sense}[0])",
             f"let m_vsd__{k} = {vin} - v(xo_{k}.sd)[0]",
-            f"let m_im__{k} = i(vhp_{k})[150]",
+            f"let m_im__{k} = {xhs_id(k)}[150]",
             f"print m_isns__{k} m_vsd__{k} m_im__{k}",
             f"meas dc m_swt__{k} WHEN v(xo_{k}.raw)={vin / 2} cross=1",
+            f"meas dc m_itrip__{k} FIND {xhs_id(k)} WHEN v(xo_{k}.raw)={vin / 2} cross=1",
         ]
     lines += [".endc", ".end", ""]
     return "\n".join(lines)
@@ -322,14 +333,26 @@ def planted_ocp(text: str) -> str:
 
 # ------------------------------------------------------------ execution ---
 
-def read_unit_log(out: Path, unit: dict) -> str:
-    chunks = []
+def read_unit_streams(out: Path, unit: dict) -> dict[str, bytes]:
+    """Read exactly the streams the worker left, including their final bytes."""
+    streams = {}
     for stream in ("stdout", "stderr"):
         if unit.get(stream):
             path = out / unit["id"] / Path(unit[stream]).name
             if path.is_file():
-                chunks.append(path.read_text(errors="replace") + "\n")
-    return "".join(chunks)
+                streams[stream] = path.read_bytes()
+        digest = unit.get(stream + "_sha256")
+        if digest and hashlib.sha256(streams.get(stream, b"")).hexdigest() != digest:
+            raise ValueError(f"{unit['id']}: missing or mismatched {stream} checksum")
+    if unit["status"] == "pass" and not streams.get("stdout", b"").strip():
+        raise ValueError(f"{unit['id']}: missing stdout from passing unit")
+    return streams
+
+
+def source_output(streams: dict[str, bytes]) -> dict:
+    # The parser consumes stdout. Keep stderr independently for lossless replay.
+    return {"log": streams.get("stdout", b"").decode(errors="surrogateescape"),
+            "stderr": streams.get("stderr", b"").decode(errors="surrogateescape")}
 
 
 def submit(decks: dict[str, str], files: dict[str, str], work: Path, tag: str, timeout_s: int,
@@ -359,7 +382,8 @@ def submit(decks: dict[str, str], files: dict[str, str], work: Path, tag: str, t
     for unit in report.get("units", []):
         if unit["id"] not in decks:
             raise ValueError(f"{tag}: unexpected report unit {unit['id']}")
-        logs[unit["id"]] = {"status": unit["status"], "log": read_unit_log(outdir, unit), "job": "all"}
+        logs[unit["id"]] = {"status": unit["status"], "job": "all",
+                            **source_output(read_unit_streams(outdir, unit))}
     missing = set(decks) - set(logs)
     if missing:
         raise SystemExit(f"{tag}: no result for {sorted(missing)}")
@@ -367,15 +391,14 @@ def submit(decks: dict[str, str], files: dict[str, str], work: Path, tag: str, t
     return logs, report
 
 
+_NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
+_MEASUREMENT = re.compile(rf"^[ \t]*m_(\w+)[ \t]*=[ \t]*({_NUMBER})"
+                          rf"(?:[ \t]+at=[ \t]*{_NUMBER})?[ \t]*\r?\n", re.MULTILINE)
+
+
 def values(log: str) -> dict[str, float]:
-    """``m_*`` values from prints and ``meas`` lines (failed meas absent)."""
-    out = parse_measurements(log)
-    for m in re.finditer(r"(?m)^m_(\S+)\s*=\s*([-+0-9.eE]+)", log):
-        try:
-            out[m.group(1)] = float(m.group(2))
-        except ValueError:  # number cut off at the end of a partial log
-            pass
-    return {k.removeprefix("m_"): v for k, v in out.items()}
+    """Parse only terminated ngspice output lines. EOF can split a mantissa or exponent."""
+    return {m[1]: float(m[2]) for m in _MEASUREMENT.finditer(log)}
 
 
 # ------------------------------------------------------------- analysis ---
@@ -383,6 +406,8 @@ def values(log: str) -> dict[str, float]:
 def analyze_point(corner, temp, vin, vals: dict) -> dict:
     res = {"corner": corner, "temp": temp, "vin": vin, "static": {}, "dynamic": {}, "excursions": []}
     s = res["static"]
+    probe = "xhs_channel" if vals.get("xhs_channel_probe") == 1 else "pmos_source"
+    s["current_probe"] = probe if vals else None
     s["i_trip_a"] = vals.get("i_trip")
     if "i_trip" in vals:
         # A partial log can stop after any line: each value stands on its own.
@@ -407,7 +432,7 @@ def analyze_point(corner, temp, vin, vals: dict) -> dict:
         return res
     crossed = "i_trip" in vals
     d = res["dynamic"]
-    d.update(i_trip_a=vals.get("i_trip"), d_trip_v=vals.get("d_trip"))
+    d.update(i_trip_a=vals.get("i_trip"), d_trip_v=vals.get("d_trip"), current_probe=probe)
     for k, slope in RAMPS.items():
         r = {"slope_a_per_us": slope / 1e6}
         tx, toc, ts = vals.get(f"{k}_tx") if crossed else None, vals.get(f"{k}_toc"), vals.get(f"{k}_ts")
@@ -496,7 +521,7 @@ def analyze_mc(log: str) -> list[dict]:
     vals = values(log)
     draws, k = [], 0
     while f"isns__{k}" in vals:
-        d = {n: vals.get(f"{n}__{k}") for n in ("isns", "vsd", "im", "swt")}
+        d = {n: vals.get(f"{n}__{k}") for n in ("isns", "vsd", "im", "swt", "itrip")}
         if d["swt"] is not None:
             draws.append(d)
         k += 1
@@ -504,19 +529,23 @@ def analyze_mc(log: str) -> list[dict]:
 
 
 def mc_stats(draws: list[dict], vin: float) -> dict:
-    rm = [0.2 / abs(d["im"]) for d in draws]
-    vsd = [d["vsd"] for d in draws]
-    vos = [(vin - d["swt"]) - d["vsd"] for d in draws]
-    trip = [(vin - d["swt"]) / r for d, r in zip(draws, rm)]
-    ratio = [d["vsd"] / d["isns"] / r for d, r in zip(draws, rm)]
-
     def cv(x):
         return statistics.stdev(x) / statistics.mean(x)
 
-    return {"n": len(draws), "trip_mean_a": statistics.mean(trip), "trip_sigma_frac": cv(trip),
-            "ratio_sigma_frac": cv(ratio), "ref_mirror_sigma_frac": cv([d["isns"] for d in draws]),
-            "offset_mean_v": statistics.mean(vos), "offset_sigma_v": statistics.stdev(vos),
-            "offset_sigma_frac": statistics.stdev(vos) / statistics.mean(vsd)}
+    trip = [d["itrip"] for d in draws if d.get("itrip") is not None]
+    contributors = [d for d in draws if all(d.get(k) is not None for k in ("im", "vsd", "isns", "swt"))]
+    result = {"n_trip": len(trip), "n": len(contributors)}
+    if len(trip) > 1:
+        result.update(trip_mean_a=statistics.mean(trip), trip_sigma_frac=cv(trip))
+    if len(contributors) > 1:
+        # Legacy logs still have these independent measurements.
+        ratio = [(d["vsd"] / d["isns"]) / (0.2 / abs(d["im"])) for d in contributors]
+        vos = [vin - d["swt"] - d["vsd"] for d in contributors]
+        sigma = statistics.stdev(vos)
+        result.update(ratio_sigma_frac=cv(ratio), ref_mirror_sigma_frac=cv([d["isns"] for d in contributors]),
+                      offset_mean_v=statistics.mean(vos), offset_sigma_v=sigma,
+                      offset_sigma_frac=sigma / statistics.mean(d["vsd"] for d in contributors))
+    return result
 
 
 # ------------------------------------------------------------------ run ---
@@ -541,8 +570,9 @@ def debug(spec: str) -> int:
     def run(name, deck):
         (work / f"{name}.spice").write_text(deck.replace("$PDK_ROOT/sky130A", str(absolute_path(pdk.model_lib).parents[2])))
         p = subprocess.run(["ngspice", "-b", f"{name}.spice"], cwd=work, capture_output=True, text=True)
-        (work / f"{name}.log").write_text(p.stdout + p.stderr)
-        return values(p.stdout + p.stderr)
+        (work / f"{name}.log").write_text(p.stdout)
+        (work / f"{name}.err").write_text(p.stderr)
+        return values(p.stdout)
 
     print(work)
     st = run("point", point_deck(c, t, v, inc, ocp, hb))

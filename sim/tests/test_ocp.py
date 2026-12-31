@@ -8,6 +8,8 @@ import hashlib
 import json
 import os
 import shutil
+import statistics
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -21,6 +23,7 @@ sys.path.insert(0, str(SIM / "ocp"))
 import merge  # noqa: E402
 import ocp_record  # noqa: E402
 import run_ocp  # noqa: E402
+from harness import buck  # noqa: E402
 from harness.report import INCOMPLETE_MARKER  # noqa: E402
 
 FIRST = run_ocp.EXPERIMENT / "corners" / "20261229-134016-b1824ec"
@@ -42,7 +45,8 @@ def scratch_experiment():
 
 def mc_log(draws: int) -> str:
     return "".join(f"m_isns__{k} = {26e-5 + k * 1e-7}\nm_vsd__{k} = {0.2 + k * 1e-4}\n"
-                   f"m_im__{k} = {0.9 + k * 1e-3}\nm_swt__{k} = {3.1 - k * 1e-4}\n" for k in range(draws))
+                   f"m_im__{k} = {0.9 + k * 1e-3}\nm_swt__{k} = {3.1 - k * 1e-4}\n"
+                   f"m_itrip__{k} = {0.95 + k * 0.01}\n" for k in range(draws))
 
 
 def first_workspace(experiment, draws=7):
@@ -54,9 +58,14 @@ def first_workspace(experiment, draws=7):
     for unit, (kind, pid) in merge.unit_ids().items():
         (out / unit).mkdir()
         log = FIRST / "logs" / f"{kind}-{pid}.log.gz"
-        stdout = gzip.decompress(log.read_bytes())
-        if stdout:
-            (out / unit / "stdout.bin").write_bytes(stdout)
+        archived = gzip.decompress(log.read_bytes())
+        if archived:
+            # The finished ngspice stdout in this fixture ends at this
+            # banner. The historical writer padded each stream by one LF.
+            head, banner, tail = archived.partition(b"Note: Simulation executed from .control section \n")
+            assert banner and tail.startswith(b"\n") and tail.endswith(b"\n")
+            (out / unit / "stdout.bin").write_bytes(head + banner)
+            (out / unit / "stderr.bin").write_bytes(tail[1:-1])
     shutil.copytree(FIRST / "frozen", work / "ocp")
     write_mc_request(work, "ocp", merge.CELLS, draws)
     return work
@@ -156,6 +165,91 @@ class OcpBenchTest(unittest.TestCase):
                 self.assertIsNone(row["time_outside_s"])
                 self.assertIsNone(row["time_past_marginal_s"])
 
+    def test_measurements_require_a_terminated_line_and_complete_numeric_tokens(self):
+        self.assertEqual(run_ocp.values("m_low = -2.883248653"), {})
+        self.assertEqual(run_ocp.values("m_low = -2.883248653e\nm_bad = 1.2xyz\n"), {})
+        self.assertEqual(run_ocp.values("m_bad =\n12\nm_bad2 = 12 at=3e\n"), {})
+        self.assertEqual(run_ocp.values("m_max  =  .125 at=  1.0e-6\r\nm_low = -2e-1\n"),
+                         {"max": 0.125, "low": -0.2})
+
+    def test_cut_stdout_cannot_be_completed_by_stderr_or_by_record_replay(self):
+        unit = "pt-tt_27c_3p3v"
+        minimum = "m_s__xo_nrm__xm_nana__vgs__min = -2.883248653"
+        with scratch_experiment() as (tmp, experiment), mock.patch.dict(os.environ, PATH=tmp):
+            work = first_workspace(experiment)
+            folder = work / "ocp-out" / unit
+            original = (folder / "stdout.bin").read_text()
+            head, sep, tail = original.partition(minimum)
+            self.assertTrue(sep and tail.startswith("e-01\n"))
+            interrupt_first(work, unit, head + sep)
+            # Even a newline followed by plausible measurements on stderr
+            # cannot terminate the cut mantissa or contribute an extremum.
+            stderr = b"\n" + minimum.encode() + b"e+01\n\xff"
+            (folder / "stderr.bin").write_bytes(stderr)
+            rid = merge.from_workspaces(str(work), "-", "-")
+            for record in (rid, merge.from_record(rid)):
+                data = read_record(experiment, record)
+                point = find_point(data, unit)
+                self.assertEqual(point["static"]["i_trip_a"], 0.908715)
+                self.assertFalse(any(e["inst"] == "xo_nrm" and e["device"] == "xm_nana" and e["pair"] == "vgs"
+                                     for e in point["excursions"]))
+                log = experiment / "corners" / record / "logs" / ocp_record.log_name(unit)
+                payload = gzip.decompress(log.read_bytes())
+                end = data["log_sources"][unit]["stdout_bytes"]
+                self.assertEqual((payload[:end], payload[end:]), ((head + sep).encode(), stderr))
+
+    def test_missing_passing_stdout_and_changed_known_job_cannot_advance_latest(self):
+        unit = "pt-tt_27c_3p3v"
+        with scratch_experiment() as (tmp, experiment), mock.patch.dict(os.environ, PATH=tmp):
+            work = first_workspace(experiment)
+            path = work / "ocp-out" / unit / "stdout.bin"
+            latest = experiment / "records/LATEST"
+            saved = path.read_bytes()
+            path.unlink()
+            stderr = path.with_name("stderr.bin")
+            stderr.write_bytes(b"diagnostic\n")
+            with self.assertRaisesRegex(ValueError, unit):
+                merge.from_workspaces(str(work), "-", "-")
+            self.assertFalse(latest.exists())
+            path.write_bytes(saved)
+            rid = merge.from_workspaces(str(work), "-", "-")
+            for changed in (b"", b"m_i_trip = 1.01\n"):
+                path.write_bytes(changed)
+                with self.assertRaisesRegex(ValueError, unit):
+                    merge.from_workspaces(str(work), "-", "-")
+                self.assertEqual(latest.read_text().strip(), rid)
+            path.write_bytes(saved)
+            stderr.write_bytes(b"changed\n")
+            with self.assertRaisesRegex(ValueError, unit):
+                merge.from_workspaces(str(work), "-", "-")
+            self.assertEqual(latest.read_text().strip(), rid)
+            stderr.write_bytes(b"diagnostic\n")
+            restored = read_record(experiment, merge.from_workspaces(str(work), "-", "-"))
+            self.assertEqual(find_point(restored, unit)["static"]["i_trip_a"], 0.908715)
+            self.assertEqual(sum(p["static"]["i_trip_a"] is not None for p in restored["points"]), 32)
+
+    def test_original_workspace_recovers_a_legacy_pass_with_only_stderr(self):
+        unit = "pt-tt_27c_3p3v"
+        with scratch_experiment() as (tmp, experiment), mock.patch.dict(os.environ, PATH=tmp):
+            work = first_workspace(experiment)
+            (work / "ocp-out" / unit / "stderr.bin").write_bytes(b"diagnostic\n")
+            rid = merge.from_workspaces(str(work), "-", "-")
+            bundle = experiment / "corners" / rid
+            # The old collector appended a newline to stderr even with no stdout.
+            payload = b"diagnostic\n\n"
+            (bundle / "logs" / ocp_record.log_name(unit)).write_bytes(gzip.compress(payload))
+            data = read_record(experiment, rid)
+            source = data["log_sources"][unit]
+            source.pop("stdout_bytes")
+            source["log_sha256"] = hashlib.sha256(payload).hexdigest()
+            (bundle / "results.json").write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, unit):
+                merge.from_record(rid)
+            self.assertEqual((experiment / "records/LATEST").read_text().strip(), rid)
+            repaired = read_record(experiment, merge.from_workspaces(str(work), "-", "-"))
+            self.assertEqual(find_point(repaired, unit)["static"]["i_trip_a"], 0.908715)
+            self.assertEqual(repaired["supersedes"], rid)
+
     def test_static_retry_cannot_supply_another_runs_missing_calibration(self):
         runs = [{"job": "static", "status": "pass", "log": "m_i_trip = 0.94\n"},
                 {"job": "points", "status": "error", "log": "m_r05_tx = 1e-6\nm_r05_toc = 1.01e-6\n"}]
@@ -185,6 +279,79 @@ class OcpBenchTest(unittest.TestCase):
         self.assertIn("m_i_q_st FIND i(viq)", deck)
         on_probe = [line.split()[0] for line in deck.splitlines() if "vina_st" in line.split()]
         self.assertEqual(on_probe, ["Viq", "Ir_st", "Ib_st", "Xo_st"])
+
+    def test_mismatch_statistics_use_each_dies_measured_crossing(self):
+        deck = run_ocp.mc_deck("ss", 125, 3.3, ("hb", "ocp"), 3, 1005)
+        for k in range(3):
+            self.assertIn(f"Xhb_{k} vin sw hg 0 0 half_bridge", deck.splitlines())
+            self.assertIn(f"meas dc m_itrip__{k} FIND {run_ocp.xhs_id(k)} WHEN v(xo_{k}.raw)=1.65 cross=1", deck)
+        log = mc_log(3)
+        stats = run_ocp.mc_stats(run_ocp.analyze_mc(log), 3.3)
+        self.assertAlmostEqual(stats["trip_mean_a"], 0.96)
+        self.assertAlmostEqual(stats["trip_sigma_frac"], 0.01 / 0.96)
+
+        legacy = "".join(line for line in log.splitlines(keepends=True) if not line.startswith("m_itrip"))
+        draws = run_ocp.analyze_mc(legacy)
+        self.assertEqual(len(draws), 3)
+        self.assertTrue(all(d["itrip"] is None for d in draws))
+        stats = run_ocp.mc_stats(draws, 3.3)
+        self.assertNotIn("trip_mean_a", stats)
+        self.assertEqual((stats["n_trip"], stats["n"]), (0, 3))
+        self.assertIn("ratio_sigma_frac", stats)
+
+    def test_channel_and_source_timings_are_labeled_on_replay(self):
+        unit = "pt-tt_27c_3p3v"
+        with scratch_experiment() as (tmp, experiment), mock.patch.dict(os.environ, PATH=tmp):
+            work = first_workspace(experiment)
+            # Overlay a channel-probe run at a point with measured legacy source timings.
+            log = ("m_xhs_channel_probe = 1\nm_i_trip = 0.91\n"
+                   "m_a20_tx = 1.01e-7\nm_a20_toc = 1.13e-7\n")
+            supplement(work, "static", "new-probe", unit, log, ("half_bridge.spice", "ocp.spice"))
+            merged = merge.from_workspaces(str(work), str(work), "-")
+            for rid in (merged, merge.from_record(merged)):
+                point = find_point(read_record(experiment, rid), unit)
+                runs = [point["dynamic"], *point["additional_dynamic"]]
+                self.assertEqual({d["source_job"]: d["current_probe"] for d in runs},
+                                 {"points": "pmos_source", "static-supplement": "xhs_channel"})
+                summary = (experiment / "records" / f"{rid}.md").read_text()
+                self.assertIn("| XHS channel | pulse 2.0 A | 1 | 12.00 to 12.00", summary)
+                self.assertIn("| PMOS source | pulse 2.0 A | 32 |", summary)
+
+    def test_generated_decks_measure_the_reviewed_ff_pulse_and_ss_mismatch_cell(self):
+        try:
+            pdk, _, _ = buck.resolve_environment()
+        except (buck.SmokeSkip, buck.SmokeRefused) as exc:
+            self.skipTest(f"no pinned ngspice/PDK: {exc}")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copyfile(SIM / "spiceinit", root / ".spiceinit")
+            (root / "half_bridge_mm.spice").write_text(run_ocp.mc_half_bridge())
+            inc = (str(run_ocp.HB_NETLIST), str(run_ocp.OCP_NETLIST))
+
+            def simulate(deck):
+                deck = deck.replace("$PDK_ROOT/sky130A", str(pdk.path))
+                deck = deck.replace("set numdgt=10", "set numdgt=10\nset num_threads=1")
+                (root / "test.spice").write_text(deck)
+                run = subprocess.run(["ngspice", "-b", "test.spice"], cwd=root, capture_output=True,
+                                     text=True, timeout=240, check=False)
+                self.assertEqual(run.returncode, 0, run.stderr[-2000:])
+                return run.stdout
+
+            deck = run_ocp.point_deck("ff", -40, 5.5, inc, *run_ocp.load_netlists())
+            # Reference the terminal-current crossing in the identical transient.
+            deck = deck.replace("\n.endc", "\nmeas tran m_source_tx WHEN i(vhp_a20)=$itrip rise=1 td=0.1u\n.endc")
+            vals = run_ocp.values(simulate(deck))
+            self.assertEqual(vals["xhs_channel_probe"], 1)
+            self.assertAlmostEqual(vals["i_trip"], 0.987961, delta=0.00001)
+            self.assertAlmostEqual(vals["a20_tx"] * 1e9, 101.559, delta=0.01)
+            self.assertGreater(vals["a20_tx"] - vals["source_tx"], 0.04e-9)
+
+            mc = run_ocp.mc_deck("ss", 125, 3.3, ("half_bridge_mm.spice", inc[1]), 12, 1005)
+            draws = run_ocp.analyze_mc(simulate(mc))
+            stats = run_ocp.mc_stats(draws, 3.3)
+            self.assertEqual(stats["n"], 12)
+            self.assertAlmostEqual(stats["trip_mean_a"], 0.90917, delta=0.0001)
+            self.assertAlmostEqual(statistics.stdev(d["itrip"] for d in draws), 0.00938, delta=0.0001)
 
     def test_off_pin_simulator_is_not_publishable(self):
         reports, logs = merge.load_record(FIRST)
@@ -219,7 +386,7 @@ class OcpBenchTest(unittest.TestCase):
         self.assertEqual(len(data["mismatch"]), 9)
         for point in merge.CELLS:
             self.assertEqual(data["log_sources"]["mc-" + run_ocp.point_id(*point)],
-                             {"job": "points", "status": "error", "requested": draws,
+                             {"job": "points", "status": "error", "requested": draws, "stdout_bytes": 0,
                               "log_sha256": hashlib.sha256(b"").hexdigest()})
 
     def test_static_retry_keeps_the_interrupted_logs_dynamic_values(self):
@@ -360,6 +527,7 @@ class OcpBenchTest(unittest.TestCase):
         with scratch_experiment() as (tmp, experiment), mock.patch.dict(os.environ, PATH=tmp):
             work = first_workspace(experiment)
             interrupt_first(work, unit, "m_i_trip = 0.908715\nm_nrm_oc_max = 0.001\n")
+            (work / "ocp-out" / unit / "stderr.bin").unlink()
             supplement(work, "static", "retry", unit, "m_i_trip = 0.94\n", ("half_bridge.spice", "ocp.spice"))
             rid = merge.from_workspaces(str(work), str(work), "-")
             logs = experiment / "corners" / rid / "logs"
@@ -371,8 +539,10 @@ class OcpBenchTest(unittest.TestCase):
             self.assertEqual(meta["job"], "static-supplement")
             for source in (meta, *meta["also_from"]):
                 source.pop("log_sha256")
+                source.pop("stdout_bytes")
             (logs.parent / "results.json").write_text(json.dumps(data))
-            joined = gzip.decompress(other.read_bytes()) + b"\n" + gzip.decompress(primary.read_bytes())
+            # Legacy ingestion added another newline to each stdout stream.
+            joined = gzip.decompress(other.read_bytes()) + b"\n\n" + gzip.decompress(primary.read_bytes()) + b"\n"
             primary.write_bytes(gzip.compress(joined))
             other.unlink()
             with self.assertRaisesRegex(ValueError, "separate log"):
@@ -461,6 +631,7 @@ class OcpBenchTest(unittest.TestCase):
                                                  for n in ("half_bridge_mm.spice", "ocp.spice")})
                 retry = json.loads(json.dumps(reports["all"]))
                 retry["environment"]["remote"]["job_id"] = "retry"
+                retry["units"] = [dict(next(u for u in retry["units"] if u["id"] == unit), status="error")]
                 reports["mismatch"] = retry
             return reports, loaded
 
@@ -469,7 +640,8 @@ class OcpBenchTest(unittest.TestCase):
                 rid = merge.from_record(FIRST.name)
             bundle = experiment / "corners" / rid
             data = json.loads((bundle / "results.json").read_text())
-            reloaded, = merge.load_record(bundle)[1][unit]
+            reloaded, failed = merge.load_record(bundle)[1][unit]
+            self.assertEqual((failed["job"], failed["status"], failed["log"]), ("mismatch", "error", ""))
             # a first job published under run_ocp.py's report name is still found as parent
             (experiment / "corners" / FIRST.name).unlink()
             job = json.loads(gzip.decompress((bundle / "klt-sim-report-all.json.gz").read_bytes()))

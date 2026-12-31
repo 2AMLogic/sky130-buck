@@ -40,11 +40,17 @@ def unit_ids() -> dict[str, tuple[str, str]]:
 FIRST_JOB = ("all", "points")
 
 
-def read_source_logs(bundle: Path, unit: str, sources: list[dict], reports: dict, workspaces: dict) -> list[str]:
+def legacy_payload(streams: dict[str, bytes]) -> bytes:
+    """Reproduce the old text reader's newline conversion and per-stream padding for verification."""
+    return "".join(streams[k].decode(errors="replace").replace("\r\n", "\n").replace("\r", "\n") + "\n"
+                   for k in ("stdout", "stderr") if k in streams).encode()
+
+
+def read_source_logs(bundle: Path, unit: str, sources: list[dict], supplied: dict) -> list[bytes]:
     paths = [bundle / "logs" / ocp_record.log_name(unit, i) for i in range(len(sources))]
-    primary = gzip.decompress(paths[0].read_bytes()).decode()
+    primary = gzip.decompress(paths[0].read_bytes())
     if all(path.is_file() for path in paths[1:]):
-        return [primary, *(gzip.decompress(path.read_bytes()).decode() for path in paths[1:])]
+        return [primary, *(gzip.decompress(path.read_bytes()) for path in paths[1:])]
 
     # Before per-source files, merge.py appended the selected run to the
     # earlier logs with a newline. Arbitrary ngspice output has no delimiter
@@ -52,20 +58,45 @@ def read_source_logs(bundle: Path, unit: str, sources: list[dict], reports: dict
     logs = []
     for source in sources:
         name = source["job"]
-        if name not in reports:
-            raise ValueError(f"{name}: missing report for unit {unit}")
-        archived = reports[name]
-        job = workspaces.get(ocp_record.fleet_id(archived))
-        if job is None or job[1] != archived:
+        if "log_sha256" in source:
+            raise ValueError(f"{bundle.name}: missing archived log for {unit}")
+        if unit not in supplied.get(name, {}):
             raise ValueError(f"{bundle.name}: separate log required for {name}/{unit}; "
                              "supply the original contributing workspaces")
-        row = next((row for row in archived["units"] if row["id"] == unit), None)
-        if row is None:
-            raise ValueError(f"{name}: missing report for unit {unit}")
-        logs.append(r.read_unit_log(job[0], row))
-    if primary != "\n".join([*logs[1:], logs[0]]):
+        logs.append(legacy_payload(supplied[name][unit]))
+    if primary != b"\n".join([*logs[1:], logs[0]]):
         raise ValueError(f"{bundle.name}: original logs disagree with archived {unit}")
     return logs
+
+
+def restore_output(unit: str, source: dict, payload: bytes, streams: dict | None) -> dict:
+    label = f"{source['job']}/{unit}"
+    if "log_sha256" in source and hashlib.sha256(payload).hexdigest() != source["log_sha256"]:
+        raise ValueError(f"{label}: archived log checksum disagrees")
+    if "stdout_bytes" in source:
+        end = source["stdout_bytes"]
+        if type(end) is not int or not 0 <= end <= len(payload):
+            raise ValueError(f"{label}: invalid stdout boundary")
+        saved = {"stdout": payload[:end], "stderr": payload[end:]}
+        if streams is not None and any(data != streams.get(key, b"") for key, data in saved.items()):
+            raise ValueError(f"{label}: workspace streams disagree with archive")
+        return r.source_output(saved)
+
+    # Older writers added a newline even to an unterminated stdout and then
+    # appended stderr. Recover the real boundaries from the original inputs.
+    if streams is not None:
+        if legacy_payload(streams) != payload:
+            # A legacy pass could archive just diagnostics if stdout had
+            # not arrived. Accept its recovered stdout only when the bytes
+            # that were archived match that missing/empty-stdout case.
+            diagnostics = legacy_payload({k: v for k, v in streams.items() if k == "stderr"})
+            if source["status"] != "pass" or payload not in (diagnostics, b"\n" + diagnostics):
+                raise ValueError(f"{label}: workspace streams disagree with legacy archive")
+        return r.source_output(streams)
+    legacy = payload.decode()
+    if source["status"] != "pass" and r.values(legacy):
+        raise ValueError(f"{label}: original workspace required for interrupted legacy output")
+    return {"log": legacy}
 
 
 def load_record(bundle: Path, workspaces: dict | None = None) -> tuple[dict, dict]:
@@ -82,6 +113,14 @@ def load_record(bundle: Path, workspaces: dict | None = None) -> tuple[dict, dic
     for job, env in results["environments"].items():
         if job not in reports or ocp_record.fleet_id(reports[job]) != env["job_id"]:
             raise ValueError(f"{bundle.name}: missing or mismatched fleet report for {job}")
+
+    supplied = {}
+    for job, report in reports.items():
+        original = (workspaces or {}).get(ocp_record.fleet_id(report))
+        if original is not None:
+            if original[0]["units"] != report["units"]:
+                raise ValueError(f"{job}: conflicting unit reports")
+            supplied[job] = original[1]
 
     sources = results.get("log_sources")
     requested = {"mc-" + r.point_id(m["corner"], m["temp"], m["vin"]): m["requested"]
@@ -102,12 +141,11 @@ def load_record(bundle: Path, workspaces: dict | None = None) -> tuple[dict, dic
             primary = dict(sources[unit])
         additional = primary.pop("also_from", [])
         descriptors = [primary, *additional]
-        streams = read_source_logs(bundle, unit, descriptors, reports, workspaces or {})
+        payloads = read_source_logs(bundle, unit, descriptors, supplied)
         runs = []
-        for source, stream in zip(descriptors, streams):
-            if "log_sha256" in source and hashlib.sha256(stream.encode()).hexdigest() != source["log_sha256"]:
-                raise ValueError(f"{bundle.name}: log checksum disagrees for {source['job']}/{unit}")
-            runs.append({**source, "log": stream})
+        for source, payload in zip(descriptors, payloads):
+            streams = supplied.get(source["job"], {}).get(unit)
+            runs.append({**source, **restore_output(unit, source, payload, streams)})
         if unit in requested:
             runs[0].setdefault("requested", requested[unit])
         logs[unit] = runs
@@ -117,23 +155,20 @@ def load_record(bundle: Path, workspaces: dict | None = None) -> tuple[dict, dic
 def usefulness(unit: str, entry: dict) -> tuple:
     """Rank of one job's result for a unit; an empty failed retry ranks lowest."""
     vals = r.values(entry["log"])
-    measured = len(r.analyze_mc(entry["log"])) if unit.startswith("mc-") else int("i_trip" in vals)
+    measured = (sum(d["itrip"] is not None for d in r.analyze_mc(entry["log"]))
+                if unit.startswith("mc-") else int("i_trip" in vals))
     enough = measured > (1 if unit.startswith("mc-") else 0)
     return enough, entry["status"] == "pass", measured, len(vals)
 
 
 def adopt(logs: dict, extra: dict) -> None:
-    """Select the primary result. Keep other measured point runs intact so
-    their independent calibrations and stress screens can be analyzed."""
+    """Select the primary result and retain each source for verification on retry."""
     for unit, entry in extra.items():
         previous = logs.get(unit, [])
         if not previous or usefulness(unit, entry) >= usefulness(unit, previous[0]):
-            ranked = [entry, *previous]
+            logs[unit] = [entry, *previous]
         else:
-            ranked = [*previous, entry]
-        logs[unit] = ranked[:1]
-        if unit.startswith("pt-"):
-            logs[unit].extend(source for source in ranked[1:] if r.values(source["log"]))
+            previous.append(entry)
 
 
 def published(job_id: str) -> str | None:
@@ -202,10 +237,22 @@ def requested_draws(work: Path, tag: str) -> int:
 def from_workspaces(first: str, static: str, mc: str) -> str:
     first_work = Path(first)
     inputs = {}
+    workspaces = {}
     for path, tag, role in ((first, "ocp", "points"), (static, "static", "static-supplement"), (mc, "mc", "mismatch")):
         if path != "-":
             out = Path(path) / f"{tag}-out"
-            inputs[role] = (out, json.loads((out / "report.json").read_text()))
+            report = json.loads((out / "report.json").read_text())
+            unexpected = {row["id"] for row in report["units"]} - unit_ids().keys()
+            if unexpected:
+                raise ValueError(f"{role}: unexpected units {sorted(unexpected)}")
+            streams = {row["id"]: r.read_unit_streams(out, row) for row in report["units"]}
+            job_id = ocp_record.fleet_id(report)
+            if job_id in workspaces:
+                if workspaces[job_id] != (report, streams):
+                    raise ValueError(f"fleet job {job_id} has conflicting workspaces")
+                continue
+            workspaces[job_id] = (report, streams)
+            inputs[role] = (out, report, streams)
     parent = published(ocp_record.fleet_id(inputs["points"][1]))
     commands = ["python3 sim/ocp/run_ocp.py"]
     if parent is None:
@@ -216,30 +263,32 @@ def from_workspaces(first: str, static: str, mc: str) -> str:
     else:
         bundle = r.EXPERIMENT / "corners" / parent
         prior = json.loads((bundle / "results.json").read_text())
-        workspaces = {ocp_record.fleet_id(report): (out, report) for out, report in inputs.values()}
         reports, logs = load_record(bundle, workspaces)
         files = {n: (bundle / "frozen" / n).read_text() for n in NETLISTS}
         planted = bundle / "planted-prediction.json"
         commands = [*prior.get("commands", commands), f"# extend record {parent}"]
 
-    known = {ocp_record.fleet_id(report): report for report in reports.values()}
-    for role, (out, report) in inputs.items():
+    known = {ocp_record.fleet_id(report): name for name, report in reports.items()}
+    for role, (out, report, streams) in inputs.items():
         job_id = ocp_record.fleet_id(report)
         if job_id in known:
-            if report["units"] != known[job_id]["units"]:
-                raise ValueError(f"fleet job {job_id} has conflicting unit reports")
-            continue
-        name = role
-        suffix = 1
-        while name in reports:
-            suffix += 1
-            name = f"{role}-{suffix}"
-        reports[name] = known[job_id] = report
-        unexpected = {row["id"] for row in report["units"]} - unit_ids().keys()
-        if unexpected:
-            raise ValueError(f"{name}: unexpected units {sorted(unexpected)}")
-        extra = {row["id"]: {"status": row["status"], "job": name, "log": r.read_unit_log(out, row)}
-                 for row in report["units"]}
+            name = known[job_id]
+            # load_record already verified retained streams. Older records
+            # discarded losing retries, so import any previously omitted units.
+            rows = [row for row in report["units"]
+                    if not any(entry["job"] == name for entry in logs.get(row["id"], []))]
+            if not rows:
+                continue
+        else:
+            name = role
+            suffix = 1
+            while name in reports:
+                suffix += 1
+                name = f"{role}-{suffix}"
+            reports[name] = report
+            rows = report["units"]
+        extra = {row["id"]: {"status": row["status"], "job": name, **r.source_output(streams[row["id"]])}
+                 for row in rows}
         tag = out.name.removesuffix("-out")
         if role in ("points", "mismatch"):
             draws = requested_draws(out.parent, tag)

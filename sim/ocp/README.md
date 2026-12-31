@@ -14,6 +14,25 @@ The bench is standalone, not the spec §0.4 `OCP` method: it has no settled
 converter, series inductor, inductor peak, latch or driver. A record is a
 characterization and **not an `OCP` grade**.
 
+## Current measurements
+
+The static calibration, transfer, ramp and pulse timing in new point decks
+use the XHS model's channel current, signed positive from VIN to SW. The
+timer starts when that current crosses the same run's static calibration
+and stops when `OC` crosses VIN/2.
+
+The 32 measured points in [record 20261229-224900-74f25fc](records/20261229-224900-74f25fc.md)
+used the PMOS **source-terminal current** for both calibration and timing.
+Their 13.4–63.3 ns pulse delays and 7.3–16.5 ns ramp delays start at the
+source-current crossing. Source current includes gate-edge charging. Those
+logs contain no XHS channel-current crossing. Replays label the timing probe
+in the table and in each run's `current_probe` field.
+
+For mismatch draws, SW drives both the comparator input and the main drain.
+The mean and sample deviation use each die's DC channel current (the draw's
+`itrip` in amperes) sampled at its own `RAW` crossing of VIN/2. The 0.2 V
+VSD current sample is used for the on-resistance ratio.
+
 ## When a job hits the fleet's ceiling
 
 The combined point deck (ramp, dynamic cases and about 1700 stress
@@ -43,11 +62,18 @@ establish a limit crossing with a single extremum. Missing values appear as
 `null` in JSON and `--` in the table.
 
 In `log_sources`, the primary source uses the original unit log filename.
-Additional point runs in `also_from` have their own `.1.log.gz`, `.2.log.gz`,
-… files in list order. Each source records the digest of its log.
-Reprocessing an older combined log requires the original contributing
-workspaces so the writer can verify the individual streams against the
-archived bytes.
+Additional runs in `also_from` have their own `.1.log.gz`, `.2.log.gz`,
+… files in list order. New workspace records store the original stdout
+followed by stderr and record the stdout byte count and the digest of the
+whole log. Only newline-terminated stdout measurements enter the tables.
+Passing units require stdout with measurements. Interrupted units may have
+empty output.
+
+Reopening a known job checks its supplied streams against the archive. If a
+legacy record captured only diagnostics for a passing unit, supplying the
+original workspace can restore its missing stdout in a superseding record.
+Legacy logs that combined several runs or padded an interrupted stream
+require the original workspaces to verify the boundaries.
 
 A future full run should
 put the static and dynamic parts in separate units, set `num_threads=1`, and

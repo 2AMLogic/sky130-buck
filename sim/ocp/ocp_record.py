@@ -16,6 +16,9 @@ from harness.report import finalize_bundle
 import run_ocp as r
 
 
+PROBE_NAMES = {"xhs_channel": "XHS channel", "pmos_source": "PMOS source", None: "--"}
+
+
 def _sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
@@ -117,7 +120,11 @@ def check_sources(reports: dict, logs: dict, pins: dict, files: dict) -> None:
                 raise ValueError(f"{name}: missing report for unit {unit}")
             if source["status"] != row["status"]:
                 raise ValueError(f"{name}: status disagrees with report for {unit}")
-            if not r.values(source["log"]):
+            measurements = r.values(source["log"])
+            measurements.pop("xhs_channel_probe", None)
+            if not measurements:
+                if source["status"] == "pass":
+                    raise ValueError(f"{name}/{unit}: no complete measurements in passing unit stdout")
                 continue
             bridge = "half_bridge_mm.spice" if unit.startswith("mc-") else "half_bridge.spice"
             ocp = "ocp_planted.spice" if unit.startswith("plant-") else "ocp.spice"
@@ -142,6 +149,8 @@ def point_result(p, sources: list[dict], flavors: dict) -> dict:
     excursions = []
     for source in sources:
         vals = r.values(source["log"])
+        if runs and not vals:
+            continue
         run = r.analyze_point(*p, vals)
         run["static"]["source_job"] = source["job"]
         if source["status"] != "pass" and run["static"]["i_trip_a"] is None:
@@ -175,8 +184,7 @@ def write(record_id, bundle, git, pins, grid, cells, logs, reports, files,
         draws = r.analyze_mc(log["log"])
         entry = {"corner": p[0], "temp": p[1], "vin": p[2], "unit_status": log["status"],
                  "source_job": log["job"], "requested": log["requested"], "draws": draws}
-        if len(draws) > 1:
-            entry.update(r.mc_stats(draws, p[2]))
+        entry.update(r.mc_stats(draws, p[2]))
         mc.append(entry)
 
     planted = []
@@ -210,9 +218,13 @@ def write(record_id, bundle, git, pins, grid, cells, logs, reports, files,
         sources = []
         for index, source in enumerate(runs):
             path = logs_dir / log_name(unit, index)
-            path.write_bytes(gzip.compress(source["log"].encode(), mtime=0))
             descriptor = {k: source[k] for k in ("job", "status", "requested") if k in source}
-            descriptor["log_sha256"] = _sha(source["log"])
+            payload = source["log"].encode(errors="surrogateescape")
+            if "stderr" in source:
+                descriptor["stdout_bytes"] = len(payload)
+                payload += source["stderr"].encode(errors="surrogateescape")
+            descriptor["log_sha256"] = hashlib.sha256(payload).hexdigest()
+            path.write_bytes(gzip.compress(payload, mtime=0))
             sources.append(descriptor)
         log_sources[unit] = sources[0]
         if sources[1:]:
@@ -265,7 +277,8 @@ def render(d: dict, flavors: dict) -> str:
         "",
         "This is a standalone schematic bench. It does **not** apply the full spec §0.4 `OCP` method (no settled "
         "converter, no series-inductor current or §0.2 bias inductor, no inductor peak, no latch or gate driver), "
-        "so it is **not an `OCP` grade**. Trip currents are main PMOS source current.",
+        "so it is **not an `OCP` grade**. The current-probe column identifies the measurement from each run. "
+        "XHS channel current is positive from VIN to SW. Legacy PMOS source current includes gate-edge charging.",
         "",
         f"**Completeness**: {done} of {len(pts)} points have a passing primary run; {with_dyn} have dynamic "
         f"measurements (delay, blanking, false trip, above-trip pulses; a partial log supplies only some); "
@@ -317,14 +330,14 @@ def render(d: dict, flavors: dict) -> str:
             f"- VSD main − VSD sense finger at the trip: {_rng([s.get('vsd_mismatch_v') for s in st], 1e3, 2)} mV "
             f"on a main VSD of {_rng([s.get('vsd_main_v') for s in st], 1e3, 0)} mV",
             "",
-            "| corner | T °C | VIN | I_trip A | window | VSD main mV | VSD finger mV | d_trip mV |",
-            "|---|---|---|---|---|---|---|---|"]
+            "| corner | T °C | VIN | current probe | I_trip A | window | VSD main mV | VSD finger mV | d_trip mV |",
+            "|---|---|---|---|---|---|---|---|---|"]
     for p in pts:
         s = p["static"]
         i = s["i_trip_a"]
         verdict = "UNEXCITED: " + s.get("unexcited", "") if i is None else (
             "below" if i < lo else "above" if i > hi else "inside")
-        out.append(f"| {p['corner']} | {p['temp']:.0f} | {p['vin']} | {_f(i)} | {verdict} | "
+        out.append(f"| {p['corner']} | {p['temp']:.0f} | {p['vin']} | {PROBE_NAMES[s['current_probe']]} | {_f(i)} | {verdict} | "
                    f"{_f(s.get('vsd_main_v'), 1e3, 1)} | {_f(s.get('vsd_sense_v'), 1e3, 1)} | "
                    f"{_f(s.get('d_trip_v'), 1e3, 2)} |")
 
@@ -343,26 +356,29 @@ def render(d: dict, flavors: dict) -> str:
 
     out += ["", "## Delay, crossing to turn-off command", "",
             "The trip table uses the primary static run for each point. "
-            "Origin: main PMOS current crossing the static trip current measured in the same run. "
+            "Timing starts when the indicated current probe crosses its own run's static trip current. "
             "Each dynamic result names its source job and calibration in `results.json`. End: `OC` crossing VIN/2. "
             "\"Left\" is 50 ns minus this delay, for latch, level shift, driver and time to the inductor peak. "
             "A negative delay means `OC` led the static level.", "",
-            "| slope A/µs or pulse | measured runs | delay ns | left of 50 ns (worst to best) | "
-            "sense differential crossing after origin ns | main current at OC A |", "|---|---|---|---|---|---|"]
+            "| current probe | slope A/µs or pulse | measured runs | delay ns | left of 50 ns (worst to best) | "
+            "sense differential crossing after origin ns | main current at OC A |", "|---|---|---|---|---|---|---|"]
     dynamic_runs = [(p, d) for p in pts if p["dynamic"]
                     for d in (p["dynamic"], *p.get("additional_dynamic", []))]
     dyn = [d for _, d in dynamic_runs]
-    for k, slope in r.RAMPS.items():
-        rows = [x[k] for x in dyn]
-        n = sum(x["delay_s"] is not None for x in rows)
-        out.append(f"| {slope / 1e6} | {n} | {_rng([x['delay_s'] for x in rows], 1e9, 2)} | "
-                   f"{_rng([x['left_of_50ns_s'] for x in rows], 1e9, 2)} | "
-                   f"{_rng([x['sense_cross_after_origin_s'] for x in rows], 1e9, 2)} | "
-                   f"{_rng([x['i_at_oc_a'] for x in rows])} |")
-    for k, amps in r.ABOVE.items():
-        delays = [x[k]["oc_from_crossing_s"] for x in dyn]
-        out.append(f"| pulse {amps} A | {sum(x is not None for x in delays)} | {_rng(delays, 1e9, 2)} | "
-                   f"{_rng([None if x is None else 50e-9 - x for x in delays], 1e9, 2)} | -- | -- |")
+    for probe in sorted({x["current_probe"] for x in dyn}):
+        label = PROBE_NAMES[probe]
+        group = [x for x in dyn if x["current_probe"] == probe]
+        for k, slope in r.RAMPS.items():
+            rows = [x[k] for x in group]
+            n = sum(x["delay_s"] is not None for x in rows)
+            out.append(f"| {label} | {slope / 1e6} | {n} | {_rng([x['delay_s'] for x in rows], 1e9, 2)} | "
+                       f"{_rng([x['left_of_50ns_s'] for x in rows], 1e9, 2)} | "
+                       f"{_rng([x['sense_cross_after_origin_s'] for x in rows], 1e9, 2)} | "
+                       f"{_rng([x['i_at_oc_a'] for x in rows])} |")
+        for k, amps in r.ABOVE.items():
+            delays = [x[k]["oc_from_crossing_s"] for x in group]
+            out.append(f"| {label} | pulse {amps} A | {sum(x is not None for x in delays)} | {_rng(delays, 1e9, 2)} | "
+                       f"{_rng([None if x is None else 50e-9 - x for x in delays], 1e9, 2)} | -- | -- |")
     over50 = [x[k]["oc_from_crossing_s"] for x in dyn for k in r.ABOVE
               if (x[k]["oc_from_crossing_s"] or 0) > 50e-9]
     out += ["", "Pulse rows cross the static trip current **during blanking**, so their delay includes the rest "
@@ -432,22 +448,21 @@ def render(d: dict, flavors: dict) -> str:
             f"{'/'.join(str(n) for n in sorted({m['requested'] for m in d['mismatch']}))} dies requested per cell, VIN {r.MC_VIN} V. Each die has its own "
             "draw for every device; the three columns come from the same dies. The committed half bridge gives "
             "the main device `m=300` without `mult`, so the draw used a scratch copy with `mult=300` (area of "
-            "all units). DC only: no layout gradient, metal resistance or thermal term.", "",
-            "| cell | dies | trip mean A | total σ % | sense/main Ron ratio σ % | reference mirror current σ % | "
+            "all units). The DC sweep drives SW and the main drain together. Each die's trip current is "
+            "sampled where its RAW output crosses VIN/2. The fixed 0.2 V VSD sample contributes only to "
+            "the on-resistance ratio. Legacy draws without a sampled trip current supply no trip statistics. "
+            "DC only: no layout gradient, metal resistance or thermal term.", "",
+            "| cell | dies (trip / contributors / requested) | trip mean A | total σ % | sense/main Ron ratio σ % | reference mirror current σ % | "
             "comparator+switch offset mean / σ mV | offset σ % of trip |", "|---|---|---|---|---|---|---|---|"]
     for m in d["mismatch"]:
-        if "trip_mean_a" not in m:
-            out.append(f"| {m['corner']} {m['temp']:.0f} | {len(m['draws'])} | no result ({m['unit_status']}) "
-                       "| | | | | |")
-            continue
-        out.append(f"| {m['corner']} {m['temp']:.0f} °C | {m['n']} of {m['requested']} | {m['trip_mean_a']:.3f} | "
-                   f"{m['trip_sigma_frac'] * 100:.2f} | {m['ratio_sigma_frac'] * 100:.2f} | "
-                   f"{m['ref_mirror_sigma_frac'] * 100:.2f} | {m['offset_mean_v'] * 1e3:.2f} / "
-                   f"{m['offset_sigma_v'] * 1e3:.2f} | {m['offset_sigma_frac'] * 100:.2f} |")
-    if not any("trip_mean_a" in m for m in d["mismatch"]):
-        out += ["", "**No mismatch cell produced a result, so ratio/VSD match and comparator offset spread are not "
-                "quantified.** What this run does measure is the systematic (nominal-device) part: the sense "
-                "differential at the trip in the trip table, which moves with VIN."]
+        out.append(f"| {m['corner']} {m['temp']:.0f} °C | {m['n_trip']} / {m['n']} / {m['requested']} | "
+                   f"{_f(m.get('trip_mean_a'))} | {_f(m.get('trip_sigma_frac'), 100, 2)} | "
+                   f"{_f(m.get('ratio_sigma_frac'), 100, 2)} | {_f(m.get('ref_mirror_sigma_frac'), 100, 2)} | "
+                   f"{_f(m.get('offset_mean_v'), 1e3, 2)} / {_f(m.get('offset_sigma_v'), 1e3, 2)} | "
+                   f"{_f(m.get('offset_sigma_frac'), 100, 2)} |")
+    if not any("ratio_sigma_frac" in m for m in d["mismatch"]):
+        out += ["", "Ratio and offset spread require at least two complete sets of contributor measurements "
+                "in a cell. The static trip table gives the nominal-device sense differential across VIN."]
     out += ["", f"Reference: **assumed** ±{r.IREF_TOL * 100:.0f} % on the trip reference input moves the trip by "
             "about the same fraction (trip current follows the sense branch current, 10·IREF plus the comparator "
             "leg's bias). It is an assumption, not a measurement. Process, temperature and VIN dependence is the "
