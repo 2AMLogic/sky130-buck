@@ -1,0 +1,627 @@
+#!/usr/bin/env python3
+"""High-side current-limit characterization (issue #44). See sim/ocp/README.md.
+
+Every simulation is a ``klt sim`` ``decks`` request (the Spot batch fleet);
+``--debug CORNER`` composes one point's decks and runs them with a local
+``ngspice`` instead, writing no evidence.
+
+    python3 sim/ocp/run_ocp.py                 # record run (fleet)
+    python3 sim/ocp/run_ocp.py --debug tt,27,3.3
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import hashlib
+import json
+import math
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+SIM_DIR = Path(__file__).resolve().parents[1]
+REPO = SIM_DIR.parent
+sys.path.insert(0, str(SIM_DIR))
+
+from harness import powerstage  # noqa: E402
+from harness import toolchain as toolchain_mod  # noqa: E402
+from harness.pdk import find_pdk  # noqa: E402
+from harness.report import finalize_bundle, git_provenance, mark_incomplete, reserve_record_id  # noqa: E402
+from harness.runner import absolute_path, parse_measurements  # noqa: E402
+
+EXPERIMENT = SIM_DIR / "ocp"
+OCP_NETLIST = REPO / "design" / "ocp" / "ocp.spice"
+HB_NETLIST = REPO / "design" / "half_bridge" / "half_bridge.spice"
+LIB_REL = "libs.tech/combined/sky130.lib.spice"
+
+PROCESS = ("tt", "ss", "ff", "sf", "fs")
+TEMPS = (-40.0, 27.0, 125.0)
+VINS = (3.0, 3.3, 5.0, 5.5)
+MC_CORNERS = ("tt", "ss", "ff")
+MC_VIN = 3.3
+PLANT_POINTS = (("tt", 27.0, 3.3), ("ss", 125.0, 3.0), ("ff", -40.0, 5.5))
+
+#: Assumed external references (ideal sources in the bench).
+IREF_A = 26e-6          # trip reference input, mirrored 1:10 on die
+IBIAS_A = 10e-6         # comparator bias input, mirrored 1:4 on die
+IREF_TOL = 0.10         # assumed, not measured
+WINDOW_A = (0.55, 1.4)  # spec OCP row (Proposed)
+RATED_PEAK_A = 0.478    # DR-0001 4.2 worst predicted peak
+SLOPE_STATIC = 1e4      # 10 mA/us, spec 0.4
+RAMPS = {"r05": 0.5e6, "r20": 2.0e6, "r53": 5.3e6}
+ABOVE = {"a15": 1.5, "a20": 2.0}
+TRANSFER_A = (0.25, 0.478, 0.55, 0.9, 1.4)
+#: Spec 0.6 signed windows (V), drawn terminals.
+WINDOWS = {
+    "pfet_g5v0d10v5": {"vds": (-11.0, 0.0), "vgs": (-5.5, 0.0), "vbs": (0.0, 5.5)},
+    "nfet_g5v0d10v5": {"vds": (0.0, 11.0), "vgs": (0.0, 5.5), "vbs": (-5.5, 0.0)},
+}
+#: Float round-off only; spec 0.6 limits are otherwise compared as written.
+ROUNDOFF_V = 1e-9
+#: Allowance built into the ``__tout`` duration of record 20261229-134016-b1824ec
+#: and earlier logs. Excursions within it are flagged, not dropped.
+MARGINAL_V = 0.01
+SW_WINDOW = (-1.0, 6.5)
+NGSPICE_INIT = powerstage.NGSPICE_INIT
+MID = "sky130_fd_pr__"
+
+
+# ------------------------------------------------------------- netlists ---
+
+def parse_subckt(text: str) -> tuple[list[str], list[dict]]:
+    """Ports and MOS instances (drawn D G S B) of a committed netlist."""
+    ports, devices = [], []
+    for line in text.splitlines():
+        tok = line.split()
+        if not tok:
+            continue
+        if tok[0] == ".subckt":
+            ports = tok[2:]
+        elif tok[0][0] in "Xx":
+            model = next(t for t in tok if t.startswith(MID))
+            flavor = model[len(MID):]
+            if flavor.endswith("_01v8"):
+                raise SystemExit(f"{tok[0]}: 1.8 V device in a high-voltage netlist")
+            if flavor in WINDOWS:
+                devices.append({"name": tok[0], "flavor": flavor, "nodes": tok[1:5]})
+            elif not flavor.startswith("cap_mim"):
+                raise SystemExit(f"{tok[0]}: unexpected model {model}")
+    return ports, devices
+
+
+def stress_cards(inst: str, ports: list[str], devices: list[dict], nets: dict[str, str]) -> list[str]:
+    """Signed min, max and out-of-window time of every device terminal pair."""
+    def node(n: str) -> str:
+        return nets[n] if n in ports else f"{inst}.{n.lower()}"
+
+    def volt(n: str) -> str:
+        net = node(n)
+        return "0" if net == "0" else f"v({net})"
+
+    cards = []
+    for dev in devices:
+        d, g, s, b = dev["nodes"]
+        for pair, (hi, lo) in (("vds", (d, s)), ("vgs", (g, s)), ("vbs", (b, s))):
+            key = f"s__{inst}__{dev['name'].lower()}__{pair}"
+            low, high = WINDOWS[dev["flavor"]][pair]
+            cards += [
+                f"let w = time*0 + {volt(hi)} - {volt(lo)}",
+                f"let m_{key}__min = minimum(w)",
+                f"let m_{key}__max = maximum(w)",
+                f"let o = (w gt {high + ROUNDOFF_V}) + (w lt {low - ROUNDOFF_V})",
+                "let q = integ(o)",
+                f"let m_{key}__tlim = q[length(q)-1]",
+                f"print m_{key}__min m_{key}__max m_{key}__tlim",
+            ]
+    return cards
+
+
+# ---------------------------------------------------------------- decks ---
+
+def header(title: str, corner: str, temp: float, vin: float, includes: tuple[str, str]) -> list[str]:
+    return [
+        f"* {title} -- generated by sim/ocp/run_ocp.py, do not edit",
+        f'.lib "$PDK_ROOT/sky130A/{LIB_REL}" {corner}',
+        f'.include "{includes[0]}"',
+        f'.include "{includes[1]}"',
+        f".temp {temp}",
+        f".param vin={vin}",
+        ".param von={vin-min(vin,5.0)}",
+        ".model dfw d(is=1e-12 n=1 rs=0.01)",
+        "Vvin vin 0 {vin}",
+        "Vsg sgon 0 {von}",
+        ".options method=gear",
+    ]
+
+
+def instance(k: str, hg_pwl: str, load_pwl: str, supply: str = "vin") -> list[str]:
+    """One main half bridge (LS off) with its own sense/comparator. ``supply``
+    feeds the sense/comparator and its references."""
+    return [
+        f"Vhp_{k} vin vinm_{k} 0",
+        f"Vhg_{k} hg_{k} 0 {hg_pwl}",
+        f"Xhb_{k} vinm_{k} sw_{k} hg_{k} 0 0 half_bridge",
+        f"Ir_{k} {supply} iref_{k} {IREF_A}",
+        f"Ib_{k} {supply} ibias_{k} {IBIAS_A}",
+        f"Xo_{k} {supply} sw_{k} hg_{k} sgon iref_{k} ibias_{k} oc_{k} 0 ocp",
+        f"Dfw_{k} 0 sw_{k} dfw",
+        f"Iload_{k} sw_{k} 0 {load_pwl}",
+    ]
+
+
+def hg(intervals: list[tuple[float, float | None]], edge: float = 5e-9) -> str:
+    pts = ["0 {vin}"]
+    for on, off in intervals:
+        pts.append(f"{on:.6g} {{vin}} {on + edge:.6g} {{von}}")
+        if off is not None:
+            pts.append(f"{off:.6g} {{von}} {off + edge:.6g} {{vin}}")
+    return "PWL(" + " ".join(pts) + ")"
+
+
+def nets_for(k: str) -> dict[str, str]:
+    return {"VIN": "vin", "SW": f"sw_{k}", "HG": f"hg_{k}", "SGON": "sgon", "IREF": f"iref_{k}",
+            "IBIAS": f"ibias_{k}", "OC": f"oc_{k}", "VGND": "0"}
+
+
+def stress_all(k: str, ocp, hb) -> list[str]:
+    cards = stress_cards(f"xo_{k}", ocp[0], ocp[1], nets_for(k))
+    hb_nets = {"VIN": "vin", "SW": f"sw_{k}", "HG": f"hg_{k}", "LG": "0", "VGND": "0"}
+    cards += stress_cards(f"xhb_{k}", hb[0], hb[1], hb_nets)
+    cards += [f"let m_s__{k}__swmin = minimum(v(sw_{k}))", f"let m_s__{k}__swmax = maximum(v(sw_{k}))",
+              f"print m_s__{k}__swmin m_s__{k}__swmax"]
+    return cards
+
+
+def probe_lets(k: str) -> list[str]:
+    return [
+        f"let im_{k} = i(vhp_{k})",
+        f"let d_{k} = v(xo_{k}.sws) - v(xo_{k}.sns)",
+        f"let vm_{k} = v(vin) - v(sw_{k})",
+        f"let vs_{k} = v(vin) - v(xo_{k}.sd)",
+    ]
+
+
+def meas(name: str, what: str) -> list[str]:
+    return [f"meas tran {name} {what}"]
+
+
+def point_deck(corner, temp, vin, includes, ocp, hb, dynamic: bool = True) -> str:
+    """One PVT point. First the spec 0.4 slope ramp (static trip point and
+    sense transfer); then, in the same ngspice run, fast ramps, rated-load
+    switching edges and pulses starting above trip, using that trip current."""
+    k = "st"
+    t0, i0, i1 = 2e-6, 0.2, 2.0
+    t1 = t0 + (i1 - i0) / SLOPE_STATIC
+    lines = header("trip point", corner, temp, vin, includes)
+    # Dedicated 0 V probe: standing current of this fixture only, not of the
+    # loaded dynamic copies that share VIN.
+    lines.append("Viq vin vina_st 0")
+    lines += instance(k, hg([(1e-6, None)]), f"PWL(0 {i0} {t0} {i0} {t1:.6g} {i1})", supply="vina_st")
+    if dynamic:
+        lines += dyn_circuit()
+    lines += [".control", "set numdgt=10", f"tran 50n {t1:.6g} 0 50n"] + probe_lets(k)
+    half = vin / 2
+    cross = f"WHEN v(xo_{k}.raw)={half} rise=1 td=1.5u"
+    lines += meas("m_t_trip", cross)
+    for name, vec in (("m_i_trip", f"im_{k}"), ("m_d_trip", f"d_{k}"), ("m_vm_trip", f"vm_{k}"),
+                      ("m_vs_trip", f"vs_{k}")):
+        lines += meas(name, f"FIND {vec} {cross}")
+    lines += meas("m_t_oc", f"WHEN v(oc_{k})={half} rise=1 td=1.5u")
+    for n, amps in enumerate(TRANSFER_A):
+        for name, vec in (("d", f"d_{k}"), ("vm", f"vm_{k}"), ("vs", f"vs_{k}")):
+            lines += meas(f"m_tf{n}_{name}", f"FIND {vec} WHEN im_{k}={amps} rise=1 td=1.5u")
+    lines += [f"let m_raw_start = v(xo_{k}.raw)[length(v(xo_{k}.raw))-1]",
+              f"meas tran m_oc_start FIND v(oc_{k}) AT=1.9u",
+              f"meas tran m_blank_t WHEN v(xo_{k}.blankok)={half} rise=1 td=0.9u",
+              "meas tran m_i_q_st FIND i(viq) AT=0.9u",
+              "print m_raw_start"]
+    if dynamic:
+        lines += stress_all(k, ocp, hb)
+        lines += dyn_control(vin, ocp, hb)
+    lines += [".endc", ".end", ""]
+    return "\n".join(lines)
+
+
+def dyn_circuit() -> list[str]:
+    """Instances of the fast ramps, rated-load pulses and above-trip pulses."""
+    lines: list[str] = []
+    for k, slope in RAMPS.items():
+        t0, i0, i1 = 0.3e-6, 0.45, 2.0
+        t1 = t0 + (i1 - i0) / slope
+        lines += instance(k, hg([(0.1e-6, None)]), f"PWL(0 {i0} {t0} {i0} {t1:.6g} {i1})")
+    lines += instance("nrm", hg([(0.1e-6, 0.35e-6), (0.6e-6, 0.85e-6)]), f"{RATED_PEAK_A}")
+    for k, amps in ABOVE.items():
+        lines += instance(k, hg([(0.1e-6, 1.0e-6)]), f"{amps}")
+    return lines
+
+
+def dyn_control(vin, ocp, hb) -> list[str]:
+    lines: list[str] = []
+    half = vin / 2
+    stop = 0.3e-6 + (2.0 - 0.45) / min(RAMPS.values()) + 0.05e-6
+    lines += ["set itrip = $&m_i_trip", "set dtrip = $&m_d_trip", f"tran 0.2n {stop:.6g} 0 0.2n"]
+    for k in RAMPS:
+        lines += probe_lets(k)
+        lines += meas(f"m_{k}_tx", f"WHEN im_{k}=$itrip rise=1 td=0.3u")
+        lines += meas(f"m_{k}_toc", f"WHEN v(oc_{k})={half} rise=1 td=0.3u")
+        lines += meas(f"m_{k}_ts", f"WHEN d_{k}=$dtrip fall=1 td=0.3u")
+        lines += meas(f"m_{k}_i_oc", f"FIND im_{k} WHEN v(oc_{k})={half} rise=1 td=0.3u")
+        lines += [f"meas tran m_{k}_oc_early MAX v(oc_{k}) from=0 to=0.3u"]
+    lines += ["meas tran m_nrm_oc_max MAX v(oc_nrm)", "meas tran m_nrm_raw_max MAX v(xo_nrm.raw)",
+              "meas tran m_nrm_raw_late MAX v(xo_nrm.raw) from=0.2u to=0.35u",
+              f"meas tran m_nrm_thg WHEN v(hg_nrm)={{}} fall=1".format((vin + vin - min(vin, 5.0)) / 2),
+              f"meas tran m_nrm_tblk WHEN v(xo_nrm.blankok)={half} rise=1",
+              f"meas tran m_nrm_traw WHEN v(xo_nrm.raw)={half} fall=last from=0.1u to=0.35u"]
+    for k in ABOVE:
+        lines += probe_lets(k)
+        lines += meas(f"m_{k}_thg", f"WHEN v(hg_{k})={(vin + vin - min(vin, 5.0)) / 2} fall=1")
+        lines += meas(f"m_{k}_tblk", f"WHEN v(xo_{k}.blankok)={half} rise=1")
+        lines += meas(f"m_{k}_toc", f"WHEN v(oc_{k})={half} rise=1")
+        lines += meas(f"m_{k}_tx", f"WHEN im_{k}=$itrip rise=1 td=0.1u")
+    for k in [*RAMPS, "nrm", *ABOVE]:
+        lines += stress_all(k, ocp, hb)
+    return lines
+
+
+def mc_deck(corner, temp, vin, includes, draws: int, seed: int) -> str:
+    """Mismatch draws at one cell. Each copy of the circuit draws its own
+    device mismatch, so one DC sweep of SW carries ``draws`` dies: sense
+    current and drop, comparator trip voltage and main-device current."""
+    von = vin - min(vin, 5.0)
+    lines = header("mismatch draws", f"{corner}_mm", temp, vin, includes)
+    lines.insert(1, f".option seed={seed}")
+    lines += [f"Vhg hg 0 {von}", f"Vsw sw 0 {vin - 0.2}", f"Vswm swm 0 {vin - 0.2}"]
+    saves = ["v(sw)"]
+    for k in range(draws):
+        lines += [
+            f"Ir_{k} vin iref_{k} {IREF_A}",
+            f"Ib_{k} vin ibias_{k} {IBIAS_A}",
+            f"Xo_{k} vin sw hg sgon iref_{k} ibias_{k} oc_{k} 0 ocp",
+            f"Vhp_{k} vin vinm_{k} 0",
+            f"Xhb_{k} vinm_{k} swm hg 0 0 half_bridge",
+        ]
+        saves += [f"v(xo_{k}.raw)", f"v(xo_{k}.sd)", f"i(vhp_{k})",
+                  f"@m.xo_{k}.xsense.msky130_fd_pr__pfet_g5v0d10v5[id]"]
+    # sweep index 150 is SW = VIN - 0.2 V (main device at the VSD of the trip region)
+    lines += [".control", "set numdgt=10", "save " + " ".join(saves),
+              f"dc vsw {vin - 0.05} {vin - 0.45} -0.001"]
+    for k in range(draws):
+        sense = f"@m.xo_{k}.xsense.msky130_fd_pr__pfet_g5v0d10v5[id]"
+        lines += [
+            f"let m_isns__{k} = abs({sense}[0])",
+            f"let m_vsd__{k} = {vin} - v(xo_{k}.sd)[0]",
+            f"let m_im__{k} = i(vhp_{k})[150]",
+            f"print m_isns__{k} m_vsd__{k} m_im__{k}",
+            f"meas dc m_swt__{k} WHEN v(xo_{k}.raw)={vin / 2} cross=1",
+        ]
+    lines += [".endc", ".end", ""]
+    return "\n".join(lines)
+
+
+def mc_half_bridge() -> str:
+    """Scratch copy of the half bridge whose mismatch area counts all 300
+    units (``mult``); the committed netlist gives only ``m``."""
+    text = HB_NETLIST.read_text()
+    new, n = re.subn(r" m=(\d+)", r" mult=\1 m=\1", text)
+    if n != 2:
+        raise SystemExit("half_bridge.spice: expected two m= instances")
+    return new
+
+
+def planted_ocp(text: str) -> str:
+    """Scratch copy with the sense ratio halved: two sense fingers, not one."""
+    new, n = re.subn(r"(?m)^(XSENSE .*) m=1$", r"\1 m=2", text)
+    if n != 1:
+        raise SystemExit("ocp.spice: XSENSE m=1 not found")
+    return new
+
+
+# ------------------------------------------------------------ execution ---
+
+def submit(decks: dict[str, str], files: dict[str, str], work: Path, tag: str, timeout_s: int,
+           wait_s: int) -> tuple[dict[str, dict], dict]:
+    """One ``klt sim`` decks request on the fleet; logs by deck id."""
+    deck_dir = work / tag
+    deck_dir.mkdir(parents=True)
+    for name, text in files.items():
+        (deck_dir / name).write_text(text)
+    entries = []
+    for unit, text in decks.items():
+        (deck_dir / f"{unit}.spice").write_text(text)
+        entries.append({"id": unit, "deck": f"{tag}/{unit}.spice", "timeout_s": timeout_s})
+    request = {"backend": "batch", "models": {"pdk": "sky130A"}, "decks": entries,
+               "options": {"ngspice_init": list(NGSPICE_INIT), "require_pdk_match": True},
+               "batch": {"capacity_wait_s": wait_s}}
+    path = work / f"{tag}.request.json"
+    path.write_text(json.dumps(request, indent=2) + "\n")
+    outdir = work / f"{tag}-out"
+    argv = ["klt", "sim", str(path), "--backend", "batch", "--format", "json",
+            "--wait-for-capacity", str(wait_s), "-o", str(outdir)]
+    proc = subprocess.run(argv, capture_output=True, text=True, check=False)
+    if proc.returncode not in (0, 3, 4):
+        raise SystemExit(f"klt sim exited {proc.returncode}:\n{(proc.stdout + proc.stderr)[-4000:]}")
+    report = json.loads(proc.stdout)
+    logs = {}
+    for unit in report.get("units", []):
+        unit_dir = outdir / unit["id"]
+        log = ""
+        for stream in ("stdout", "stderr"):
+            if unit.get(stream) and (unit_dir / Path(unit[stream]).name).is_file():
+                log += (unit_dir / Path(unit[stream]).name).read_text(errors="replace") + "\n"
+        logs[unit["id"]] = {"status": unit["status"], "log": log, "job": "all", "unit": unit["id"]}
+    missing = set(decks) - set(logs)
+    if missing:
+        raise SystemExit(f"{tag}: no result for {sorted(missing)}")
+    print(f"{tag}: {sum(u['status'] == 'pass' for u in logs.values())}/{len(logs)} units pass")
+    return logs, report
+
+
+def values(log: str) -> dict[str, float]:
+    """``m_*`` values from prints and ``meas`` lines (failed meas absent)."""
+    out = parse_measurements(log)
+    for m in re.finditer(r"(?m)^m_(\S+)\s*=\s*([-+0-9.eE]+)", log):
+        try:
+            out[m.group(1)] = float(m.group(2))
+        except ValueError:  # number cut off at the end of a partial log
+            pass
+    return {k.removeprefix("m_"): v for k, v in out.items()}
+
+
+# ------------------------------------------------------------- analysis ---
+
+def analyze_point(corner, temp, vin, st: dict, dy: dict | None) -> dict:
+    res = {"corner": corner, "temp": temp, "vin": vin, "static": {}, "dynamic": {}, "excursions": []}
+    s = res["static"]
+    s["i_trip_a"] = st.get("i_trip")
+    if "i_trip" in st:
+        # A partial log can stop after any line: each value stands on its own.
+        vm, vs = st.get("vm_trip"), st.get("vs_trip")
+        s["d_trip_v"] = st.get("d_trip")
+        s["vsd_main_v"] = vm
+        s["vsd_sense_v"] = vs
+        s["vsd_mismatch_v"] = None if vm is None or vs is None else vm - vs
+        s["ron_main_ohm"] = None if vm is None else vm / st["i_trip"]
+        s["in_window"] = WINDOW_A[0] <= st["i_trip"] <= WINDOW_A[1]
+    else:
+        s["unexcited"] = "raw already high at ramp end" if st.get("raw_start", 0) > vin / 2 else "no crossing"
+    s["transfer"] = [
+        {"i_a": a, "d_v": st.get(f"tf{n}_d"), "vsd_main_v": st.get(f"tf{n}_vm"), "vsd_sense_v": st.get(f"tf{n}_vs")}
+        for n, a in enumerate(TRANSFER_A)]
+    s["blank_from_hg_s"] = st["blank_t"] - 1.0025e-6 if "blank_t" in st else None
+    # ``i_q`` of older logs sampled the shared VIN source: not a standing current.
+    s["static_current_a"] = abs(st["i_q_st"]) if math.isfinite(st.get("i_q_st", math.nan)) else None
+    # Dynamic observations are independent of the static trip; only quantities
+    # measured from the trip crossing need it. Missing is ``None``, never a pass or a miss.
+    if not any(n.split("_")[0] in (*RAMPS, "nrm", *ABOVE) for n in dy):
+        return res
+    crossed = "i_trip" in st
+    d = res["dynamic"]
+    for k, slope in RAMPS.items():
+        r = {"slope_a_per_us": slope / 1e6}
+        tx, toc, ts = dy.get(f"{k}_tx") if crossed else None, dy.get(f"{k}_toc"), dy.get(f"{k}_ts")
+        r["early_oc_v"] = dy.get(f"{k}_oc_early")
+        r["i_at_oc_a"] = dy.get(f"{k}_i_oc")
+        r["delay_s"] = toc - tx if tx and toc else None
+        r["sense_cross_after_origin_s"] = ts - tx if tx and ts else None
+        r["left_of_50ns_s"] = 50e-9 - r["delay_s"] if r["delay_s"] is not None else None
+        d[k] = r
+    thg = dy.get("nrm_thg")
+    oc_max = dy.get("nrm_oc_max")
+    d["normal"] = {
+        "oc_max_v": oc_max, "raw_max_v": dy.get("nrm_raw_max"),
+        "false_trip": None if oc_max is None else oc_max > 0.1 * vin,
+        "raw_high_at_end_of_pulse_v": dy.get("nrm_raw_late"),
+        "blank_s": dy["nrm_tblk"] - thg if thg and "nrm_tblk" in dy else None,
+        "raw_settle_s": dy["nrm_traw"] - thg if thg and "nrm_traw" in dy else None,
+    }
+    for k, amps in ABOVE.items():
+        thg, tb, toc, tx = (dy.get(f"{k}_{n}") for n in ("thg", "tblk", "toc", "tx"))
+        # the SW screen is printed after every measurement: without it, an
+        # absent OC time may only mean the log stopped first
+        ran = f"s__{k}__swmin" in dy
+        d[k] = {"i_a": amps,
+                "asserted": True if toc is not None else False if ran else None,
+                "oc_from_hg_s": toc - thg if toc and thg else None,
+                "blank_from_hg_s": tb - thg if tb and thg else None,
+                "oc_from_crossing_s": toc - tx if crossed and toc and tx else None}
+    return res
+
+
+def run_of(inst: str) -> str:
+    return "static" if inst.endswith("st") else "dynamic"
+
+
+def excursions(vals: dict, vin: float) -> list[dict]:
+    """Out-of-window device terminals (and SW) in one deck's results.
+
+    A ``__tlim`` duration is time past the spec limit. A ``__tout`` duration
+    (older logs) is time past the limit plus ``MARGINAL_V``: the time past the
+    limit itself is then unknown, and a positive ``__tout`` is only kept as
+    ``time_past_marginal_s``, a lower bound on it."""
+    found = []
+    for key, v in vals.items():
+        parts = key.split("__")
+        if parts[0] != "s" or parts[-1] not in ("tlim", "tout"):
+            continue
+        _, inst, dev, pair, kind = parts
+        base = "s__" + "__".join((inst, dev, pair))
+        lo, hi = vals[base + "__min"], vals[base + "__max"]
+        flavor = "nfet_g5v0d10v5" if dev_flavor(dev) == "n" else "pfet_g5v0d10v5"
+        low, high = WINDOWS[flavor][pair]
+        past = max(low - lo, hi - high)
+        if past > ROUNDOFF_V:
+            found.append({"run": run_of(inst), "inst": inst, "device": dev, "pair": pair, "min_v": lo, "max_v": hi,
+                          "past_limit_v": past, "marginal": past <= MARGINAL_V,
+                          "time_outside_s": v if kind == "tlim" else None,
+                          "time_past_marginal_s": v if kind == "tout" and v > 0 else None})
+    for key, v in vals.items():
+        if key.endswith("__swmin") and v < SW_WINDOW[0] or key.endswith("__swmax") and v > SW_WINDOW[1]:
+            k = key.split("__")[1]
+            past = max(SW_WINDOW[0] - v, v - SW_WINDOW[1])
+            found.append({"run": run_of(k), "inst": f"sw_{k}", "device": "SW node", "pair": "sw", "min_v": v,
+                          "max_v": v, "past_limit_v": past, "marginal": past <= MARGINAL_V,
+                          "time_outside_s": None, "time_past_marginal_s": None})
+    return found
+
+
+def planted_predictions(st: dict) -> dict[str, float | None]:
+    """Predicted trip of each planted point; ``None`` if its nominal run has none."""
+    predicted: dict[str, float | None] = {}
+    for p in PLANT_POINTS:
+        s = st.get(p, {})
+        if not all(n in s for n in ("i_trip", "vm_trip", "vs_trip")):
+            predicted[point_id(*p)] = None
+            continue
+        # offset current: the part of the trip level the sense ratio does not scale
+        i_os = (s["vm_trip"] - s["vs_trip"]) / (s["vm_trip"] / s["i_trip"])
+        predicted[point_id(*p)] = (s["i_trip"] - i_os) / 2 + i_os
+    return predicted
+
+
+_FLAVOR: dict[str, str] = {}
+
+
+def dev_flavor(dev: str) -> str:
+    if not _FLAVOR:
+        for path in (OCP_NETLIST, HB_NETLIST):
+            for d in parse_subckt(path.read_text())[1]:
+                _FLAVOR[d["name"].lower()] = d["flavor"][0]
+    return _FLAVOR[dev]
+
+
+def analyze_mc(log: str) -> list[dict]:
+    """Per-draw values; a draw with no trip crossing is dropped and counted."""
+    vals = values(log)
+    draws, k = [], 0
+    while f"isns__{k}" in vals:
+        d = {n: vals.get(f"{n}__{k}") for n in ("isns", "vsd", "im", "swt")}
+        if d["swt"] is not None:
+            draws.append(d)
+        k += 1
+    return draws
+
+
+def mc_stats(draws: list[dict], vin: float) -> dict:
+    rm = [0.2 / abs(d["im"]) for d in draws]
+    vsd = [d["vsd"] for d in draws]
+    vos = [(vin - d["swt"]) - d["vsd"] for d in draws]
+    trip = [(vin - d["swt"]) / r for d, r in zip(draws, rm)]
+    ratio = [d["vsd"] / d["isns"] / r for d, r in zip(draws, rm)]
+
+    def cv(x):
+        return statistics.stdev(x) / statistics.mean(x)
+
+    return {"n": len(draws), "trip_mean_a": statistics.mean(trip), "trip_sigma_frac": cv(trip),
+            "ratio_sigma_frac": cv(ratio), "ref_mirror_sigma_frac": cv([d["isns"] for d in draws]),
+            "offset_mean_v": statistics.mean(vos), "offset_sigma_v": statistics.stdev(vos),
+            "offset_sigma_frac": statistics.stdev(vos) / statistics.mean(vsd)}
+
+
+# ------------------------------------------------------------------ run ---
+
+def point_id(c, t, v) -> str:
+    return f"{c}_{'m' if t < 0 else ''}{abs(int(t))}c_{str(v).replace('.', 'p')}v"
+
+
+def load_netlists():
+    return parse_subckt(OCP_NETLIST.read_text()), parse_subckt(HB_NETLIST.read_text())
+
+
+def debug(spec: str) -> int:
+    c, t, v = spec.split(",")
+    t, v = float(t), float(v)
+    pdk = find_pdk(SIM_DIR)
+    ocp, hb = load_netlists()
+    work = Path(tempfile.mkdtemp(prefix="ocp-debug-"))
+    shutil.copyfile(SIM_DIR / "spiceinit", work / ".spiceinit")
+    inc = (str(absolute_path(HB_NETLIST)), str(absolute_path(OCP_NETLIST)))
+
+    def run(name, deck):
+        (work / f"{name}.spice").write_text(deck.replace("$PDK_ROOT/sky130A", str(absolute_path(pdk.model_lib).parents[2])))
+        p = subprocess.run(["ngspice", "-b", f"{name}.spice"], cwd=work, capture_output=True, text=True)
+        (work / f"{name}.log").write_text(p.stdout + p.stderr)
+        return values(p.stdout + p.stderr)
+
+    print(work)
+    st = run("point", point_deck(c, t, v, inc, ocp, hb))
+    print({k: x for k, x in st.items() if not k.startswith("s__")})
+    dy = st
+    res = analyze_point(c, t, v, st, dy)
+    res["excursions"] = excursions(st, v)
+    print(json.dumps(res, indent=1))
+    return 0
+
+
+def record_run(args) -> int:
+    pins = toolchain_mod.load_pins(SIM_DIR)
+    ocp, hb = load_netlists()
+    grid = [(c, t, v) for c in PROCESS for t in TEMPS for v in VINS]
+    cells = [(c, t, MC_VIN) for c in MC_CORNERS for t in TEMPS]
+    git = git_provenance(REPO)
+    check = subprocess.run(["klt", "netlist", "design/ocp/ocp.sch", "-o", "design/ocp/ocp.spice", "--check",
+                            "--block", "--pdk", "sky130A", "--rcfile", "design/xschemrc", "--relative-paths",
+                            "--canonical-wrap"], cwd=REPO, capture_output=True, text=True)
+    if check.returncode != 0:
+        raise SystemExit(f"netlist --check failed:\n{check.stdout}{check.stderr}")
+    record_id, bundle = reserve_record_id(REPO, EXPERIMENT, git=git)
+    work = Path(tempfile.mkdtemp(prefix=f"ocp-{record_id}-"))
+    try:
+        inc = ("half_bridge.spice", "ocp.spice")
+        files = {"half_bridge.spice": HB_NETLIST.read_text(), "ocp.spice": OCP_NETLIST.read_text()}
+        reports = {}
+
+        # One request for everything, so the run waits for fleet capacity once.
+        # The planted error's prediction is written before anything is submitted.
+        plant_points = PLANT_POINTS
+        (bundle / "planted-prediction.json").write_text(json.dumps(
+            {"written_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(), "plant": "XSENSE m=1 -> m=2",
+             "prediction": "I_planted = (I_nom - I_os)/2 + I_os, I_os = (VSD_main - VSD_finger)/Ron_main of the "
+                           "nominal unit at the same point; the trip moves down",
+             "tolerance_frac": 0.03, "points": [point_id(*p) for p in plant_points]}, indent=2) + "\n")
+        files["ocp_planted.spice"] = planted_ocp(files["ocp.spice"])
+        files["half_bridge_mm.spice"] = mc_half_bridge()
+        decks = {f"pt-{point_id(*p)}": point_deck(*p, inc, ocp, hb) for p in grid}
+        decks |= {f"mc-{point_id(*p)}": mc_deck(*p, ("half_bridge_mm.spice", "ocp.spice"), args.draws, 1000 + n)
+                  for n, p in enumerate(cells)}
+        decks |= {f"plant-{point_id(*p)}": point_deck(*p, ("half_bridge.spice", "ocp_planted.spice"), ocp, hb,
+                                                      dynamic=False) for p in plant_points}
+        logs, reports["all"] = submit(decks, files, work, "ocp", 900, args.wait)
+        st_logs = {point_id(*p): logs[f"pt-{point_id(*p)}"] for p in grid}
+        mc_logs = {point_id(*p): logs[f"mc-{point_id(*p)}"] for p in cells}
+        pl_logs = {point_id(*p): logs[f"plant-{point_id(*p)}"] for p in plant_points}
+        st = {p: values(st_logs[point_id(*p)]["log"]) for p in grid}
+
+        predicted = planted_predictions(st)
+
+        write_record(args, record_id, bundle, git, pins, grid, cells, st, st, st_logs, mc_logs,
+                     pl_logs, predicted, reports, files)
+    except BaseException as exc:
+        mark_incomplete(bundle, f"{type(exc).__name__}: {exc}")
+        print(f"workspace kept: {work}")
+        raise
+    finalize_bundle(bundle)
+    print(f"record {record_id} (workspace {work})")
+    return 0
+
+
+def write_record(*a) -> None:
+    from ocp_record import write  # noqa: PLC0415  (sibling module)
+    write(*a)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--debug", metavar="CORNER,TEMP,VIN", help="one point, local ngspice, no evidence")
+    ap.add_argument("--draws", type=int, default=100, help="mismatch draws per cell")
+    ap.add_argument("--wait", type=int, default=2400, help="klt sim --wait-for-capacity seconds")
+    args = ap.parse_args()
+    return debug(args.debug) if args.debug else record_run(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

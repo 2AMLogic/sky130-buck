@@ -15,6 +15,7 @@ is measurement, and `RON`, `VABS` and `DEV` stay proposed.
 | `vdrv_clamp.sch` | The VDRV clamp (issue #25): the VIN-derived gate-drive rail targeting `VDRV ≤ 5.0 V` over `VIN` 3.0 to 5.5 V. |
 | `vdrv_clamp.sym` | Its hierarchical symbol with supply `VIN`, reference `VREF`, output `VDRV` and die return `VGND`, for the testbenches and later the top level. |
 | `vdrv_clamp.spice` | The netlist `klt netlist` derives from the schematic, committed so a record can pin it. |
+| `ocp/` | High-side current-limit sense finger, trip-reference mirror and blanked comparator (issue #44): [`ocp/README.md`](ocp/README.md). |
 | `oscillator/oscillator.sch` | The 2 MHz oscillator and PWM ramp with a 5-bit frequency trim (issue #42), ports `VDDC VIN VGND CLK RAMP B0..B4`. |
 | `oscillator/oscillator.spice` | Its derived netlist, as an includable `.subckt`. Generated; never edited by hand. |
 | `xschemrc` | Project rc file: puts the PDK's `libs.tech/xschem` on the symbol search path through `$PDK_ROOT`/`$PDK`, which `klt netlist --pdk` exports. |
