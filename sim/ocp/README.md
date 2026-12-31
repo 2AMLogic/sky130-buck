@@ -49,7 +49,9 @@ first, retains the measured current and differential, then switches to the
 dynamic fixtures and starts a fresh operating point. The fine transient
 uses a 0.2 ns maximum step.
 
-[Record 20261231-093148-8a3cb70](records/20261231-093148-8a3cb70.md) has all
+[Record 20261231-102507-c0880c2](records/20261231-102507-c0880c2.md) replays the
+fleet output of [20261231-093148-8a3cb70](records/20261231-093148-8a3cb70.md)
+with the corrected processing, without new simulation. It has all
 60 points, the nine mismatch cells and the three planted checks, all on
 channel current. Its bundle tabulates every signed terminal and SW extremum
 in `extrema.csv.gz`. For the above-trip pulses, `oc_minus_blank_s` is the signed
