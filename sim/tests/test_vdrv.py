@@ -238,6 +238,8 @@ class GridTests(unittest.TestCase):
             "rail-pulse": (60, buck.VIN_POINTS_V),
             "rail-pulse-ls": (30, (3.0, 5.5)),
             "vin-startup": (60, buck.VIN_POINTS_V),
+            "vin-ready": (60, buck.VIN_POINTS_V),
+            "vin-ready-10ns": (60, buck.VIN_POINTS_V),
             "vin-step": (15, (5.5,)),
         }
         for slug, (n, axis) in expected.items():
