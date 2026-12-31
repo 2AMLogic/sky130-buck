@@ -149,6 +149,14 @@ decks to bracket each crossing as was done for issue #25.
   its source during ramps, up to +1.09 V on start-up (`VIN` 5.0 and 5.5 V,
   and smaller elsewhere) and +0.19 V on the line step (7 points). The window
   is −5.5 to 0 V. The issue #25 clamp had no resolved excursion here.
+  This is a **known deviation**, open rather than passed. The excursion is
+  across the gate insulator, not a junction, and 1.09 V is well below the
+  window's 5.5 V magnitude; the polarity turns the PFET further off. §0.6
+  gives a documented SPICE operating range, so that magnitude argument does
+  not qualify the reverse polarity. `VABS` stays open for this terminal until
+  device data covers it or a design revision removes it. Its `VBS` goes below
+  the window by at most 3.1e-13 V (solver noise), so these records show no
+  resolved forward bias of its source junction.
 - **`XM_IN2` `VGS` = +1.2 V** on start-up at all 60 points: unchanged, the ideal
   `VREF` present at `VIN` = 0.
 - **`XM_PASS` `VDS`** on the line step: up to +0.62 µV at 7 points.

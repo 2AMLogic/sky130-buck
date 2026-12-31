@@ -661,7 +661,36 @@ class CandidateRecordTests(unittest.TestCase):
     def assert_reproduces(self, name, write, *args):
         output = io.StringIO()
         write(*args, output)
-        self.assertEqual(output.getvalue(), (self.records / name).read_text(), name)
+        self.assert_same_csv(output.getvalue(), (self.records / name).read_text(), name)
+
+    def assert_same_csv(self, fresh, recorded, name):
+        """Text is exact; numbers may differ by libm rounding between hosts.
+
+        No absolute tolerance: some recorded excursions are femtovolts.
+        """
+        fresh_rows, recorded_rows = (list(csv.reader(io.StringIO(t))) for t in (fresh, recorded))
+        self.assertEqual(len(fresh_rows), len(recorded_rows), name)
+        for line, (new, old) in enumerate(zip(fresh_rows, recorded_rows), 1):
+            self.assertEqual(len(new), len(old), f"{name}:{line}")
+            for a, b in zip(new, old):
+                if a != b:
+                    try:
+                        close = math.isclose(float(a), float(b), rel_tol=1e-12)
+                    except ValueError:
+                        close = False
+                    self.assertTrue(close, f"{name}:{line}: {a!r} != {b!r}")
+
+    def test_reproduction_tolerates_only_rounding_noise(self):
+        recorded = "point,gain_margin_db,status\nff,10.468611393203428,positive\n"
+        self.assert_same_csv(recorded.replace("203428", "203426"), recorded, "ulp")
+        for old, new in (("10.468611393203428", "10.468611394"), ("10.468611393203428", ""),
+                         ("positive", "non-positive"), ("ff,", "ss,"), (",positive", "")):
+            with self.subTest(new=new), self.assertRaises(AssertionError):
+                self.assert_same_csv(recorded.replace(old, new), recorded, "changed")
+        with self.assertRaises(AssertionError):
+            self.assert_same_csv(recorded + "ff,1,positive\n", recorded, "extra row")
+        with self.assertRaises(AssertionError):
+            self.assert_same_csv("v\n-7e-14\n", "v\n0.0\n", "femtovolt")
 
     def test_comparisons_and_margins(self):
         for slug, record in (("rail-dc", "024402"), ("rail-pulse", "024614"),
