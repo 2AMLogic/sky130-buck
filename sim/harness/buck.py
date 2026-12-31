@@ -192,13 +192,14 @@ def missing_corner_sections(text: str, names: tuple[str, ...] | list[str]) -> li
 
 
 def _grid(
-    resolved: list[Corner], subset: tuple[tuple[str, float, float], ...] | None
+    resolved: list[Corner],
+    subset: tuple[tuple[str, float, float], ...] | None,
+    *,
+    supplies: tuple[float, ...] = VIN_POINTS_V,
 ) -> list[PvtPoint]:
-    """Process x temperature x VIN grid of ``resolved`` corners in the core's
-    stable order, or the ``(corner, temp_c, vin)`` points of ``subset`` (which
-    must lie in it). A subset point outside the grid raises, it never
-    silently drops."""
-    points = build_grid(resolved, TEMPERATURES_C, list(VIN_POINTS_V))
+    """Validate the full process x temperature x supply grid, then select
+    the requested coordinates in grid order with their original indices."""
+    points = build_grid(resolved, TEMPERATURES_C, list(supplies))
     check_unique_artifact_ids(points)
     if subset is None:
         return points
@@ -208,7 +209,7 @@ def _grid(
     if outside:
         raise ValueError(
             f"subset point(s) outside the grid: {sorted(outside)}; grid is "
-            f"{', '.join(c.name for c in resolved)} x {TEMPERATURES_C} C x {VIN_POINTS_V} V"
+            f"{', '.join(c.name for c in resolved)} x {TEMPERATURES_C} C x {supplies} V"
         )
     return [p for p in points if (p.corner.name, p.temp_c, p.vdd) in wanted]
 
