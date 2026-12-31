@@ -11,9 +11,12 @@ is measurement, and `RON`, `VABS` and `DEV` stay proposed.
 |---|---|
 | `half_bridge/half_bridge.sch` | The half bridge: `XHS` (`sky130_fd_pr__pfet_g5v0d10v5`) and `XLS` (`sky130_fd_pr__nfet_g5v0d10v5`), ports `VIN SW HG LG VGND`. |
 | `half_bridge/half_bridge.spice` | The netlist derived from it, as an includable `.subckt` (the artifact every simulation runs). Generated; never edited by hand. |
+| `gate_driver/gate_driver.sch` | Both gate drivers with their level shifters, the dead-time interlock and the high-side low rail (issue #43). Ports `PWM VIN VDRV VDD18 VREF HG LG VSSH VGND`; `gate_driver/gate_driver.spice` is derived from it. |
 | `vdrv_clamp.sch` | The VDRV clamp (issue #25): the VIN-derived gate-drive rail targeting `VDRV ≤ 5.0 V` over `VIN` 3.0 to 5.5 V. |
 | `vdrv_clamp.sym` | Its hierarchical symbol with supply `VIN`, reference `VREF`, output `VDRV` and die return `VGND`, for the testbenches and later the top level. |
 | `vdrv_clamp.spice` | The netlist `klt netlist` derives from the schematic, committed so a record can pin it. |
+| `oscillator/oscillator.sch` | The 2 MHz oscillator and PWM ramp with a 5-bit frequency trim (issue #42), ports `VDDC VIN VGND CLK RAMP B0..B4`. |
+| `oscillator/oscillator.spice` | Its derived netlist, as an includable `.subckt`. Generated; never edited by hand. |
 | `xschemrc` | Project rc file: puts the PDK's `libs.tech/xschem` on the symbol search path through `$PDK_ROOT`/`$PDK`, which `klt netlist --pdk` exports. |
 
 ## Regenerate the netlists
@@ -21,7 +24,11 @@ is measurement, and `RON`, `VABS` and `DEV` stay proposed.
 ```
 klt netlist design/half_bridge/half_bridge.sch -o design/half_bridge/half_bridge.spice \
     --block --pdk sky130A --rcfile design/xschemrc --relative-paths --canonical-wrap
+klt netlist design/gate_driver/gate_driver.sch -o design/gate_driver/gate_driver.spice \
+    --block --pdk sky130A --rcfile design/xschemrc --relative-paths --canonical-wrap
 klt netlist design/error_amp/error_amp.sch -o design/error_amp/error_amp.spice \
+    --block --pdk sky130A --rcfile design/xschemrc --relative-paths --canonical-wrap
+klt netlist design/oscillator/oscillator.sch -o design/oscillator/oscillator.spice \
     --block --pdk sky130A --rcfile design/xschemrc --relative-paths --canonical-wrap
 ```
 
@@ -37,6 +44,62 @@ directory, and a copy of the schematic with one multiplier changed reports
 `drifted` with the changed card in the diff.
 `sim/tests/test_erroramp.py` runs the same gate on `error_amp`. Re-run the
 command without `--check` after any schematic change, and commit both.
+
+## Gate drivers (issue #43): design note
+
+Characterized by [`sim/gatedrive/`](../sim/gatedrive/README.md); measured
+values live in its record. No spec row is claimed.
+
+### Signal path
+
+```
+ PWM (1.8 V) -> 01v8 inverter -> cross-coupled shifter (0..VDRV)
+     in AND "LS gate is off" (delayed)  -> down-shifter (VSSH..VIN) -> 4-stage buffer -> HG
+    !in AND "HS gate is off" (delayed)  ------------------------------> 3-stage buffer -> LG
+     "LS gate is off": low-threshold inverter on LG
+     "HS gate is off": high-threshold inverter on HG (VSSH..VIN) -> up/down shifter (0..VDRV)
+```
+
+- **Dead time** is break-before-make on the sensed gates, so it does not rely
+  on the two paths having matched delays. Each sense output passes through a
+  starved inverter (`L` = 4 um) and a MOS capacitor before it can enable the
+  other switch. Turn-off is not delayed: it goes through the `in` input of the
+  command NAND.
+- **1.8 V boundary.** Only the input inverter uses `*_01v8` devices. Its two
+  outputs drive the gates of 5 V NFETs.
+- **High-side down-shifter.** A PMOS pair from `VIN`, gated by 0..VDRV logic,
+  writes an NMOS latch referred to `VSSH`, so no NMOS in the VSSH domain has
+  its gate below its source in the off state.
+- **`VSSH = VIN - VDRV`.** `VDRV = min(VIN, 5 V)`, so the rail is ground up to
+  5 V and positive only above. A shunt NFET from `VSSH` to ground is driven by
+  a mirrored OTA that compares `a x VIN` with `a x VSSH + (1 - a) x VREF`
+  (`a` about 0.2, `VREF` 1.2 V), targeting `VIN - VSSH` = 4.9 V. Below that
+  `VIN` the amplifier rails high and the shunt holds `VSSH` at ground. The
+  high-side gate charge lands on a 50 um x 50 um x 80 MIM capacitor from `VIN`
+  to `VSSH` (about 400 pF, 0.2 mm² at 2 fF/um²: about 30 % of the 0.65 mm²
+  `AREA` budget, which a later decision has to weigh).
+- **Spurious operating point.** With the poly-resistor model's voltage
+  coefficient, ngspice can converge to a non-physical DC solution (a divider
+  node hundreds of volts negative). Benches set `.nodeset` on `VSSH` and the
+  two divider nodes and check the rail and the reference current.
+- **Sizes are not optimized.** Nothing here meets or claims a spec row.
+
+### Findings ([record 20261229-165932-11dc50a](../sim/gatedrive/records/20261229-165932-11dc50a.md))
+
+For a later sizing or decision record to resolve:
+
+- **Dead time and overlap.** 113 of 3600 commutation edges are below the 3 ns
+  floor of proposed row `DT` and show gate overlap, at worst 0.158 ns. Dead
+  time spans -0.37 to 16.45 ns.
+- **Edge times.** They vary widely. Some rising-command turn-on edges at
+  `VIN` of 5 V and above take tens of ns
+  ([per corner](../sim/gatedrive/records/20261229-165932-11dc50a.md#both-commutations-by-corner)).
+- **Signed windows.** Several spec §0.6 bounds are exceeded, including
+  `XM_LS_P2` VGS at -5.71 V against -5.5 V and `XM_HGDET_N` VGS at 5.82 V
+  against 5.5 V ([table](../sim/gatedrive/records/20261229-165932-11dc50a.md#signed-device-windows-spec-06)).
+- **Drive rail.** Peak `VIN - HG` reaches 5.44 V at `VIN` 5.5 V, above the
+  5.0 V drive limit, and the late-period screen marks decks there as still
+  varying ([rail](../sim/gatedrive/records/20261229-165932-11dc50a.md#vssh-rail-and-power-gate-drive)).
 
 ## Sizing
 
@@ -87,7 +150,81 @@ the library's Vth mismatch is `A/√(WL)` per device. Its characterization,
 the ranges it reaches, the costs of this size and the alternatives not committed are in
 [`sim/error_amp/README.md`](../sim/error_amp/README.md).
 
-## VDRV clamp
+## Oscillator and PWM ramp (issue #42): design note
+
+Characterization bench: [`sim/oscillator/`](../sim/oscillator/README.md).
+Record [`20261229-194825-5cefab0`](../sim/oscillator/records/20261229-194825-5cefab0.md)
+(C-full, typical R and C) covers trim range, PVT drift, ramp, startup, current
+and terminals; the bench README summarizes it, misses included. `FSW` and
+`TRIM-F` stay Proposed.
+
+### Interface
+
+| Pin | Direction | What it carries |
+|---|---|---|
+| `VDDC` | in | 1.8 V control rail: oscillator, comparator, logic and trim switches. |
+| `VIN` | in | The die-side input supply. It feeds only the ramp resistor `XRR`. |
+| `VGND` | in/out | Die ground. Every return, the ramp capacitor included, goes here. |
+| `CLK` | out | 0 to `VDDC`, one short high pulse (about 8 ns) per period. |
+| `RAMP` | out | Sawtooth referred to `VGND`, about 0.1 × `VIN` high; held near 0 V just after `CLK`. |
+| `B0`..`B4` | in | Trim code, `VDDC` logic, `B0` the least significant. A higher code is a higher frequency. |
+
+There is no enable: the block runs whenever `VDDC` is up, and `RAMP` follows
+`VIN` through the resistor if the oscillator stops.
+
+### Circuit
+
+```
+ VDDC --[PMOS switches]--[binary resistor DAC]--+-- CT --> comparator(+)
+ VDDC --[2:3 divider]-------------------------------- VTH --> comparator(-) = 0.6 VDDC
+                                                 CT --[XMDIS]-- VGND
+ comparator --> SR latch --> delayed self-reset; Q --> XMDIS gate and CLK
+ VIN --[XRR]--+-- RAMP                (XCR to VGND; XMRR discharges it after CLK)
+```
+
+- **Timing.** `CT` (4 pF MIM) charges from `VDDC` through the DAC to 0.6 ×
+  `VDDC`, so the RC part of the period is ratiometric to `VDDC`. The DAC sums
+  conductances: a base resistor that is always connected plus five
+  switched branches, `B4` one unit resistor, `B3` two in series, down to `B0`
+  sixteen in series. Frequency is therefore close to linear in the code. The
+  unit length differs by up to 7 % between bits, fitted on `tt`/27 °C
+  simulations to flatten the steps (delays and resistor parasitics otherwise
+  make the low-bit steps larger than the high-bit ones).
+- **Ramp and feedforward.** `XRR` (about 2 MΩ) and `XCR` (2 pF MIM) are a
+  plain RC from `VIN`. Over one period the ramp covers about a tenth of
+  `VIN`, so its height is proportional to `VIN` with no active current, and
+  the exponential's curvature is small. The same `R` and `C` set the gain:
+  it scales with 1/(f·R·C).
+- **Voltage domains.** `VIN` reaches only the poly resistor `XRR`. `RAMP` can
+  rise to `VIN` when the oscillator is stopped, so its discharge device
+  `XMRR` is `nfet_g5v0d10v5`, gated from 1.8 V logic. Every other MOSFET is
+  `*_01v8` on `VDDC`.
+- **Poly resistors.** All resistors are `res_high_po_0p35`. `res_xhigh_po`
+  would be smaller, but in the pinned library under ngspice 47 its body
+  resistance did not move between −40 and 125 °C although its model card
+  states −1470 ppm/°C: the body is a behavioural resistor and its `.model`
+  temperature coefficients have no effect. A temperature claim built on it
+  would be false.
+- **Process sensitivity.** The library ties the narrow poly resistor's width
+  to the MOS corner's poly CD. Design probes of an earlier revision moved by
+  about ±3 % between `ss` and `ff` with the R/C sections typical, enough to
+  miss a trim endpoint on those sections. The sweep confirms it: `ss` misses
+  the 1.40 MHz end and `ff` the 2.60 MHz end.
+
+### Assumptions and bench loading
+
+| Assumption | Value | Status |
+|---|---|---|
+| `VDDC` | ideal 1.8 V source | The control-rail regulator is not designed. |
+| `VIN` | ideal source, no bond wire | Standalone characterization. |
+| Trim bits | ideal sources following `VDDC` | The trim register is not designed. |
+| Load on `CLK` / `RAMP` | 20 fF / 50 fF | Stand-ins for the undesigned gate logic and PWM comparator. |
+
+The threshold divider and the comparator bias (a resistor into a diode-connected
+NMOS) are on die; no external reference is used. The PWM comparator must
+accept an input near `VGND`: the ramp starts there.
+
+## VDRV clamp (issue #25): design note
 
 Regenerate the netlist and check the committed one against the schematic:
 

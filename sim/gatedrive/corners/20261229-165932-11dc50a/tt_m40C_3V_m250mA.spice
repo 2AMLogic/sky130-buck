@@ -1,0 +1,1157 @@
+* gatedrive tt_m40C_3V_m250mA
+.lib "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice" tt
+.temp -40
+.param vin=3.0 vdrv=3.0 i_load=-0.25 t_rise_cmd=1e-07 t_cmd_edge=1e-10 t_high=2.499e-07 tper=5e-07
+.include "half_bridge.spice"
+.include "gate_driver.spice"
+* sky130-buck gate-driver characterization bench (circuit fragment).
+*
+* The committed gate driver (design/gate_driver/gate_driver.spice) driving
+* the committed half bridge (design/half_bridge/half_bridge.spice); both are
+* included ahead of this fragment by harness/gatedrive.py, which also sets
+* the .param values. NOT a spec claim and NOT the converter: no clamp, no
+* controller, no external LC, no package, no extracted routing.
+*
+* Ideal sources: VDRV = min(VIN, 5.0 V), VDD18 = 1.8 V, VREF = 1.2 V (the
+* reference the VSSH regulator takes, as the VDRV clamp does). The driver has
+* its own VIN source (Vvin_drv) so its supply current is separate from the
+* power stage's (Vvin_pwr).
+*
+* Load: Iload is an ideal current sink at SW, the inductor's constant current
+* through a commutation; positive current leaves SW. The half-bridge netlist
+* has zero junction area and so no body diode: Dls (ground to SW) stands in
+* for the LS body diode (positive load, dead time) and Dhs (SW to VIN) for the
+* HS body diode (negative load).
+
+Vvin_drv vin_drv 0 {vin}
+Vvin_pwr vin_pwr 0 {vin}
+Vvdrv vdrv 0 {vdrv}
+Vvdd18 vdd18 0 1.8
+Vvref vref 0 1.2
+Vpwm pwm 0 PULSE(0 1.8 {t_rise_cmd} {t_cmd_edge} {t_cmd_edge} {t_high} {tper})
+
+Xdrv pwm vin_drv vdrv vdd18 vref hg lg vssh 0 gate_driver
+Xbridge vin_pwr sw hg lg 0 half_bridge
+* DC starting point for the VSSH regulator's divider nodes. The poly-resistor
+* model's voltage coefficient admits a spurious operating point (a divider
+* node hundreds of volts negative); the harness rejects a run that lands on it.
+.nodeset v(vssh)=0.5 v(xdrv.v_n)=1.0 v(xdrv.v_p)=1.0
+Iload sw 0 {i_load}
+Dls 0 sw dstand
+Dhs sw vin_pwr dstand
+.model dstand d(is=1e-12 n=1 rs=0.01)
+
+* Threshold probes for the DR-0001 section 3.1 dead-time detector: one
+* finger-group of each power device (the netlist's own W, L, nf; bulk tied to
+* source, so a single probe at VBS = 0 represents every segment), |VDS| =
+* 50 mV, gate swept by Vprobe. Read at |ID| = 100 nA x W/L.
+Vprobe xg 0 0
+Vpls_d pls_d 0 0.05
+Xprobe_ls pls_d xg 0 0 sky130_fd_pr__nfet_g5v0d10v5 L=0.5 W=100 nf=10 m=1
+Vphs_s phs_s 0 3
+Vphs_d phs_d 0 2.95
+Ephs phs_g phs_s xg 0 -1
+Xprobe_hs phs_d phs_g phs_s phs_s sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=100 nf=10 m=1
+.options method=gear
+.save all @m.xbridge.xhs.msky130_fd_pr__pfet_g5v0d10v5[id] @m.xbridge.xls.msky130_fd_pr__nfet_g5v0d10v5[id]
+.control
+set wr_singlescale
+dc Vprobe 0 2.5 0.005
+wrdata vth.txt i(vpls_d) i(vphs_d)
+tran 2.5e-10 3.1e-06 0 2.5e-10
+wrdata wave.txt v(pwm) v(hg) v(lg) v(sw) v(vin_pwr) v(vssh) @m.xbridge.xhs.msky130_fd_pr__pfet_g5v0d10v5[id] @m.xbridge.xls.msky130_fd_pr__nfet_g5v0d10v5[id] i(vvin_drv) i(vvdrv) i(vvdd18) i(vvref)
+set numdgt=15
+let pair_v = v(xdrv.pwmb)-v(vdd18)
+let m_w0_vds_lo = vecmin(pair_v)
+print m_w0_vds_lo
+meas tran m_w0_vds_lo_at MIN_AT pair_v
+let m_w0_vds_hi = vecmax(pair_v)
+print m_w0_vds_hi
+meas tran m_w0_vds_hi_at MAX_AT pair_v
+let pair_v = v(pwm)-v(vdd18)
+let m_w0_vgs_lo = vecmin(pair_v)
+print m_w0_vgs_lo
+meas tran m_w0_vgs_lo_at MIN_AT pair_v
+let m_w0_vgs_hi = vecmax(pair_v)
+print m_w0_vgs_hi
+meas tran m_w0_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.pwmb)-0
+let m_w1_vds_lo = vecmin(pair_v)
+print m_w1_vds_lo
+meas tran m_w1_vds_lo_at MIN_AT pair_v
+let m_w1_vds_hi = vecmax(pair_v)
+print m_w1_vds_hi
+meas tran m_w1_vds_hi_at MAX_AT pair_v
+let pair_v = v(pwm)-0
+let m_w1_vgs_lo = vecmin(pair_v)
+print m_w1_vgs_lo
+meas tran m_w1_vgs_lo_at MIN_AT pair_v
+let m_w1_vgs_hi = vecmax(pair_v)
+print m_w1_vgs_hi
+meas tran m_w1_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ls_a)-0
+let m_w2_vds_lo = vecmin(pair_v)
+print m_w2_vds_lo
+meas tran m_w2_vds_lo_at MIN_AT pair_v
+let m_w2_vds_hi = vecmax(pair_v)
+print m_w2_vds_hi
+meas tran m_w2_vds_hi_at MAX_AT pair_v
+let pair_v = v(pwm)-0
+let m_w2_vgs_lo = vecmin(pair_v)
+print m_w2_vgs_lo
+meas tran m_w2_vgs_lo_at MIN_AT pair_v
+let m_w2_vgs_hi = vecmax(pair_v)
+print m_w2_vgs_hi
+meas tran m_w2_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ls_b)-0
+let m_w3_vds_lo = vecmin(pair_v)
+print m_w3_vds_lo
+meas tran m_w3_vds_lo_at MIN_AT pair_v
+let m_w3_vds_hi = vecmax(pair_v)
+print m_w3_vds_hi
+meas tran m_w3_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.pwmb)-0
+let m_w3_vgs_lo = vecmin(pair_v)
+print m_w3_vgs_lo
+meas tran m_w3_vgs_lo_at MIN_AT pair_v
+let m_w3_vgs_hi = vecmax(pair_v)
+print m_w3_vgs_hi
+meas tran m_w3_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ls_a)-v(vdrv)
+let m_w4_vds_lo = vecmin(pair_v)
+print m_w4_vds_lo
+meas tran m_w4_vds_lo_at MIN_AT pair_v
+let m_w4_vds_hi = vecmax(pair_v)
+print m_w4_vds_hi
+meas tran m_w4_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ls_b)-v(vdrv)
+let m_w4_vgs_lo = vecmin(pair_v)
+print m_w4_vgs_lo
+meas tran m_w4_vgs_lo_at MIN_AT pair_v
+let m_w4_vgs_hi = vecmax(pair_v)
+print m_w4_vgs_hi
+meas tran m_w4_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ls_b)-v(vdrv)
+let m_w5_vds_lo = vecmin(pair_v)
+print m_w5_vds_lo
+meas tran m_w5_vds_lo_at MIN_AT pair_v
+let m_w5_vds_hi = vecmax(pair_v)
+print m_w5_vds_hi
+meas tran m_w5_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ls_a)-v(vdrv)
+let m_w5_vgs_lo = vecmin(pair_v)
+print m_w5_vgs_lo
+meas tran m_w5_vgs_lo_at MIN_AT pair_v
+let m_w5_vgs_hi = vecmax(pair_v)
+print m_w5_vgs_hi
+meas tran m_w5_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.inb)-v(vdrv)
+let m_w6_vds_lo = vecmin(pair_v)
+print m_w6_vds_lo
+meas tran m_w6_vds_lo_at MIN_AT pair_v
+let m_w6_vds_hi = vecmax(pair_v)
+print m_w6_vds_hi
+meas tran m_w6_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ls_b)-v(vdrv)
+let m_w6_vgs_lo = vecmin(pair_v)
+print m_w6_vgs_lo
+meas tran m_w6_vgs_lo_at MIN_AT pair_v
+let m_w6_vgs_hi = vecmax(pair_v)
+print m_w6_vgs_hi
+meas tran m_w6_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.inb)-0
+let m_w7_vds_lo = vecmin(pair_v)
+print m_w7_vds_lo
+meas tran m_w7_vds_lo_at MIN_AT pair_v
+let m_w7_vds_hi = vecmax(pair_v)
+print m_w7_vds_hi
+meas tran m_w7_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ls_b)-0
+let m_w7_vgs_lo = vecmin(pair_v)
+print m_w7_vgs_lo
+meas tran m_w7_vgs_lo_at MIN_AT pair_v
+let m_w7_vgs_hi = vecmax(pair_v)
+print m_w7_vgs_hi
+meas tran m_w7_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.in_h)-v(vdrv)
+let m_w8_vds_lo = vecmin(pair_v)
+print m_w8_vds_lo
+meas tran m_w8_vds_lo_at MIN_AT pair_v
+let m_w8_vds_hi = vecmax(pair_v)
+print m_w8_vds_hi
+meas tran m_w8_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.inb)-v(vdrv)
+let m_w8_vgs_lo = vecmin(pair_v)
+print m_w8_vgs_lo
+meas tran m_w8_vgs_lo_at MIN_AT pair_v
+let m_w8_vgs_hi = vecmax(pair_v)
+print m_w8_vgs_hi
+meas tran m_w8_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.in_h)-0
+let m_w9_vds_lo = vecmin(pair_v)
+print m_w9_vds_lo
+meas tran m_w9_vds_lo_at MIN_AT pair_v
+let m_w9_vds_hi = vecmax(pair_v)
+print m_w9_vds_hi
+meas tran m_w9_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.inb)-0
+let m_w9_vgs_lo = vecmin(pair_v)
+print m_w9_vgs_lo
+meas tran m_w9_vgs_lo_at MIN_AT pair_v
+let m_w9_vgs_hi = vecmax(pair_v)
+print m_w9_vgs_hi
+meas tran m_w9_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.lg_off)-v(vdrv)
+let m_w10_vds_lo = vecmin(pair_v)
+print m_w10_vds_lo
+meas tran m_w10_vds_lo_at MIN_AT pair_v
+let m_w10_vds_hi = vecmax(pair_v)
+print m_w10_vds_hi
+meas tran m_w10_vds_hi_at MAX_AT pair_v
+let pair_v = v(lg)-v(vdrv)
+let m_w10_vgs_lo = vecmin(pair_v)
+print m_w10_vgs_lo
+meas tran m_w10_vgs_lo_at MIN_AT pair_v
+let m_w10_vgs_hi = vecmax(pair_v)
+print m_w10_vgs_hi
+meas tran m_w10_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.lg_off)-0
+let m_w11_vds_lo = vecmin(pair_v)
+print m_w11_vds_lo
+meas tran m_w11_vds_lo_at MIN_AT pair_v
+let m_w11_vds_hi = vecmax(pair_v)
+print m_w11_vds_hi
+meas tran m_w11_vds_hi_at MAX_AT pair_v
+let pair_v = v(lg)-0
+let m_w11_vgs_lo = vecmin(pair_v)
+print m_w11_vgs_lo
+meas tran m_w11_vgs_lo_at MIN_AT pair_v
+let m_w11_vgs_hi = vecmax(pair_v)
+print m_w11_vgs_hi
+meas tran m_w11_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.dl_l)-v(vdrv)
+let m_w12_vds_lo = vecmin(pair_v)
+print m_w12_vds_lo
+meas tran m_w12_vds_lo_at MIN_AT pair_v
+let m_w12_vds_hi = vecmax(pair_v)
+print m_w12_vds_hi
+meas tran m_w12_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.lg_off)-v(vdrv)
+let m_w12_vgs_lo = vecmin(pair_v)
+print m_w12_vgs_lo
+meas tran m_w12_vgs_lo_at MIN_AT pair_v
+let m_w12_vgs_hi = vecmax(pair_v)
+print m_w12_vgs_hi
+meas tran m_w12_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.dl_l)-0
+let m_w13_vds_lo = vecmin(pair_v)
+print m_w13_vds_lo
+meas tran m_w13_vds_lo_at MIN_AT pair_v
+let m_w13_vds_hi = vecmax(pair_v)
+print m_w13_vds_hi
+meas tran m_w13_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.lg_off)-0
+let m_w13_vgs_lo = vecmin(pair_v)
+print m_w13_vgs_lo
+meas tran m_w13_vgs_lo_at MIN_AT pair_v
+let m_w13_vgs_hi = vecmax(pair_v)
+print m_w13_vgs_hi
+meas tran m_w13_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.dl_l)-0
+let m_w14_vgs_lo = vecmin(pair_v)
+print m_w14_vgs_lo
+meas tran m_w14_vgs_lo_at MIN_AT pair_v
+let m_w14_vgs_hi = vecmax(pair_v)
+print m_w14_vgs_hi
+meas tran m_w14_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.lg_ok)-v(vdrv)
+let m_w15_vds_lo = vecmin(pair_v)
+print m_w15_vds_lo
+meas tran m_w15_vds_lo_at MIN_AT pair_v
+let m_w15_vds_hi = vecmax(pair_v)
+print m_w15_vds_hi
+meas tran m_w15_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.dl_l)-v(vdrv)
+let m_w15_vgs_lo = vecmin(pair_v)
+print m_w15_vgs_lo
+meas tran m_w15_vgs_lo_at MIN_AT pair_v
+let m_w15_vgs_hi = vecmax(pair_v)
+print m_w15_vgs_hi
+meas tran m_w15_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.lg_ok)-0
+let m_w16_vds_lo = vecmin(pair_v)
+print m_w16_vds_lo
+meas tran m_w16_vds_lo_at MIN_AT pair_v
+let m_w16_vds_hi = vecmax(pair_v)
+print m_w16_vds_hi
+meas tran m_w16_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.dl_l)-0
+let m_w16_vgs_lo = vecmin(pair_v)
+print m_w16_vgs_lo
+meas tran m_w16_vgs_lo_at MIN_AT pair_v
+let m_w16_vgs_hi = vecmax(pair_v)
+print m_w16_vgs_hi
+meas tran m_w16_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hs_on_n)-v(vdrv)
+let m_w17_vds_lo = vecmin(pair_v)
+print m_w17_vds_lo
+meas tran m_w17_vds_lo_at MIN_AT pair_v
+let m_w17_vds_hi = vecmax(pair_v)
+print m_w17_vds_hi
+meas tran m_w17_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.in_h)-v(vdrv)
+let m_w17_vgs_lo = vecmin(pair_v)
+print m_w17_vgs_lo
+meas tran m_w17_vgs_lo_at MIN_AT pair_v
+let m_w17_vgs_hi = vecmax(pair_v)
+print m_w17_vgs_hi
+meas tran m_w17_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hs_on_n)-v(vdrv)
+let m_w18_vds_lo = vecmin(pair_v)
+print m_w18_vds_lo
+meas tran m_w18_vds_lo_at MIN_AT pair_v
+let m_w18_vds_hi = vecmax(pair_v)
+print m_w18_vds_hi
+meas tran m_w18_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.lg_ok)-v(vdrv)
+let m_w18_vgs_lo = vecmin(pair_v)
+print m_w18_vgs_lo
+meas tran m_w18_vgs_lo_at MIN_AT pair_v
+let m_w18_vgs_hi = vecmax(pair_v)
+print m_w18_vgs_hi
+meas tran m_w18_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hs_on_n)-v(xdrv.ndh_x)
+let m_w19_vds_lo = vecmin(pair_v)
+print m_w19_vds_lo
+meas tran m_w19_vds_lo_at MIN_AT pair_v
+let m_w19_vds_hi = vecmax(pair_v)
+print m_w19_vds_hi
+meas tran m_w19_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.in_h)-v(xdrv.ndh_x)
+let m_w19_vgs_lo = vecmin(pair_v)
+print m_w19_vgs_lo
+meas tran m_w19_vgs_lo_at MIN_AT pair_v
+let m_w19_vgs_hi = vecmax(pair_v)
+print m_w19_vgs_hi
+meas tran m_w19_vgs_hi_at MAX_AT pair_v
+let pair_v = 0-v(xdrv.ndh_x)
+let m_w19_vbs_lo = vecmin(pair_v)
+print m_w19_vbs_lo
+meas tran m_w19_vbs_lo_at MIN_AT pair_v
+let m_w19_vbs_hi = vecmax(pair_v)
+print m_w19_vbs_hi
+meas tran m_w19_vbs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ndh_x)-0
+let m_w20_vds_lo = vecmin(pair_v)
+print m_w20_vds_lo
+meas tran m_w20_vds_lo_at MIN_AT pair_v
+let m_w20_vds_hi = vecmax(pair_v)
+print m_w20_vds_hi
+meas tran m_w20_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.lg_ok)-0
+let m_w20_vgs_lo = vecmin(pair_v)
+print m_w20_vgs_lo
+meas tran m_w20_vgs_lo_at MIN_AT pair_v
+let m_w20_vgs_hi = vecmax(pair_v)
+print m_w20_vgs_hi
+meas tran m_w20_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hsoff_n)-v(vin_drv)
+let m_w21_vds_lo = vecmin(pair_v)
+print m_w21_vds_lo
+meas tran m_w21_vds_lo_at MIN_AT pair_v
+let m_w21_vds_hi = vecmax(pair_v)
+print m_w21_vds_hi
+meas tran m_w21_vds_hi_at MAX_AT pair_v
+let pair_v = v(hg)-v(vin_drv)
+let m_w21_vgs_lo = vecmin(pair_v)
+print m_w21_vgs_lo
+meas tran m_w21_vgs_lo_at MIN_AT pair_v
+let m_w21_vgs_hi = vecmax(pair_v)
+print m_w21_vgs_hi
+meas tran m_w21_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hsoff_n)-v(vssh)
+let m_w22_vds_lo = vecmin(pair_v)
+print m_w22_vds_lo
+meas tran m_w22_vds_lo_at MIN_AT pair_v
+let m_w22_vds_hi = vecmax(pair_v)
+print m_w22_vds_hi
+meas tran m_w22_vds_hi_at MAX_AT pair_v
+let pair_v = v(hg)-v(vssh)
+let m_w22_vgs_lo = vecmin(pair_v)
+print m_w22_vgs_lo
+meas tran m_w22_vgs_lo_at MIN_AT pair_v
+let m_w22_vgs_hi = vecmax(pair_v)
+print m_w22_vgs_hi
+meas tran m_w22_vgs_hi_at MAX_AT pair_v
+let pair_v = 0-v(vssh)
+let m_w22_vbs_lo = vecmin(pair_v)
+print m_w22_vbs_lo
+meas tran m_w22_vbs_lo_at MIN_AT pair_v
+let m_w22_vbs_hi = vecmax(pair_v)
+print m_w22_vbs_hi
+meas tran m_w22_vbs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hsoff)-v(vin_drv)
+let m_w23_vds_lo = vecmin(pair_v)
+print m_w23_vds_lo
+meas tran m_w23_vds_lo_at MIN_AT pair_v
+let m_w23_vds_hi = vecmax(pair_v)
+print m_w23_vds_hi
+meas tran m_w23_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hsoff_n)-v(vin_drv)
+let m_w23_vgs_lo = vecmin(pair_v)
+print m_w23_vgs_lo
+meas tran m_w23_vgs_lo_at MIN_AT pair_v
+let m_w23_vgs_hi = vecmax(pair_v)
+print m_w23_vgs_hi
+meas tran m_w23_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hsoff)-v(vssh)
+let m_w24_vds_lo = vecmin(pair_v)
+print m_w24_vds_lo
+meas tran m_w24_vds_lo_at MIN_AT pair_v
+let m_w24_vds_hi = vecmax(pair_v)
+print m_w24_vds_hi
+meas tran m_w24_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hsoff_n)-v(vssh)
+let m_w24_vgs_lo = vecmin(pair_v)
+print m_w24_vgs_lo
+meas tran m_w24_vgs_lo_at MIN_AT pair_v
+let m_w24_vgs_hi = vecmax(pair_v)
+print m_w24_vgs_hi
+meas tran m_w24_vgs_hi_at MAX_AT pair_v
+let pair_v = 0-v(vssh)
+let m_w24_vbs_lo = vecmin(pair_v)
+print m_w24_vbs_lo
+meas tran m_w24_vbs_lo_at MIN_AT pair_v
+let m_w24_vbs_hi = vecmax(pair_v)
+print m_w24_vbs_hi
+meas tran m_w24_vbs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.r_a)-0
+let m_w25_vds_lo = vecmin(pair_v)
+print m_w25_vds_lo
+meas tran m_w25_vds_lo_at MIN_AT pair_v
+let m_w25_vds_hi = vecmax(pair_v)
+print m_w25_vds_hi
+meas tran m_w25_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hsoff_n)-0
+let m_w25_vgs_lo = vecmin(pair_v)
+print m_w25_vgs_lo
+meas tran m_w25_vgs_lo_at MIN_AT pair_v
+let m_w25_vgs_hi = vecmax(pair_v)
+print m_w25_vgs_hi
+meas tran m_w25_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.r_b)-0
+let m_w26_vds_lo = vecmin(pair_v)
+print m_w26_vds_lo
+meas tran m_w26_vds_lo_at MIN_AT pair_v
+let m_w26_vds_hi = vecmax(pair_v)
+print m_w26_vds_hi
+meas tran m_w26_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hsoff)-0
+let m_w26_vgs_lo = vecmin(pair_v)
+print m_w26_vgs_lo
+meas tran m_w26_vgs_lo_at MIN_AT pair_v
+let m_w26_vgs_hi = vecmax(pair_v)
+print m_w26_vgs_hi
+meas tran m_w26_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.r_a)-v(vdrv)
+let m_w27_vds_lo = vecmin(pair_v)
+print m_w27_vds_lo
+meas tran m_w27_vds_lo_at MIN_AT pair_v
+let m_w27_vds_hi = vecmax(pair_v)
+print m_w27_vds_hi
+meas tran m_w27_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.r_b)-v(vdrv)
+let m_w27_vgs_lo = vecmin(pair_v)
+print m_w27_vgs_lo
+meas tran m_w27_vgs_lo_at MIN_AT pair_v
+let m_w27_vgs_hi = vecmax(pair_v)
+print m_w27_vgs_hi
+meas tran m_w27_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.r_b)-v(vdrv)
+let m_w28_vds_lo = vecmin(pair_v)
+print m_w28_vds_lo
+meas tran m_w28_vds_lo_at MIN_AT pair_v
+let m_w28_vds_hi = vecmax(pair_v)
+print m_w28_vds_hi
+meas tran m_w28_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.r_a)-v(vdrv)
+let m_w28_vgs_lo = vecmin(pair_v)
+print m_w28_vgs_lo
+meas tran m_w28_vgs_lo_at MIN_AT pair_v
+let m_w28_vgs_hi = vecmax(pair_v)
+print m_w28_vgs_hi
+meas tran m_w28_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.dl_h)-v(vdrv)
+let m_w29_vds_lo = vecmin(pair_v)
+print m_w29_vds_lo
+meas tran m_w29_vds_lo_at MIN_AT pair_v
+let m_w29_vds_hi = vecmax(pair_v)
+print m_w29_vds_hi
+meas tran m_w29_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.r_a)-v(vdrv)
+let m_w29_vgs_lo = vecmin(pair_v)
+print m_w29_vgs_lo
+meas tran m_w29_vgs_lo_at MIN_AT pair_v
+let m_w29_vgs_hi = vecmax(pair_v)
+print m_w29_vgs_hi
+meas tran m_w29_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.dl_h)-0
+let m_w30_vds_lo = vecmin(pair_v)
+print m_w30_vds_lo
+meas tran m_w30_vds_lo_at MIN_AT pair_v
+let m_w30_vds_hi = vecmax(pair_v)
+print m_w30_vds_hi
+meas tran m_w30_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.r_a)-0
+let m_w30_vgs_lo = vecmin(pair_v)
+print m_w30_vgs_lo
+meas tran m_w30_vgs_lo_at MIN_AT pair_v
+let m_w30_vgs_hi = vecmax(pair_v)
+print m_w30_vgs_hi
+meas tran m_w30_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.dl_h)-0
+let m_w31_vgs_lo = vecmin(pair_v)
+print m_w31_vgs_lo
+meas tran m_w31_vgs_lo_at MIN_AT pair_v
+let m_w31_vgs_hi = vecmax(pair_v)
+print m_w31_vgs_hi
+meas tran m_w31_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hg_ok)-v(vdrv)
+let m_w32_vds_lo = vecmin(pair_v)
+print m_w32_vds_lo
+meas tran m_w32_vds_lo_at MIN_AT pair_v
+let m_w32_vds_hi = vecmax(pair_v)
+print m_w32_vds_hi
+meas tran m_w32_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.dl_h)-v(vdrv)
+let m_w32_vgs_lo = vecmin(pair_v)
+print m_w32_vgs_lo
+meas tran m_w32_vgs_lo_at MIN_AT pair_v
+let m_w32_vgs_hi = vecmax(pair_v)
+print m_w32_vgs_hi
+meas tran m_w32_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hg_ok)-0
+let m_w33_vds_lo = vecmin(pair_v)
+print m_w33_vds_lo
+meas tran m_w33_vds_lo_at MIN_AT pair_v
+let m_w33_vds_hi = vecmax(pair_v)
+print m_w33_vds_hi
+meas tran m_w33_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.dl_h)-0
+let m_w33_vgs_lo = vecmin(pair_v)
+print m_w33_vgs_lo
+meas tran m_w33_vgs_lo_at MIN_AT pair_v
+let m_w33_vgs_hi = vecmax(pair_v)
+print m_w33_vgs_hi
+meas tran m_w33_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ls_n)-v(vdrv)
+let m_w34_vds_lo = vecmin(pair_v)
+print m_w34_vds_lo
+meas tran m_w34_vds_lo_at MIN_AT pair_v
+let m_w34_vds_hi = vecmax(pair_v)
+print m_w34_vds_hi
+meas tran m_w34_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.inb)-v(vdrv)
+let m_w34_vgs_lo = vecmin(pair_v)
+print m_w34_vgs_lo
+meas tran m_w34_vgs_lo_at MIN_AT pair_v
+let m_w34_vgs_hi = vecmax(pair_v)
+print m_w34_vgs_hi
+meas tran m_w34_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ls_n)-v(vdrv)
+let m_w35_vds_lo = vecmin(pair_v)
+print m_w35_vds_lo
+meas tran m_w35_vds_lo_at MIN_AT pair_v
+let m_w35_vds_hi = vecmax(pair_v)
+print m_w35_vds_hi
+meas tran m_w35_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hg_ok)-v(vdrv)
+let m_w35_vgs_lo = vecmin(pair_v)
+print m_w35_vgs_lo
+meas tran m_w35_vgs_lo_at MIN_AT pair_v
+let m_w35_vgs_hi = vecmax(pair_v)
+print m_w35_vgs_hi
+meas tran m_w35_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ls_n)-v(xdrv.ndl_x)
+let m_w36_vds_lo = vecmin(pair_v)
+print m_w36_vds_lo
+meas tran m_w36_vds_lo_at MIN_AT pair_v
+let m_w36_vds_hi = vecmax(pair_v)
+print m_w36_vds_hi
+meas tran m_w36_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.inb)-v(xdrv.ndl_x)
+let m_w36_vgs_lo = vecmin(pair_v)
+print m_w36_vgs_lo
+meas tran m_w36_vgs_lo_at MIN_AT pair_v
+let m_w36_vgs_hi = vecmax(pair_v)
+print m_w36_vgs_hi
+meas tran m_w36_vgs_hi_at MAX_AT pair_v
+let pair_v = 0-v(xdrv.ndl_x)
+let m_w36_vbs_lo = vecmin(pair_v)
+print m_w36_vbs_lo
+meas tran m_w36_vbs_lo_at MIN_AT pair_v
+let m_w36_vbs_hi = vecmax(pair_v)
+print m_w36_vbs_hi
+meas tran m_w36_vbs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ndl_x)-0
+let m_w37_vds_lo = vecmin(pair_v)
+print m_w37_vds_lo
+meas tran m_w37_vds_lo_at MIN_AT pair_v
+let m_w37_vds_hi = vecmax(pair_v)
+print m_w37_vds_hi
+meas tran m_w37_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hg_ok)-0
+let m_w37_vgs_lo = vecmin(pair_v)
+print m_w37_vgs_lo
+meas tran m_w37_vgs_lo_at MIN_AT pair_v
+let m_w37_vgs_hi = vecmax(pair_v)
+print m_w37_vgs_hi
+meas tran m_w37_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ld_1)-v(vdrv)
+let m_w38_vds_lo = vecmin(pair_v)
+print m_w38_vds_lo
+meas tran m_w38_vds_lo_at MIN_AT pair_v
+let m_w38_vds_hi = vecmax(pair_v)
+print m_w38_vds_hi
+meas tran m_w38_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ls_n)-v(vdrv)
+let m_w38_vgs_lo = vecmin(pair_v)
+print m_w38_vgs_lo
+meas tran m_w38_vgs_lo_at MIN_AT pair_v
+let m_w38_vgs_hi = vecmax(pair_v)
+print m_w38_vgs_hi
+meas tran m_w38_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ld_1)-0
+let m_w39_vds_lo = vecmin(pair_v)
+print m_w39_vds_lo
+meas tran m_w39_vds_lo_at MIN_AT pair_v
+let m_w39_vds_hi = vecmax(pair_v)
+print m_w39_vds_hi
+meas tran m_w39_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ls_n)-0
+let m_w39_vgs_lo = vecmin(pair_v)
+print m_w39_vgs_lo
+meas tran m_w39_vgs_lo_at MIN_AT pair_v
+let m_w39_vgs_hi = vecmax(pair_v)
+print m_w39_vgs_hi
+meas tran m_w39_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ld_2)-v(vdrv)
+let m_w40_vds_lo = vecmin(pair_v)
+print m_w40_vds_lo
+meas tran m_w40_vds_lo_at MIN_AT pair_v
+let m_w40_vds_hi = vecmax(pair_v)
+print m_w40_vds_hi
+meas tran m_w40_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ld_1)-v(vdrv)
+let m_w40_vgs_lo = vecmin(pair_v)
+print m_w40_vgs_lo
+meas tran m_w40_vgs_lo_at MIN_AT pair_v
+let m_w40_vgs_hi = vecmax(pair_v)
+print m_w40_vgs_hi
+meas tran m_w40_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ld_2)-0
+let m_w41_vds_lo = vecmin(pair_v)
+print m_w41_vds_lo
+meas tran m_w41_vds_lo_at MIN_AT pair_v
+let m_w41_vds_hi = vecmax(pair_v)
+print m_w41_vds_hi
+meas tran m_w41_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ld_1)-0
+let m_w41_vgs_lo = vecmin(pair_v)
+print m_w41_vgs_lo
+meas tran m_w41_vgs_lo_at MIN_AT pair_v
+let m_w41_vgs_hi = vecmax(pair_v)
+print m_w41_vgs_hi
+meas tran m_w41_vgs_hi_at MAX_AT pair_v
+let pair_v = v(lg)-v(vdrv)
+let m_w42_vds_lo = vecmin(pair_v)
+print m_w42_vds_lo
+meas tran m_w42_vds_lo_at MIN_AT pair_v
+let m_w42_vds_hi = vecmax(pair_v)
+print m_w42_vds_hi
+meas tran m_w42_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ld_2)-v(vdrv)
+let m_w42_vgs_lo = vecmin(pair_v)
+print m_w42_vgs_lo
+meas tran m_w42_vgs_lo_at MIN_AT pair_v
+let m_w42_vgs_hi = vecmax(pair_v)
+print m_w42_vgs_hi
+meas tran m_w42_vgs_hi_at MAX_AT pair_v
+let pair_v = v(lg)-0
+let m_w43_vds_lo = vecmin(pair_v)
+print m_w43_vds_lo
+meas tran m_w43_vds_lo_at MIN_AT pair_v
+let m_w43_vds_hi = vecmax(pair_v)
+print m_w43_vds_hi
+meas tran m_w43_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.ld_2)-0
+let m_w43_vgs_lo = vecmin(pair_v)
+print m_w43_vgs_lo
+meas tran m_w43_vgs_lo_at MIN_AT pair_v
+let m_w43_vgs_hi = vecmax(pair_v)
+print m_w43_vgs_hi
+meas tran m_w43_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hs_on)-v(vdrv)
+let m_w44_vds_lo = vecmin(pair_v)
+print m_w44_vds_lo
+meas tran m_w44_vds_lo_at MIN_AT pair_v
+let m_w44_vds_hi = vecmax(pair_v)
+print m_w44_vds_hi
+meas tran m_w44_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hs_on_n)-v(vdrv)
+let m_w44_vgs_lo = vecmin(pair_v)
+print m_w44_vgs_lo
+meas tran m_w44_vgs_lo_at MIN_AT pair_v
+let m_w44_vgs_hi = vecmax(pair_v)
+print m_w44_vgs_hi
+meas tran m_w44_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hs_on)-0
+let m_w45_vds_lo = vecmin(pair_v)
+print m_w45_vds_lo
+meas tran m_w45_vds_lo_at MIN_AT pair_v
+let m_w45_vds_hi = vecmax(pair_v)
+print m_w45_vds_hi
+meas tran m_w45_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hs_on_n)-0
+let m_w45_vgs_lo = vecmin(pair_v)
+print m_w45_vgs_lo
+meas tran m_w45_vgs_lo_at MIN_AT pair_v
+let m_w45_vgs_hi = vecmax(pair_v)
+print m_w45_vgs_hi
+meas tran m_w45_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.q_a)-v(vin_drv)
+let m_w46_vds_lo = vecmin(pair_v)
+print m_w46_vds_lo
+meas tran m_w46_vds_lo_at MIN_AT pair_v
+let m_w46_vds_hi = vecmax(pair_v)
+print m_w46_vds_hi
+meas tran m_w46_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hs_on_n)-v(vin_drv)
+let m_w46_vgs_lo = vecmin(pair_v)
+print m_w46_vgs_lo
+meas tran m_w46_vgs_lo_at MIN_AT pair_v
+let m_w46_vgs_hi = vecmax(pair_v)
+print m_w46_vgs_hi
+meas tran m_w46_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.q_b)-v(vin_drv)
+let m_w47_vds_lo = vecmin(pair_v)
+print m_w47_vds_lo
+meas tran m_w47_vds_lo_at MIN_AT pair_v
+let m_w47_vds_hi = vecmax(pair_v)
+print m_w47_vds_hi
+meas tran m_w47_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hs_on)-v(vin_drv)
+let m_w47_vgs_lo = vecmin(pair_v)
+print m_w47_vgs_lo
+meas tran m_w47_vgs_lo_at MIN_AT pair_v
+let m_w47_vgs_hi = vecmax(pair_v)
+print m_w47_vgs_hi
+meas tran m_w47_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.q_a)-v(vssh)
+let m_w48_vds_lo = vecmin(pair_v)
+print m_w48_vds_lo
+meas tran m_w48_vds_lo_at MIN_AT pair_v
+let m_w48_vds_hi = vecmax(pair_v)
+print m_w48_vds_hi
+meas tran m_w48_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.q_b)-v(vssh)
+let m_w48_vgs_lo = vecmin(pair_v)
+print m_w48_vgs_lo
+meas tran m_w48_vgs_lo_at MIN_AT pair_v
+let m_w48_vgs_hi = vecmax(pair_v)
+print m_w48_vgs_hi
+meas tran m_w48_vgs_hi_at MAX_AT pair_v
+let pair_v = 0-v(vssh)
+let m_w48_vbs_lo = vecmin(pair_v)
+print m_w48_vbs_lo
+meas tran m_w48_vbs_lo_at MIN_AT pair_v
+let m_w48_vbs_hi = vecmax(pair_v)
+print m_w48_vbs_hi
+meas tran m_w48_vbs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.q_b)-v(vssh)
+let m_w49_vds_lo = vecmin(pair_v)
+print m_w49_vds_lo
+meas tran m_w49_vds_lo_at MIN_AT pair_v
+let m_w49_vds_hi = vecmax(pair_v)
+print m_w49_vds_hi
+meas tran m_w49_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.q_a)-v(vssh)
+let m_w49_vgs_lo = vecmin(pair_v)
+print m_w49_vgs_lo
+meas tran m_w49_vgs_lo_at MIN_AT pair_v
+let m_w49_vgs_hi = vecmax(pair_v)
+print m_w49_vgs_hi
+meas tran m_w49_vgs_hi_at MAX_AT pair_v
+let pair_v = 0-v(vssh)
+let m_w49_vbs_lo = vecmin(pair_v)
+print m_w49_vbs_lo
+meas tran m_w49_vbs_lo_at MIN_AT pair_v
+let m_w49_vbs_hi = vecmax(pair_v)
+print m_w49_vbs_hi
+meas tran m_w49_vbs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hd_1)-v(vin_drv)
+let m_w50_vds_lo = vecmin(pair_v)
+print m_w50_vds_lo
+meas tran m_w50_vds_lo_at MIN_AT pair_v
+let m_w50_vds_hi = vecmax(pair_v)
+print m_w50_vds_hi
+meas tran m_w50_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.q_b)-v(vin_drv)
+let m_w50_vgs_lo = vecmin(pair_v)
+print m_w50_vgs_lo
+meas tran m_w50_vgs_lo_at MIN_AT pair_v
+let m_w50_vgs_hi = vecmax(pair_v)
+print m_w50_vgs_hi
+meas tran m_w50_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hd_1)-v(vssh)
+let m_w51_vds_lo = vecmin(pair_v)
+print m_w51_vds_lo
+meas tran m_w51_vds_lo_at MIN_AT pair_v
+let m_w51_vds_hi = vecmax(pair_v)
+print m_w51_vds_hi
+meas tran m_w51_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.q_b)-v(vssh)
+let m_w51_vgs_lo = vecmin(pair_v)
+print m_w51_vgs_lo
+meas tran m_w51_vgs_lo_at MIN_AT pair_v
+let m_w51_vgs_hi = vecmax(pair_v)
+print m_w51_vgs_hi
+meas tran m_w51_vgs_hi_at MAX_AT pair_v
+let pair_v = 0-v(vssh)
+let m_w51_vbs_lo = vecmin(pair_v)
+print m_w51_vbs_lo
+meas tran m_w51_vbs_lo_at MIN_AT pair_v
+let m_w51_vbs_hi = vecmax(pair_v)
+print m_w51_vbs_hi
+meas tran m_w51_vbs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hd_2)-v(vin_drv)
+let m_w52_vds_lo = vecmin(pair_v)
+print m_w52_vds_lo
+meas tran m_w52_vds_lo_at MIN_AT pair_v
+let m_w52_vds_hi = vecmax(pair_v)
+print m_w52_vds_hi
+meas tran m_w52_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hd_1)-v(vin_drv)
+let m_w52_vgs_lo = vecmin(pair_v)
+print m_w52_vgs_lo
+meas tran m_w52_vgs_lo_at MIN_AT pair_v
+let m_w52_vgs_hi = vecmax(pair_v)
+print m_w52_vgs_hi
+meas tran m_w52_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hd_2)-v(vssh)
+let m_w53_vds_lo = vecmin(pair_v)
+print m_w53_vds_lo
+meas tran m_w53_vds_lo_at MIN_AT pair_v
+let m_w53_vds_hi = vecmax(pair_v)
+print m_w53_vds_hi
+meas tran m_w53_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hd_1)-v(vssh)
+let m_w53_vgs_lo = vecmin(pair_v)
+print m_w53_vgs_lo
+meas tran m_w53_vgs_lo_at MIN_AT pair_v
+let m_w53_vgs_hi = vecmax(pair_v)
+print m_w53_vgs_hi
+meas tran m_w53_vgs_hi_at MAX_AT pair_v
+let pair_v = 0-v(vssh)
+let m_w53_vbs_lo = vecmin(pair_v)
+print m_w53_vbs_lo
+meas tran m_w53_vbs_lo_at MIN_AT pair_v
+let m_w53_vbs_hi = vecmax(pair_v)
+print m_w53_vbs_hi
+meas tran m_w53_vbs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hd_3)-v(vin_drv)
+let m_w54_vds_lo = vecmin(pair_v)
+print m_w54_vds_lo
+meas tran m_w54_vds_lo_at MIN_AT pair_v
+let m_w54_vds_hi = vecmax(pair_v)
+print m_w54_vds_hi
+meas tran m_w54_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hd_2)-v(vin_drv)
+let m_w54_vgs_lo = vecmin(pair_v)
+print m_w54_vgs_lo
+meas tran m_w54_vgs_lo_at MIN_AT pair_v
+let m_w54_vgs_hi = vecmax(pair_v)
+print m_w54_vgs_hi
+meas tran m_w54_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hd_3)-v(vssh)
+let m_w55_vds_lo = vecmin(pair_v)
+print m_w55_vds_lo
+meas tran m_w55_vds_lo_at MIN_AT pair_v
+let m_w55_vds_hi = vecmax(pair_v)
+print m_w55_vds_hi
+meas tran m_w55_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hd_2)-v(vssh)
+let m_w55_vgs_lo = vecmin(pair_v)
+print m_w55_vgs_lo
+meas tran m_w55_vgs_lo_at MIN_AT pair_v
+let m_w55_vgs_hi = vecmax(pair_v)
+print m_w55_vgs_hi
+meas tran m_w55_vgs_hi_at MAX_AT pair_v
+let pair_v = 0-v(vssh)
+let m_w55_vbs_lo = vecmin(pair_v)
+print m_w55_vbs_lo
+meas tran m_w55_vbs_lo_at MIN_AT pair_v
+let m_w55_vbs_hi = vecmax(pair_v)
+print m_w55_vbs_hi
+meas tran m_w55_vbs_hi_at MAX_AT pair_v
+let pair_v = v(hg)-v(vin_drv)
+let m_w56_vds_lo = vecmin(pair_v)
+print m_w56_vds_lo
+meas tran m_w56_vds_lo_at MIN_AT pair_v
+let m_w56_vds_hi = vecmax(pair_v)
+print m_w56_vds_hi
+meas tran m_w56_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hd_3)-v(vin_drv)
+let m_w56_vgs_lo = vecmin(pair_v)
+print m_w56_vgs_lo
+meas tran m_w56_vgs_lo_at MIN_AT pair_v
+let m_w56_vgs_hi = vecmax(pair_v)
+print m_w56_vgs_hi
+meas tran m_w56_vgs_hi_at MAX_AT pair_v
+let pair_v = v(hg)-v(vssh)
+let m_w57_vds_lo = vecmin(pair_v)
+print m_w57_vds_lo
+meas tran m_w57_vds_lo_at MIN_AT pair_v
+let m_w57_vds_hi = vecmax(pair_v)
+print m_w57_vds_hi
+meas tran m_w57_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.hd_3)-v(vssh)
+let m_w57_vgs_lo = vecmin(pair_v)
+print m_w57_vgs_lo
+meas tran m_w57_vgs_lo_at MIN_AT pair_v
+let m_w57_vgs_hi = vecmax(pair_v)
+print m_w57_vgs_hi
+meas tran m_w57_vgs_hi_at MAX_AT pair_v
+let pair_v = 0-v(vssh)
+let m_w57_vbs_lo = vecmin(pair_v)
+print m_w57_vbs_lo
+meas tran m_w57_vbs_lo_at MIN_AT pair_v
+let m_w57_vbs_hi = vecmax(pair_v)
+print m_w57_vbs_hi
+meas tran m_w57_vbs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.nb)-0
+let m_w58_vds_lo = vecmin(pair_v)
+print m_w58_vds_lo
+meas tran m_w58_vds_lo_at MIN_AT pair_v
+let m_w58_vds_hi = vecmax(pair_v)
+print m_w58_vds_hi
+meas tran m_w58_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.nb)-0
+let m_w58_vgs_lo = vecmin(pair_v)
+print m_w58_vgs_lo
+meas tran m_w58_vgs_lo_at MIN_AT pair_v
+let m_w58_vgs_hi = vecmax(pair_v)
+print m_w58_vgs_hi
+meas tran m_w58_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.bp)-0
+let m_w59_vds_lo = vecmin(pair_v)
+print m_w59_vds_lo
+meas tran m_w59_vds_lo_at MIN_AT pair_v
+let m_w59_vds_hi = vecmax(pair_v)
+print m_w59_vds_hi
+meas tran m_w59_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.nb)-0
+let m_w59_vgs_lo = vecmin(pair_v)
+print m_w59_vgs_lo
+meas tran m_w59_vgs_lo_at MIN_AT pair_v
+let m_w59_vgs_hi = vecmax(pair_v)
+print m_w59_vgs_hi
+meas tran m_w59_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.bp)-v(vdrv)
+let m_w60_vds_lo = vecmin(pair_v)
+print m_w60_vds_lo
+meas tran m_w60_vds_lo_at MIN_AT pair_v
+let m_w60_vds_hi = vecmax(pair_v)
+print m_w60_vds_hi
+meas tran m_w60_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.bp)-v(vdrv)
+let m_w60_vgs_lo = vecmin(pair_v)
+print m_w60_vgs_lo
+meas tran m_w60_vgs_lo_at MIN_AT pair_v
+let m_w60_vgs_hi = vecmax(pair_v)
+print m_w60_vgs_hi
+meas tran m_w60_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.tail)-v(vdrv)
+let m_w61_vds_lo = vecmin(pair_v)
+print m_w61_vds_lo
+meas tran m_w61_vds_lo_at MIN_AT pair_v
+let m_w61_vds_hi = vecmax(pair_v)
+print m_w61_vds_hi
+meas tran m_w61_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.bp)-v(vdrv)
+let m_w61_vgs_lo = vecmin(pair_v)
+print m_w61_vgs_lo
+meas tran m_w61_vgs_lo_at MIN_AT pair_v
+let m_w61_vgs_hi = vecmax(pair_v)
+print m_w61_vgs_hi
+meas tran m_w61_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.e1)-v(xdrv.tail)
+let m_w62_vds_lo = vecmin(pair_v)
+print m_w62_vds_lo
+meas tran m_w62_vds_lo_at MIN_AT pair_v
+let m_w62_vds_hi = vecmax(pair_v)
+print m_w62_vds_hi
+meas tran m_w62_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.v_p)-v(xdrv.tail)
+let m_w62_vgs_lo = vecmin(pair_v)
+print m_w62_vgs_lo
+meas tran m_w62_vgs_lo_at MIN_AT pair_v
+let m_w62_vgs_hi = vecmax(pair_v)
+print m_w62_vgs_hi
+meas tran m_w62_vgs_hi_at MAX_AT pair_v
+let pair_v = v(vdrv)-v(xdrv.tail)
+let m_w62_vbs_lo = vecmin(pair_v)
+print m_w62_vbs_lo
+meas tran m_w62_vbs_lo_at MIN_AT pair_v
+let m_w62_vbs_hi = vecmax(pair_v)
+print m_w62_vbs_hi
+meas tran m_w62_vbs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.e2)-v(xdrv.tail)
+let m_w63_vds_lo = vecmin(pair_v)
+print m_w63_vds_lo
+meas tran m_w63_vds_lo_at MIN_AT pair_v
+let m_w63_vds_hi = vecmax(pair_v)
+print m_w63_vds_hi
+meas tran m_w63_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.v_n)-v(xdrv.tail)
+let m_w63_vgs_lo = vecmin(pair_v)
+print m_w63_vgs_lo
+meas tran m_w63_vgs_lo_at MIN_AT pair_v
+let m_w63_vgs_hi = vecmax(pair_v)
+print m_w63_vgs_hi
+meas tran m_w63_vgs_hi_at MAX_AT pair_v
+let pair_v = v(vdrv)-v(xdrv.tail)
+let m_w63_vbs_lo = vecmin(pair_v)
+print m_w63_vbs_lo
+meas tran m_w63_vbs_lo_at MIN_AT pair_v
+let m_w63_vbs_hi = vecmax(pair_v)
+print m_w63_vbs_hi
+meas tran m_w63_vbs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.e1)-0
+let m_w64_vds_lo = vecmin(pair_v)
+print m_w64_vds_lo
+meas tran m_w64_vds_lo_at MIN_AT pair_v
+let m_w64_vds_hi = vecmax(pair_v)
+print m_w64_vds_hi
+meas tran m_w64_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.e1)-0
+let m_w64_vgs_lo = vecmin(pair_v)
+print m_w64_vgs_lo
+meas tran m_w64_vgs_lo_at MIN_AT pair_v
+let m_w64_vgs_hi = vecmax(pair_v)
+print m_w64_vgs_hi
+meas tran m_w64_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.pb)-0
+let m_w65_vds_lo = vecmin(pair_v)
+print m_w65_vds_lo
+meas tran m_w65_vds_lo_at MIN_AT pair_v
+let m_w65_vds_hi = vecmax(pair_v)
+print m_w65_vds_hi
+meas tran m_w65_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.e1)-0
+let m_w65_vgs_lo = vecmin(pair_v)
+print m_w65_vgs_lo
+meas tran m_w65_vgs_lo_at MIN_AT pair_v
+let m_w65_vgs_hi = vecmax(pair_v)
+print m_w65_vgs_hi
+meas tran m_w65_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.pb)-v(vdrv)
+let m_w66_vds_lo = vecmin(pair_v)
+print m_w66_vds_lo
+meas tran m_w66_vds_lo_at MIN_AT pair_v
+let m_w66_vds_hi = vecmax(pair_v)
+print m_w66_vds_hi
+meas tran m_w66_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.pb)-v(vdrv)
+let m_w66_vgs_lo = vecmin(pair_v)
+print m_w66_vgs_lo
+meas tran m_w66_vgs_lo_at MIN_AT pair_v
+let m_w66_vgs_hi = vecmax(pair_v)
+print m_w66_vgs_hi
+meas tran m_w66_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.vg)-v(vdrv)
+let m_w67_vds_lo = vecmin(pair_v)
+print m_w67_vds_lo
+meas tran m_w67_vds_lo_at MIN_AT pair_v
+let m_w67_vds_hi = vecmax(pair_v)
+print m_w67_vds_hi
+meas tran m_w67_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.pb)-v(vdrv)
+let m_w67_vgs_lo = vecmin(pair_v)
+print m_w67_vgs_lo
+meas tran m_w67_vgs_lo_at MIN_AT pair_v
+let m_w67_vgs_hi = vecmax(pair_v)
+print m_w67_vgs_hi
+meas tran m_w67_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.e2)-0
+let m_w68_vds_lo = vecmin(pair_v)
+print m_w68_vds_lo
+meas tran m_w68_vds_lo_at MIN_AT pair_v
+let m_w68_vds_hi = vecmax(pair_v)
+print m_w68_vds_hi
+meas tran m_w68_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.e2)-0
+let m_w68_vgs_lo = vecmin(pair_v)
+print m_w68_vgs_lo
+meas tran m_w68_vgs_lo_at MIN_AT pair_v
+let m_w68_vgs_hi = vecmax(pair_v)
+print m_w68_vgs_hi
+meas tran m_w68_vgs_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.vg)-0
+let m_w69_vds_lo = vecmin(pair_v)
+print m_w69_vds_lo
+meas tran m_w69_vds_lo_at MIN_AT pair_v
+let m_w69_vds_hi = vecmax(pair_v)
+print m_w69_vds_hi
+meas tran m_w69_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.e2)-0
+let m_w69_vgs_lo = vecmin(pair_v)
+print m_w69_vgs_lo
+meas tran m_w69_vgs_lo_at MIN_AT pair_v
+let m_w69_vgs_hi = vecmax(pair_v)
+print m_w69_vgs_hi
+meas tran m_w69_vgs_hi_at MAX_AT pair_v
+let pair_v = v(vssh)-0
+let m_w70_vds_lo = vecmin(pair_v)
+print m_w70_vds_lo
+meas tran m_w70_vds_lo_at MIN_AT pair_v
+let m_w70_vds_hi = vecmax(pair_v)
+print m_w70_vds_hi
+meas tran m_w70_vds_hi_at MAX_AT pair_v
+let pair_v = v(xdrv.vg)-0
+let m_w70_vgs_lo = vecmin(pair_v)
+print m_w70_vgs_lo
+meas tran m_w70_vgs_lo_at MIN_AT pair_v
+let m_w70_vgs_hi = vecmax(pair_v)
+print m_w70_vgs_hi
+meas tran m_w70_vgs_hi_at MAX_AT pair_v
+let pair_v = v(sw)-v(vin_pwr)
+let m_w71_vds_lo = vecmin(pair_v)
+print m_w71_vds_lo
+meas tran m_w71_vds_lo_at MIN_AT pair_v
+let m_w71_vds_hi = vecmax(pair_v)
+print m_w71_vds_hi
+meas tran m_w71_vds_hi_at MAX_AT pair_v
+let pair_v = v(hg)-v(vin_pwr)
+let m_w71_vgs_lo = vecmin(pair_v)
+print m_w71_vgs_lo
+meas tran m_w71_vgs_lo_at MIN_AT pair_v
+let m_w71_vgs_hi = vecmax(pair_v)
+print m_w71_vgs_hi
+meas tran m_w71_vgs_hi_at MAX_AT pair_v
+let pair_v = v(sw)-0
+let m_w72_vds_lo = vecmin(pair_v)
+print m_w72_vds_lo
+meas tran m_w72_vds_lo_at MIN_AT pair_v
+let m_w72_vds_hi = vecmax(pair_v)
+print m_w72_vds_hi
+meas tran m_w72_vds_hi_at MAX_AT pair_v
+let pair_v = v(lg)-0
+let m_w72_vgs_lo = vecmin(pair_v)
+print m_w72_vgs_lo
+meas tran m_w72_vgs_lo_at MIN_AT pair_v
+let m_w72_vgs_hi = vecmax(pair_v)
+print m_w72_vgs_hi
+meas tran m_w72_vgs_hi_at MAX_AT pair_v
+.endc
+.end
