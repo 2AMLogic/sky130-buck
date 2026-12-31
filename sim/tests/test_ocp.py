@@ -405,7 +405,6 @@ class OcpBenchTest(unittest.TestCase):
 
             def simulate(deck):
                 deck = deck.replace("$PDK_ROOT/sky130A", str(pdk.path))
-                deck = deck.replace("set numdgt=10", "set numdgt=10\nset num_threads=1")
                 (root / "test.spice").write_text(deck)
                 run = subprocess.run(["ngspice", "-b", "test.spice"], cwd=root, capture_output=True,
                                      text=True, timeout=240, check=False)
@@ -427,6 +426,69 @@ class OcpBenchTest(unittest.TestCase):
             self.assertEqual(stats["n"], 12)
             self.assertAlmostEqual(stats["trip_mean_a"], 0.90917, delta=0.0001)
             self.assertAlmostEqual(statistics.stdev(d["itrip"] for d in draws), 0.00938, delta=0.0001)
+
+    def test_bounded_jobs_cover_controls_and_channel_grid_once(self):
+        jobs = list(run_ocp.batch_groups(merge.GRID, merge.CELLS, 2, *run_ocp.load_netlists()))
+        ids = [unit for _, group in jobs for unit in group]
+        self.assertCountEqual(ids, list(merge.unit_ids()))
+        self.assertEqual([n for n, _ in jobs[:2]], ["nominal", "planted"])
+        self.assertEqual(set(jobs[0][1]), {"pt-" + run_ocp.point_id(*p) for p in run_ocp.PLANT_POINTS})
+        self.assertEqual(len({name for name, _ in jobs}), len(jobs))
+        for _, group in jobs:
+            self.assertLessEqual(120 + run_ocp.UNIT_TIMEOUT_S * len(group), 3600)
+
+    def test_precomputed_planted_predictions_survive_publication_and_replay(self):
+        # Use the archived calibration streams to exercise the bounded run's
+        # first-job name and pre-run values without submitting a job in CI.
+        with scratch_experiment() as (tmp, experiment), mock.patch.dict(os.environ, PATH=tmp):
+            reports, logs = merge.load_record(FIRST)
+            report = reports["points"]
+            for runs in logs.values():
+                for source in runs:
+                    source["job"] = "nominal"
+            nominal = {u: runs[0] for u, runs in logs.items() if u.startswith("pt-")}
+            work = Path(tmp) / "fleet"
+            work.mkdir()
+            path = work / "planted-prediction.json"
+            run_ocp.save_prediction(path, nominal, report)
+            before = path.read_bytes()
+            (work / "planted.request.json").touch()
+            run_ocp.save_prediction(path, nominal, report)
+            self.assertEqual(path.read_bytes(), before)
+            prediction = json.loads(before)
+            files = {n: (FIRST / "frozen" / n).read_text() for n in merge.NETLISTS}
+            rid = merge.build({"nominal": report}, logs, files, path, ["test fixture"], None)
+            for record in (rid, merge.from_record(rid)):
+                data = read_record(experiment, record)
+                self.assertEqual({p["point"]: p["predicted_a"] for p in data["planted"]}, prediction["predicted_a"])
+            path.unlink()
+            with self.assertRaisesRegex(ValueError, "missing pre-run prediction"):
+                run_ocp.save_prediction(path, nominal, report)
+
+    def test_planted_trip_matches_the_three_archived_predictions(self):
+        try:
+            pdk, _, _ = buck.resolve_environment()
+        except (buck.SmokeSkip, buck.SmokeRefused) as exc:
+            self.skipTest(f"no pinned ngspice/PDK: {exc}")
+        baseline = run_ocp.EXPERIMENT / "corners" / "20261231-045122-0246e3d"
+        predictions = json.loads((baseline / "results.json").read_text())["planted"]
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            shutil.copyfile(SIM / "spiceinit", work / ".spiceinit")
+            plant = work / "ocp_planted.spice"
+            plant.write_text(run_ocp.planted_ocp(run_ocp.OCP_NETLIST.read_text()))
+            inc = (str(run_ocp.HB_NETLIST), str(plant))
+            for point, prediction in zip(run_ocp.PLANT_POINTS, predictions, strict=True):
+                with self.subTest(point=point):
+                    self.assertEqual(prediction["point"], run_ocp.point_id(*point))
+                    deck = run_ocp.point_deck(*point, inc, *run_ocp.load_netlists(), dynamic=False)
+                    (work / "plant.spice").write_text(deck.replace("$PDK_ROOT/sky130A", str(pdk.path)))
+                    run = subprocess.run(["ngspice", "-b", "plant.spice"], cwd=work, capture_output=True,
+                                         text=True, timeout=120, check=True)
+                    measured = run_ocp.values(run.stdout)["i_trip"]
+                    self.assertLess(measured, prediction["nominal_a"])
+                    self.assertAlmostEqual(measured, prediction["predicted_a"],
+                                           delta=0.03 * prediction["predicted_a"])
 
     def test_off_pin_simulator_is_not_publishable(self):
         reports, logs = merge.load_record(FIRST)
@@ -463,9 +525,28 @@ class OcpBenchTest(unittest.TestCase):
             out = work / "ocp-out" / unit
             out.mkdir(parents=True)
             (out / "stdout.bin").write_bytes(stdout)
-            proc = subprocess.CompletedProcess([], 0, json.dumps(report), "")
-            with mock.patch.object(run_ocp.subprocess, "run", return_value=proc):
+            job_id = report["environment"]["remote"]["job_id"]
+
+            def fleet_command(argv, **kwargs):
+                if "--submit-only" in argv:
+                    receipt = {"job_id": job_id}
+                    (out.parent / "batch-receipt.json").write_text(json.dumps(receipt))
+                    return subprocess.CompletedProcess(argv, 0, json.dumps(receipt), "")
+                self.assertEqual(argv[-2:], ["--attach", job_id])
+                (out.parent / "report.json").write_text(json.dumps(report))
+                return subprocess.CompletedProcess(argv, 0, json.dumps(report), "")
+
+            with mock.patch.object(run_ocp.subprocess, "run", side_effect=fleet_command) as command:
                 logs, fleet = run_ocp.submit({unit: deck}, files, work, "ocp", 900, 0)
+                self.assertEqual(command.call_count, 2)
+                self.assertEqual(run_ocp.submit({unit: deck}, files, work, "ocp", 900, 0), (logs, fleet))
+                self.assertEqual(command.call_count, 2)
+                (out.parent / "report.json").write_text(json.dumps({"error": {"message": "collection interrupted"}}))
+                self.assertEqual(run_ocp.submit({unit: deck}, files, work, "ocp", 900, 0), (logs, fleet))
+                self.assertEqual(command.call_count, 3)
+                with self.assertRaisesRegex(ValueError, "saved inputs differ"):
+                    run_ocp.submit({unit: deck + "* changed"}, files, work, "ocp", 900, 0)
+                self.assertEqual(command.call_count, 3)
             self.assertEqual(logs[unit]["deck"], (work / "ocp" / f"{unit}.spice").read_bytes())
         pins = run_ocp.toolchain_mod.load_pins(run_ocp.SIM_DIR)
         verified = ocp_record.check_sources({"all": fleet}, {unit: [logs[unit]]}, pins, files)

@@ -235,13 +235,29 @@ def write(record_id, bundle, git, pins, grid, cells, logs, reports, files,
         entry.update(r.mc_stats(draws, p[2]))
         mc.append(entry)
 
+    prediction = json.loads((bundle / "planted-prediction.json").read_bytes())
+    nominal_job = None
+    if "predicted_a" in prediction:
+        names = [name for name, report in reports.items() if fleet_id(report) == prediction["nominal_job_id"]]
+        if len(names) != 1:
+            raise ValueError("cannot identify the nominal job used for the planted prediction")
+        nominal_job = names[0]
     planted = []
     by_point = dict(zip(grid, points))
     for p in r.PLANT_POINTS:
         pid = r.point_id(*p)
         got = r.values(logs["plant-" + pid][0]["log"]).get("i_trip")
         nominal = by_point[p]["static"]
+        if nominal_job:
+            # A later supplement can replace the primary static run. Recover
+            # the calibration that was available ahead of the planted job.
+            sources = [s for s in logs["pt-" + pid] if s["job"] == nominal_job]
+            if len(sources) != 1:
+                raise ValueError(f"{pid}: missing or ambiguous nominal calibration")
+            nominal = r.analyze_point(*p, r.values(sources[0]["log"]))["static"]
         nom, pred = nominal["i_trip_a"], r.planted_prediction(nominal)
+        if nominal_job and (nom, pred) != (prediction["nominal_a"][pid], prediction["predicted_a"][pid]):
+            raise ValueError(f"{pid}: pre-run planted prediction disagrees with the nominal calibration")
         known = got is not None and pred is not None and nom is not None
         planted.append({"point": pid, "nominal_a": nom, "predicted_a": pred, "planted_a": got,
                         "error_frac": got / pred - 1 if known else None,
@@ -383,8 +399,8 @@ def render(d: dict, flavors: dict) -> str:
         "have a result. "
         + " ".join(f"Fleet job `{n}` ended `{e['state']}` with {e['units_passed']} of {e['units']} units passed."
                    for n, e in d["environments"].items())
-        + " Missing values are `null` in `results.json`. A killed unit reports no engine version, which "
-        "shows below as an `unknown` drift; publication checks the units that supplied measurements.",
+        + " Missing values are `null` in `results.json`. Worker versions are checked for every unit "
+        "that supplies measurements. An interrupted unit can have an unknown engine version.",
         *(["", f"**Supersedes**: `{d['supersedes']}` (kept unchanged). This record was written by `merge.py` "
            "from the fleet jobs listed below. The voltage summary gives observed capacitor extrema and "
            "identifies missing stress coverage. Durations from logs that timed excursions against a limit plus "
