@@ -69,7 +69,8 @@ def parse_wrdata(
     before every vector). A ``wr_vecnames`` header is accepted only before the
     first data row, and only as a line none of whose tokens is a number.
     Set ``headerless_repeated_scale`` to require the default ngspice format
-    (no header and a time column before every vector).
+    (no header and a time column before every vector); every time column of a
+    row must then equal the first.
     Data rows must have a consistent width and finite numeric values.
     At least two samples in nondecreasing time order are required.
     """
@@ -107,6 +108,13 @@ def parse_wrdata(
         raise ValueError(f"{width} columns, expected {n + 1} (singlescale) or {2 * n}")
     if any(len(r) != width for r in rows):
         raise ValueError("ragged rows")
+    if headerless_repeated_scale:
+        for k, r in enumerate(rows, 1):
+            for name, col in zip(names[1:], value_cols):
+                if r[col - 1] != r[0]:
+                    raise ValueError(
+                        f"data row {k}: {name!r} time {r[col - 1]!r} differs from row time {r[0]!r}"
+                    )
     data = {names[0]: [r[0] for r in rows]}
     for name, col in zip(names[1:], value_cols):
         data[name] = [r[col] for r in rows]

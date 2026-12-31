@@ -128,6 +128,20 @@ class WaveFileTest(unittest.TestCase):
         self.assertIsNone(result["f_hz"])
         self.assertEqual(result["checks"], {})
 
+    def test_swapping_one_vector_between_samples_is_an_error(self):
+        # The row timestamps in column 1 stay in order; only one (time, value)
+        # pair moves, so each vector's own time column has to be checked.
+        for column, name in enumerate(("ramp", "ivd", "ivi"), 1):
+            with self.subTest(name=name):
+                split = [row.split() for row in self.rows]
+                pair = slice(2 * column, 2 * column + 2)
+                split[6999][pair], split[7000][pair] = split[7000][pair], split[6999][pair]
+                result = self.reduce_rows([" ".join(row) for row in split])
+                self.assertEqual(result["status"], "error")
+                self.assertRegex(result["error"], rf"wave\.txt.*'{name}' time .* differs")
+                self.assertIsNone(result["f_hz"])
+                self.assertEqual(result["checks"], {})
+
     def test_incomplete_and_unexpected_wave_formats_are_errors(self):
         singlescale = [f"{t} 0 0 0 0" for t in self.wave["t"]]
         for kind, rows in (
