@@ -466,8 +466,8 @@ def render(d: dict, flavors: dict, sw: list[str]) -> str:
             "zero and no switch-node capacitance is added, so SW slews faster and rings less than a real node.",
             "- No package, no inductor, no supply impedance; ideal VIN.",
             f"- Assumed external references: trip reference input {r.IREF_A * 1e6:.0f} µA (mirrored 1:10), "
-            f"comparator bias {r.IBIAS_A * 1e6:.0f} µA, both ideal sources with an **assumed** ±"
-            f"{r.IREF_TOL * 100:.0f} % tolerance. Sense-gate rail `SGON` = VIN − min(VIN, 5.0 V), ideal.",
+            f"comparator bias {r.IBIAS_A * 1e6:.0f} µA, both ideal sources. The trip reference input has an "
+            f"**assumed** ±{r.IREF_TOL * 100:.0f} % tolerance. Sense-gate rail `SGON` = VIN − min(VIN, 5.0 V), ideal.",
             "- Comparator output `OC`: VIN/VGND domain, **high = turn the PMOS off**, gated by the on-die blanking.",
             "- The full point deck uses one ngspice run. Static part: 10 mA/µs ramp 0.2 to 2.0 A (max step 50 ns). Then, in the same run: fast ramps from 0.45 A, "
             "two 2 MHz pulses at 0.478 A, constant 1.5 A and 2.0 A pulses (max step 0.2 ns).",
@@ -535,8 +535,8 @@ def render(d: dict, flavors: dict, sw: list[str]) -> str:
                        f"{_rng([None if x is None else 50e-9 - x for x in delays], 1e9, 2)} | -- | -- |")
     over50 = [x[k]["oc_from_crossing_s"] for x in dyn for k in r.ABOVE
               if (x[k]["oc_from_crossing_s"] or 0) > 50e-9]
-    out += ["", "Pulse rows cross the static trip current **during blanking**, so their delay includes the rest "
-            f"of the blanking time. {len(over50)} pulse results exceed 50 ns before latch and driver"
+    out += ["", "Pulses cross the static trip current during blanking. Their delay runs from that current "
+            f"crossing to the measured `OC` crossing. {len(over50)} pulse results exceed 50 ns before latch and driver"
             + (f" (worst left: {(50e-9 - max(over50)) * 1e9:.2f} ns)" if over50 else "")
             + ". The ramp rows apply only to crossings after blanking. The integrated `OCP` grade stays open."]
     early = sum(any((d[k]["early_oc_v"] or 0) > 0.1 * p["vin"] for k in r.RAMPS) for p, d in dynamic_runs)
@@ -552,15 +552,31 @@ def render(d: dict, flavors: dict, sw: list[str]) -> str:
             f"max V(OC) {_rng([x['normal']['oc_max_v'] for x in dyn])} V",
             f"- unblanked comparator decision during the rated-load pulses: max V(RAW) "
             f"{_rng([x['normal']['raw_max_v'] for x in dyn])} V (what blanking and the AND gate have to mask)", ""]
-    out += ["| pulse current A | OC asserted / observed runs | OC after HG 50 % ns |", "|---|---|---|"]
+    out += ["Compare the first rising VIN/2 crossings of `OC` and `BLANKOK`. "
+            "A negative OC − BLANKOK time means the output crossed first. Missing crossings or "
+            "equal recorded times leave the ordering unresolved.",
+            "",
+            "| pulse current A | OC asserted / observed runs | before | after | unresolved assertions | OC after HG 50 % ns |",
+            "|---|---|---|---|---|---|"]
     for k, amps in r.ABOVE.items():
         rows = [x[k] for x in dyn]
         seen = [x["asserted"] for x in rows if x["asserted"] is not None]
-        out.append(f"| {amps} | {sum(seen)} / {len(seen)} | "
-                   f"{_rng([x['oc_from_hg_s'] for x in rows], 1e9, 1)} |")
-    out += ["", "A pulse current below a point's trip level does not assert `OC`; that is a miss only if the "
-            "trip level is above the pulse current (see the trip table).",
-            "", "## Signed device windows (spec §0.6) and SW", "",
+        order = [x["oc_vs_blank"] for x in rows if x["asserted"]]
+        out.append(f"| {amps} | {sum(seen)} / {len(seen)} | {order.count('before')} | {order.count('after')} | "
+                   f"{order.count('unresolved')} | {_rng([x['oc_from_hg_s'] for x in rows], 1e9, 1)} |")
+    out += ["", "| corner | T °C | VIN | source job | pulse A | OC − BLANKOK ns | ordering | delay from trip ns |",
+            "|---|---|---|---|---|---|---|---|"]
+    for p in pts:
+        for dynamic in (p["dynamic"], *p.get("additional_dynamic", [])):
+            job = dynamic.get("source_job", p["static"]["source_job"])
+            for k, amps in r.ABOVE.items():
+                row = dynamic.get(k, {})
+                asserted = row.get("asserted")
+                ordering = "unobserved" if asserted is None else row["oc_vs_blank"] if asserted else "no OC crossing"
+                out.append(f"| {p['corner']} | {p['temp']:.0f} | {p['vin']} | {job} | {amps} | "
+                           f"{_f(row.get('oc_minus_blank_s'), 1e9, 3)} | {ordering} | "
+                           f"{_f(row.get('oc_from_crossing_s'), 1e9, 2)} |")
+    out += ["", "## Signed device windows (spec §0.6) and SW", "",
             f"The requested screens measure VDS, VGS and VBS at the drawn MOS terminals and include switching "
             f"edges. Every observed excursion past the spec limit is listed (worst over points and "
             f"instances within each job), and those within {r.MARGINAL_V * 1000:.0f} mV are flagged `marginal`: observed, but "
@@ -604,27 +620,33 @@ def render(d: dict, flavors: dict, sw: list[str]) -> str:
     out += ["", "## Largest contributors to trip current", "",
             f"Mismatch: PDK `*_mm` sections, "
             f"{'/'.join(str(n) for n in sorted({m['requested'] for m in d['mismatch']}))} dies requested per cell, VIN {r.MC_VIN} V. Each die has its own "
-            "draw for every device; the three columns come from the same dies. The committed half bridge gives "
+            "draw for every device. The committed half bridge gives "
             "the main device `m=300` without `mult`, so the draw used a scratch copy with `mult=300` (area of "
             "all units). The DC sweep drives SW and the main drain together. Each die's trip current is "
             "sampled where its RAW output crosses VIN/2. The fixed 0.2 V VSD sample contributes only to "
             "the on-resistance ratio. Legacy draws without a sampled trip current supply no trip statistics. "
             "DC only: no layout gradient, metal resistance or thermal term.", "",
-            "| cell | dies (trip / contributors / requested) | trip mean A | total σ % | sense/main Ron ratio σ % | reference mirror current σ % | "
+            "| cell | dies (trip / contributors / requested) | trip mean A | total σ % | sense/main Ron ratio σ % | "
+            "XSENSE current σ % | "
             "comparator+switch offset mean / σ mV | offset σ % of trip |", "|---|---|---|---|---|---|---|---|"]
     for m in d["mismatch"]:
         out.append(f"| {m['corner']} {m['temp']:.0f} °C | {m['n_trip']} / {m['n']} / {m['requested']} | "
                    f"{_f(m.get('trip_mean_a'))} | {_f(m.get('trip_sigma_frac'), 100, 2)} | "
-                   f"{_f(m.get('ratio_sigma_frac'), 100, 2)} | {_f(m.get('ref_mirror_sigma_frac'), 100, 2)} | "
+                   f"{_f(m.get('ratio_sigma_frac'), 100, 2)} | {_f(m.get('sense_finger_sigma_frac'), 100, 2)} | "
                    f"{_f(m.get('offset_mean_v'), 1e3, 2)} / {_f(m.get('offset_sigma_v'), 1e3, 2)} | "
                    f"{_f(m.get('offset_sigma_frac'), 100, 2)} |")
     if not any("ratio_sigma_frac" in m for m in d["mismatch"]):
         out += ["", "Ratio and offset spread require at least two complete sets of contributor measurements "
                 "in a cell. The static trip table gives the nominal-device sense differential across VIN."]
-    out += ["", f"Reference: **assumed** ±{r.IREF_TOL * 100:.0f} % on the trip reference input moves the trip by "
-            "about the same fraction (trip current follows the sense branch current, 10·IREF plus the comparator "
-            "leg's bias). It is an assumption, not a measurement. Process, temperature and VIN dependence is the "
-            "spread of the completed points in the trip table.",
+    ref_share = 10 * r.IREF_A / (10 * r.IREF_A + 4 * r.IBIAS_A)
+    out += ["", "The XSENSE channel-current sample (`isns` in each draw) includes the XM_RO2 reference "
+            "mirror output and the comparator reference-leg bias. `sense_finger_sigma_frac` gives the "
+            "relative sample deviation of that combined current. The archived draws have no separate XM_RO2 "
+            "probe, so mirror-only variation is unmeasured here.",
+            "", f"The external IREF is held fixed during mismatch draws. At fixed comparator bias, the "
+            f"**assumed** ±{r.IREF_TOL * 100:.0f} % IREF tolerance corresponds to about ±{ref_share * r.IREF_TOL * 100:.1f} % "
+            "of nominal XSENSE current (10·IREF + 4·IBIAS, ideal mirrors). Process, temperature and VIN dependence "
+            "is the spread of the completed points in the trip table.",
             "", "## Planted sense-ratio error", "",
             "Scratch copy of `ocp.spice` with two sense fingers instead of one. Prediction, written to "
             "`planted-prediction.json` before the run: I' = (I − I_os)/2 + I_os, with I_os = (VSD main − VSD "

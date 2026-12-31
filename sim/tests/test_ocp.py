@@ -4,16 +4,20 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import fcntl
 import gzip
 import hashlib
 import json
 import os
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from queue import Queue
 from pathlib import Path
 from unittest import mock
 
@@ -335,6 +339,33 @@ class OcpBenchTest(unittest.TestCase):
         self.assertIsNone(res["dynamic"]["r05"]["delay_s"])
         self.assertIsNone(res["dynamic"]["a15"]["asserted"])
 
+    def test_pulse_order_is_independent_of_hg_and_trip_measurements(self):
+        for oc, blank, screened, asserted, order, expected_ns in (
+            (156.908, 157.490, True, True, "before", -0.582),
+            (156.908, 156.900, True, True, "after", 0.008),
+            (156.908, 156.908, True, True, "unresolved", 0.0),
+            (156.908, None, False, True, "unresolved", None),
+            (None, 156.900, True, False, "unresolved", None),
+            (None, 156.900, False, None, "unresolved", None),
+        ):
+            with self.subTest(oc=oc, blank=blank, screened=screened):
+                vals = {"nrm_oc_max": 0.0}
+                if screened:
+                    vals["s__a15__swmin"] = 0.0
+                if oc is not None:
+                    vals["a15_toc"] = oc * 1e-9
+                if blank is not None:
+                    vals["a15_tblk"] = blank * 1e-9
+                pulse = run_ocp.analyze_point("sf", 125.0, 3.0, vals)["dynamic"]["a15"]
+                self.assertIs(pulse["asserted"], asserted)
+                self.assertEqual(pulse["oc_vs_blank"], order)
+                delta = pulse["oc_minus_blank_s"]
+                if expected_ns is None:
+                    self.assertIsNone(delta)
+                else:
+                    self.assertAlmostEqual(delta * 1e9, expected_ns)
+                self.assertIsNone(pulse["oc_from_crossing_s"])
+
     def test_sw_out_of_window_aggregates(self):
         found = run_ocp.excursions({"s__nrm__swmin": -1.01}, 3.3)
         point = {"corner": "tt", "temp": 27.0, "vin": 3.3, "excursions": [{**e, "source_job": "points"} for e in found]}
@@ -358,6 +389,8 @@ class OcpBenchTest(unittest.TestCase):
         stats = run_ocp.mc_stats(run_ocp.analyze_mc(log), 3.3)
         self.assertAlmostEqual(stats["trip_mean_a"], 0.96)
         self.assertAlmostEqual(stats["trip_sigma_frac"], 0.01 / 0.96)
+        self.assertAlmostEqual(stats["sense_finger_sigma_frac"], 1e-7 / 0.0002601)
+        self.assertNotIn("ref_mirror_sigma_frac", stats)
 
         legacy = "".join(line for line in log.splitlines(keepends=True) if not line.startswith("m_itrip"))
         draws = run_ocp.analyze_mc(legacy)
@@ -386,6 +419,7 @@ class OcpBenchTest(unittest.TestCase):
                 summary = (experiment / "records" / f"{rid}.md").read_text()
                 self.assertIn("| XHS channel | pulse 2.0 A | 1 | 12.00 to 12.00", summary)
                 self.assertIn("| PMOS source | pulse 2.0 A | 32 |", summary)
+                self.assertIn("| tt | 27 | 3.3 | static-supplement | 2.0 | -- | unresolved | 12.00 |", summary)
                 main = data["log_sources"][unit]
                 self.assertEqual(len({s["deck_sha256"] for s in [main, *main["also_from"]]}), 2)
                 for source in (main, *main["also_from"]):
@@ -538,6 +572,10 @@ class OcpBenchTest(unittest.TestCase):
                 return subprocess.CompletedProcess(argv, 0, json.dumps(report), "")
 
             with mock.patch.object(run_ocp.subprocess, "run", side_effect=fleet_command) as command:
+                with self.assertRaises(InterruptedError):
+                    run_ocp.submit({unit: deck}, files, work, "ocp", 900, 0, stopping=lambda: command.call_count > 0)
+                self.assertEqual(command.call_count, 1)
+                self.assertTrue((out.parent / "batch-receipt.json").is_file())
                 logs, fleet = run_ocp.submit({unit: deck}, files, work, "ocp", 900, 0)
                 self.assertEqual(command.call_count, 2)
                 self.assertEqual(run_ocp.submit({unit: deck}, files, work, "ocp", 900, 0), (logs, fleet))
@@ -561,7 +599,7 @@ class OcpBenchTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
 
-            def submit(decks, files, workdir, tag, timeout_s, wait_s):
+            def submit(decks, files, workdir, tag, timeout_s, wait_s, stopping):
                 if tag == "planted":
                     self.assertTrue((work / "planted-prediction.json").is_file())
                 launched.append(tag)
@@ -584,29 +622,170 @@ class OcpBenchTest(unittest.TestCase):
         self.assertEqual(len(launched), 24)
         self.assertEqual(len(set(launched)), 24)
 
+    def test_sigint_drains_active_workers_before_unlocking_the_workspace(self):
+        started, drained = Queue(), Queue()
+        finish = threading.Event()
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            args = argparse.Namespace(workdir=work, draws=2, wait=0, max_in_flight=2)
+            wait = run_ocp.wait
+
+            def submit(decks, files, workdir, tag, timeout_s, wait_s, stopping):
+                receipt = workdir / f"{tag}.receipt"
+                receipt.write_text("submitted")
+                started.put(tag)
+                if not finish.wait(timeout=10):
+                    raise RuntimeError("test did not release the active worker")
+                fd = os.open(workdir, os.O_RDONLY)
+                try:
+                    try:
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        drained.put(tag)
+                finally:
+                    os.close(fd)
+                return {u: {"status": "pass"} for u in decks}, {}
+
+            def interrupt(futures, **kwargs):
+                self.assertCountEqual([started.get(timeout=5), started.get(timeout=5)],
+                                      ["nominal", "mismatch-01"])
+                os.kill(os.getpid(), signal.SIGINT)
+                os.kill(os.getpid(), signal.SIGINT)
+                finish.set()
+                return wait(futures, **kwargs)
+
+            with mock.patch.object(run_ocp.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)), \
+                    mock.patch.object(run_ocp, "submit", side_effect=submit), \
+                    mock.patch.object(run_ocp, "wait", side_effect=interrupt), \
+                    mock.patch.object(ocp_record, "check_sources"), \
+                    mock.patch.object(run_ocp, "save_prediction") as prediction, \
+                    mock.patch.object(merge, "build") as build, self.assertRaises(KeyboardInterrupt):
+                run_ocp.record_run(args)
+            prediction.assert_not_called()
+            build.assert_not_called()
+            self.assertTrue(started.empty())
+            self.assertCountEqual([drained.get_nowait(), drained.get_nowait()], ["nominal", "mismatch-01"])
+            self.assertCountEqual([p.name for p in work.glob("*.receipt")],
+                                  ["nominal.receipt", "mismatch-01.receipt"])
+            fd = os.open(work, os.O_RDONLY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            finally:
+                os.close(fd)
+
+    def test_sigint_during_prediction_prevents_planted_submission(self):
+        def submit(decks, files, workdir, tag, timeout_s, wait_s, stopping):
+            self.assertEqual(tag, "nominal")
+            return {u: {"status": "pass"} for u in decks}, {}
+
+        def predict(path, nominal, report):
+            os.kill(os.getpid(), signal.SIGINT)
+            path.write_text("{}")
+
+        args = argparse.Namespace(draws=2, wait=0, max_in_flight=1)
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(run_ocp, "submit", side_effect=submit) as fleet, \
+                mock.patch.object(run_ocp, "save_prediction", side_effect=predict), \
+                mock.patch.object(ocp_record, "check_sources"), self.assertRaises(KeyboardInterrupt):
+            run_ocp.run_batches(args, Path(tmp))
+        self.assertEqual(fleet.call_count, 1)
+
     def test_only_a_refused_launch_is_submitted_again_instead_of_attached(self):
         def launch(code):
             def run(argv, **kwargs):
                 if "--cancel" in argv:
-                    self.assertEqual((code, argv[-1]), ("batch_no_capacity", "j"))
-                    return subprocess.CompletedProcess(argv, 0, "", "")
+                    self.assertEqual(argv[-1], "j")
+                    self.assertIn(code, ("batch_no_capacity", "batch_concurrency_cap"))
+                    return subprocess.CompletedProcess(argv, 0, '{"job_id":"j","state":"cancelled"}', "")
+                if "--attach" in argv:
+                    self.assertEqual((code, argv[-1]), ("batch_launch_unknown", "j"))
+                    raise SystemExit("attached unknown launch")
                 self.assertIn("--submit-only", argv)
                 out = Path(argv[argv.index("-o") + 1])
                 out.mkdir(parents=True, exist_ok=True)
                 (out / "batch-receipt.json").write_text(json.dumps({"job_id": "j"}))
-                envelope = json.dumps({"error": {"code": code}}, indent=2)
-                return subprocess.CompletedProcess(argv, 1, envelope, "launch failed (exit 75)")
+                envelope = json.dumps({"error": {"code": code}}, separators=(",", ":"))
+                long_diagnostics = "diagnostics\n" * 400
+                if code == "batch_concurrency_cap":
+                    return subprocess.CompletedProcess(argv, 1, long_diagnostics, envelope)
+                return subprocess.CompletedProcess(argv, 1, envelope, long_diagnostics)
             return run
 
-        for code, kept in (("batch_no_capacity", ["ocp-out.refused-1", "ocp-out.refused-2"]),
-                           ("batch_launch_unknown", ["ocp-out"])):
-            with tempfile.TemporaryDirectory() as tmp:
+        for code in ("batch_no_capacity", "batch_concurrency_cap", "batch_launch_unknown"):
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as tmp:
                 work = Path(tmp)
                 with mock.patch.object(run_ocp.subprocess, "run", side_effect=launch(code)):
-                    for _ in range(2 if code == "batch_no_capacity" else 1):
-                        with self.assertRaisesRegex(SystemExit, code):
-                            run_ocp.submit({"u": "deck"}, {}, work, "ocp", 900, 0)
+                    with self.assertRaisesRegex(SystemExit, code):
+                        run_ocp.submit({"u": "deck"}, {}, work, "ocp", 900, 0)
+                    message = "attached unknown launch" if code == "batch_launch_unknown" else code
+                    with self.assertRaisesRegex(SystemExit, message):
+                        run_ocp.submit({"u": "deck"}, {}, work, "ocp", 900, 0)
+                kept = ["ocp-out"] if code == "batch_launch_unknown" else ["ocp-out.refused-1", "ocp-out.refused-2"]
                 self.assertEqual(sorted(p.name for p in work.glob("ocp-out*")), kept)
+
+    def test_failed_capacity_cancellation_is_retried_before_resubmitting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            out = work / "ocp-out"
+            receipt = out / "batch-receipt.json"
+            calls = []
+
+            def run(argv, **kwargs):
+                if "--cancel" in argv:
+                    calls.append("cancel")
+                    self.assertEqual(argv[-1], "first")
+                    self.assertTrue((out / "launch-refused").is_file())
+                    n = calls.count("cancel")
+                    if n == 1:
+                        return subprocess.CompletedProcess(argv, 1, "", "cancel failed")
+                    result = {"job_id": "first", "state": "cancelled"}
+                    if n == 2:
+                        result["unterminated_instances"] = ["i-1"]
+                    return subprocess.CompletedProcess(argv, 0, json.dumps(result), "")
+                self.assertIn("--submit-only", argv)
+                calls.append("submit")
+                if calls.count("submit") > 1:
+                    raise SystemExit("replacement submitted")
+                out.mkdir()
+                receipt.write_text('{"job_id":"first"}')
+                return subprocess.CompletedProcess(argv, 1, '{"error":{"code":"batch_no_capacity"}}', "")
+
+            with mock.patch.object(run_ocp.subprocess, "run", side_effect=run):
+                for error in ("cancellation of first failed", "cancellation of first was incomplete"):
+                    with self.assertRaisesRegex(SystemExit, error):
+                        run_ocp.submit({"u": "deck"}, {}, work, "ocp", 900, 0)
+                    self.assertEqual(json.loads(receipt.read_text())["job_id"], "first")
+                    self.assertFalse((work / "ocp-out.refused-1").exists())
+                with self.assertRaisesRegex(SystemExit, "replacement submitted"):
+                    run_ocp.submit({"u": "deck"}, {}, work, "ocp", 900, 0)
+            self.assertEqual(calls, ["submit", "cancel", "cancel", "cancel", "submit"])
+            archive = work / "ocp-out.refused-1" / receipt.name
+            self.assertEqual(json.loads(archive.read_text())["job_id"], "first")
+
+    def test_saved_refusal_envelope_recovers_an_existing_workspace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            out = work / "ocp-out"
+            receipt = out / "batch-receipt.json"
+            report = out / "report.json"
+
+            def run(argv, **kwargs):
+                if "--cancel" in argv:
+                    self.assertEqual(argv[-1], "first")
+                    return subprocess.CompletedProcess(argv, 0, '{"job_id":"first","state":"cancelled"}', "")
+                self.assertIn("--submit-only", argv)
+                if not out.exists() and (work / "ocp-out.refused-1").exists():
+                    raise SystemExit("replacement submitted")
+                out.mkdir()
+                receipt.write_text('{"job_id":"first"}')
+                report.write_text('{"error":{"code":"batch_concurrency_cap"}}')
+                raise SystemExit("legacy runner did not process the refusal")
+
+            with mock.patch.object(run_ocp.subprocess, "run", side_effect=run):
+                with self.assertRaisesRegex(SystemExit, "legacy runner"):
+                    run_ocp.submit({"u": "deck"}, {}, work, "ocp", 900, 0)
+                with self.assertRaisesRegex(SystemExit, "replacement submitted"):
+                    run_ocp.submit({"u": "deck"}, {}, work, "ocp", 900, 0)
 
     def test_merge_workspace_with_archived_first_job_report(self):
         with scratch_experiment() as (tmp, experiment):
@@ -681,6 +860,7 @@ class OcpBenchTest(unittest.TestCase):
                 self.assertIn("Voltage excursions are unknown", summary)
                 self.assertIn("Minimum unknown. Maximum unknown.", summary)
                 self.assertNotIn("No excursion", summary)
+                self.assertIn("| tt | 27 | 3.3 | points | 1.5 | -- | unobserved | -- |", summary)
                 for label in ocp_record.STRESS_CASES.values():
                     self.assertIn(f"| {label} | 0 | 0 | 60 |", summary)
             unit = "pt-tt_27c_3p3v"
