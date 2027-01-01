@@ -3,7 +3,7 @@
 Backlog snapshot from GitHub issue and pull request labels, maintained by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-31T08:15:02Z (snapshot; compare against live labels)_
+_Generated: 2027-01-01T04:25:00Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -20,7 +20,6 @@ _None._
 
 `loom:important`; taken before unlabelled work.
 
-- **#44**: Complete high-side current-limit characterization
 - **#56**: Resolve the VDRV clamp start-up time against the SS row *(held)*
 - **#59**: Collect the paired VDRV readiness records on a batch-capable worker *(held)*
 
@@ -58,16 +57,11 @@ _None._
 
 Issues carrying `loom:curated`.
 
-- **#44**: Complete high-side current-limit characterization *(curated)*
 - **#56**: Resolve the VDRV clamp start-up time against the SS row *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
-- **#38**: Share the graded point conversion for power-stage and error-amplifier records *(hermit)*
-- **#52**: Reuse the shared wrdata reader for oscillator waveforms *(hermit)*
-- **#57**: Share klt fleet submission across the half bridge and amplifier benches *(hermit)*
-- **#58**: Use one PVT subset validator for the VIN and VDDC grids *(hermit)*
-- **#61**: Share device parameter parsing and MOS override checks across the half bridge and error amplifier *(hermit)*
+_None._
 
 ## Epics
 
@@ -79,13 +73,13 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 0 |
 | Very important | 0 |
-| Important | 3 |
+| Important | 2 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 2 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 2 |
-| Architect / Hermit proposals | 5 |
+| Curated | 1 |
+| Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
