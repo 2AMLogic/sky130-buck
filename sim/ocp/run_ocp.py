@@ -13,15 +13,21 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import fcntl
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
 import tempfile
+from collections import deque
+from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
 SIM_DIR = Path(__file__).resolve().parents[1]
@@ -31,7 +37,6 @@ sys.path.insert(0, str(SIM_DIR))
 from harness import powerstage  # noqa: E402
 from harness import toolchain as toolchain_mod  # noqa: E402
 from harness.pdk import find_pdk  # noqa: E402
-from harness.report import git_provenance, mark_incomplete, reserve_record_id  # noqa: E402
 from harness.runner import absolute_path  # noqa: E402
 
 EXPERIMENT = SIM_DIR / "ocp"
@@ -204,14 +209,14 @@ def point_deck(corner, temp, vin, includes, ocp, hb, dynamic: bool = True) -> st
     t0, i0, i1 = 2e-6, 0.2, 2.0
     t1 = t0 + (i1 - i0) / SLOPE_STATIC
     lines = header("trip point", corner, temp, vin, includes)
-    # Dedicated 0 V probe: standing current of this fixture only, not of the
-    # loaded dynamic copies that share VIN.
+    # A dedicated 0 V probe measures the static sense branch's supply current.
+    if dynamic:
+        lines += [".param fast=0", ".if (fast == 0)"]
     lines.append("Viq vin vina_st 0")
     lines += instance(k, hg([(1e-6, None)]), f"PWL(0 {i0} {t0} {i0} {t1:.6g} {i1})", supply="vina_st")
     if dynamic:
-        lines += dyn_circuit()
-    probes = [k, *RAMPS, *ABOVE] if dynamic else [k]
-    lines += [".control", "set numdgt=10", "save all " + " ".join(map(xhs_id, probes)),
+        lines += [".else", *dyn_circuit(), ".endif"]
+    lines += [".control", "set numdgt=10", "set num_threads=1", f"save all {xhs_id(k)}",
               "let m_xhs_channel_probe = 1", "print m_xhs_channel_probe",
               f"tran 50n {t1:.6g} 0 50n"] + probe_lets(k)
     half = vin / 2
@@ -253,7 +258,11 @@ def dyn_control(vin, ocp, hb) -> list[str]:
     lines: list[str] = []
     half = vin / 2
     stop = 0.3e-6 + (2.0 - 0.45) / min(RAMPS.values()) + 0.05e-6
-    lines += ["set itrip = $&m_i_trip", "set dtrip = $&m_d_trip", f"tran 0.2n {stop:.6g} 0 0.2n"]
+    # Retain the measured calibration in control variables as the dynamic
+    # fixtures replace the static fixture. Both solves start at their own OP.
+    lines += ["set itrip = $&m_i_trip", "set dtrip = $&m_d_trip",
+              "alterparam fast=1", "reset", "save all " + " ".join(map(xhs_id, (*RAMPS, *ABOVE))),
+              f"tran {PULSE_STEP} {stop:.6g} 0 {PULSE_STEP}"]
     for k in RAMPS:
         lines += probe_lets(k)
         lines += meas(f"m_{k}_tx", f"WHEN im_{k}=$itrip rise=1 td=0.3u")
@@ -297,7 +306,7 @@ def mc_deck(corner, temp, vin, includes, draws: int, seed: int) -> str:
                   f"@m.xo_{k}.xsense.msky130_fd_pr__pfet_g5v0d10v5[id]"]
     # SW stays below VIN, so model Id is forward channel current throughout.
     # The fixed 0.2 V sample is only for the on-resistance ratio.
-    lines += [".control", "set numdgt=10", "save " + " ".join(saves),
+    lines += [".control", "set numdgt=10", "set num_threads=1", "save " + " ".join(saves),
               f"dc vsw {vin - 0.05} {vin - 0.45} -0.001"]
     for k in range(draws):
         sense = f"@m.xo_{k}.xsense.msky130_fd_pr__pfet_g5v0d10v5[id]"
@@ -360,33 +369,169 @@ def source_output(streams: dict[str, bytes]) -> dict:
             "stderr": streams.get("stderr", b"").decode(errors="surrogateescape")}
 
 
-def submit(decks: dict[str, str], files: dict[str, str], work: Path, tag: str, timeout_s: int,
-           wait_s: int) -> tuple[dict[str, dict], dict]:
-    """One ``klt sim`` decks request on the fleet; logs by deck id."""
-    deck_dir = work / tag
-    deck_dir.mkdir(parents=True)
-    for name, text in files.items():
-        (deck_dir / name).write_text(text)
-    entries = []
-    for unit, text in decks.items():
-        (deck_dir / f"{unit}.spice").write_text(text)
-        entries.append({"id": unit, "deck": f"{tag}/{unit}.spice", "timeout_s": timeout_s})
-    request = {"backend": "batch", "models": {"pdk": "sky130A"}, "decks": entries,
-               "options": {"ngspice_init": list(NGSPICE_INIT), "require_pdk_match": True},
-               "batch": {"capacity_wait_s": wait_s}}
-    path = work / f"{tag}.request.json"
-    path.write_text(json.dumps(request, indent=2) + "\n")
-    outdir = work / f"{tag}-out"
-    argv = ["klt", "sim", str(path), "--backend", "batch", "--format", "json",
-            "--wait-for-capacity", str(wait_s), "-o", str(outdir)]
+# Maximum step of the ramp and pulse transient. Crossing differences below it
+# are not resolved.
+PULSE_STEP = "0.2n"
+PULSE_MAX_STEP_S = 0.2e-9
+
+# Three 900 s unit budgets plus klt's 120 s startup allowance fit the fleet's
+# 3600 s job ceiling even if all three decks execute serially.
+UNIT_TIMEOUT_S = 900
+UNITS_PER_JOB = 3
+
+
+def batch_groups(grid, cells, draws, ocp, hb):
+    inc = ("half_bridge.spice", "ocp.spice")
+    yield "nominal", {f"pt-{point_id(*p)}": point_deck(*p, inc, ocp, hb) for p in PLANT_POINTS}
+    yield "planted", {f"plant-{point_id(*p)}": point_deck(*p, (inc[0], "ocp_planted.spice"), ocp, hb,
+                                                         dynamic=False) for p in PLANT_POINTS}
+    for start in range(0, len(cells), UNITS_PER_JOB):
+        group = cells[start:start + UNITS_PER_JOB]
+        yield f"mismatch-{start // UNITS_PER_JOB + 1:02d}", {
+            f"mc-{point_id(*p)}": mc_deck(*p, ("half_bridge_mm.spice", inc[1]), draws, seed)
+            for seed, p in enumerate(group, 1000 + start)}
+    remaining = [p for p in grid if p not in PLANT_POINTS]
+    for start in range(0, len(remaining), UNITS_PER_JOB):
+        group = remaining[start:start + UNITS_PER_JOB]
+        yield f"points-{start // UNITS_PER_JOB + 1:02d}", {
+            f"pt-{point_id(*p)}": point_deck(*p, inc, ocp, hb) for p in group}
+
+
+def klt_error_code(envelope: object) -> str | None:
+    error = envelope.get("error") if isinstance(envelope, dict) else None
+    code = error.get("code") if isinstance(error, dict) else None
+    return code if isinstance(code, str) else None
+
+
+class KltError(SystemExit):
+    def __init__(self, proc: subprocess.CompletedProcess[str]):
+        self.error_code = None
+        for stream in (proc.stderr, proc.stdout):
+            # klt can print capacity progress before its final JSON document,
+            # whose opening brace is always at the start of a line.
+            start = stream.rfind("\n{") + 1
+            try:
+                document = json.loads(stream[start:])
+            except ValueError:
+                continue
+            self.error_code = klt_error_code(document)
+            if self.error_code:
+                break
+        label = f" ({self.error_code})" if self.error_code else ""
+        super().__init__(f"klt sim exited {proc.returncode}{label}:\n{(proc.stdout + proc.stderr)[-4000:]}")
+
+
+def klt_command(argv: list[str], accepted: tuple[int, ...]) -> dict:
     proc = subprocess.run(argv, capture_output=True, text=True, check=False)
-    if proc.returncode not in (0, 3, 4):
-        raise SystemExit(f"klt sim exited {proc.returncode}:\n{(proc.stdout + proc.stderr)[-4000:]}")
-    report = json.loads(proc.stdout)
+    if proc.returncode not in accepted:
+        raise KltError(proc)
+    return json.loads(proc.stdout)
+
+
+# A launch of unknown outcome (batch_launch_unknown) may still start.
+CAPACITY_REFUSALS = {"batch_no_capacity", "batch_concurrency_cap"}
+
+
+def never_launched(receipt: Path) -> bool:
+    """Whether the receipt shows a staged job with no launch outstanding.
+
+    klt writes ``submitted`` once the inputs are uploaded and returns to it
+    when the fleet refuses a launch, so Ctrl-C during the capacity backoff
+    leaves it there. A launch in progress or of unknown outcome does not."""
+    if not receipt.is_file():
+        return False
+    saved = json.loads(receipt.read_bytes())
+    return saved.get("launch_state") in ("pending", "submitted") and not saved.get("launch_outcome_unknown")
+
+
+def withdraw(request: Path, outdir: Path) -> None:
+    """Archive a definite refusal or unlaunched job only after it is withdrawn."""
+    receipt = outdir / "batch-receipt.json"
+    if receipt.is_file():
+        job_id = json.loads(receipt.read_bytes())["job_id"]
+        try:
+            result = klt_command(["klt", "sim", str(request), "--format", "json", "--cancel", job_id], (0,))
+        except KltError as error:
+            # The fleet has no instance to cancel for a job it never launched.
+            if error.error_code != "batch_cancel_nothing_to_cancel" or not never_launched(receipt):
+                raise SystemExit(f"{outdir.name}: cancellation of {job_id} failed; retry with this workspace\n{error}") from error
+            print(f"{outdir.name}: nothing to cancel for unlaunched job {job_id}\n{error}", flush=True)
+            result = {"job_id": job_id, "state": "cancelled"}
+        if result.get("job_id") != job_id or result.get("state") != "cancelled" or result.get("unterminated_instances"):
+            raise SystemExit(f"{outdir.name}: cancellation of {job_id} was incomplete; retry with this workspace")
+    n = 1
+    while (refused := outdir.with_name(f"{outdir.name}.refused-{n}")).exists():
+        n += 1
+    outdir.rename(refused)
+
+
+def submit(decks: dict[str, str], files: dict[str, str], work: Path, tag: str, timeout_s: int,
+           wait_s: int, stopping: Callable[[], bool] | None = None) -> tuple[dict[str, dict], dict]:
+    """Submit one job, or collect its existing report after verifying the saved inputs."""
+    deck_dir = work / tag
+    path = work / f"{tag}.request.json"
+    outdir = work / f"{tag}-out"
+    report_path = outdir / "report.json"
+    inputs = {**files, **{f"{u}.spice": deck for u, deck in decks.items()}}
+    entries = [{"id": u, "deck": f"{tag}/{u}.spice", "timeout_s": timeout_s} for u in decks]
+    request = {"backend": "batch", "models": {"pdk": "sky130A"}, "decks": entries,
+               "options": {"ngspice_init": list(NGSPICE_INIT), "threads_per_worker": 1, "require_pdk_match": True},
+               "batch": {"capacity_wait_s": wait_s}}
+
+    if path.exists():
+        if (json.loads(path.read_bytes()) != request
+                or any((deck_dir / name).read_bytes() != value.encode() for name, value in inputs.items())):
+            raise ValueError(f"{tag}: saved inputs differ from this run; choose a fresh workspace")
+    else:
+        if outdir.exists() and any(outdir.glob("*.json")):
+            raise ValueError(f"{tag}: saved fleet state without the original request")
+        deck_dir.mkdir(parents=True, exist_ok=True)
+        for name, value in inputs.items():
+            (deck_dir / name).write_bytes(value.encode())
+        pending = path.with_suffix(".tmp")
+        pending.write_text(json.dumps(request, indent=2) + "\n")
+        pending.replace(path)
+
+    argv = ["klt", "sim", str(path), "--backend", "batch", "--format", "json", "-o", str(outdir)]
+    # klt writes batch-receipt.json at launch, before we wait for the worker.
+    # Reattaching to its job recovers a collection interrupted on this host.
+    receipt = outdir / "batch-receipt.json"
+    refused = outdir / "launch-refused"
+    report = json.loads(report_path.read_bytes()) if report_path.is_file() else None
+    collected = report is not None and "units" in report
+    if refused.is_file() or klt_error_code(report) in CAPACITY_REFUSALS or (not collected and never_launched(receipt)):
+        if stopping and stopping():
+            raise InterruptedError
+        withdraw(path, outdir)
+        report = None
+    if not receipt.is_file():
+        if report_path.exists():
+            raise ValueError(f"{tag}: report without a submission receipt")
+        if stopping and stopping():
+            raise InterruptedError
+        try:
+            klt_command([*argv, "--submit-only", "--wait-for-capacity", str(wait_s)], (0,))
+        except KltError as error:
+            if error.error_code in CAPACITY_REFUSALS and outdir.is_dir():
+                # Persist before cancelling so a failed or interrupted withdrawal
+                # is retried before we attach to or resubmit this job.
+                refused.touch()
+                if not (stopping and stopping()):
+                    withdraw(path, outdir)
+            raise
+    job_id = json.loads(receipt.read_bytes())["job_id"]
+    # A failed collection can leave a klt error envelope in place of the
+    # terminal report. The receipt still identifies the job to collect.
+    if report is None or ("error" in report and "units" not in report):
+        if stopping and stopping():
+            raise InterruptedError
+        report = klt_command([*argv, "--attach", job_id], (0, 3, 4))
+    if report.get("environment", {}).get("remote", {}).get("job_id") != job_id:
+        raise ValueError(f"{tag}: collected report disagrees with the submission receipt")
     logs = {}
     for unit in report.get("units", []):
-        if unit["id"] not in decks:
-            raise ValueError(f"{tag}: unexpected report unit {unit['id']}")
+        if unit["id"] not in decks or unit["id"] in logs:
+            raise ValueError(f"{tag}: unexpected or duplicate report unit {unit['id']}")
         logs[unit["id"]] = {"status": unit["status"], "job": "all", "deck": decks[unit["id"]].encode(),
                             **source_output(read_unit_streams(outdir, unit))}
     missing = set(decks) - set(logs)
@@ -467,6 +612,13 @@ def analyze_point(corner, temp, vin, vals: dict) -> dict:
     }
     for k, amps in ABOVE.items():
         thg, tb, toc, tx = (vals.get(f"{k}_{n}") for n in ("thg", "tblk", "toc", "tx"))
+        delta = toc - tb if toc is not None and tb is not None else None
+        ordering = "unresolved"
+        if delta is not None:
+            if abs(delta) < PULSE_MAX_STEP_S:
+                ordering = "timestep_sensitive"
+            else:
+                ordering = "before" if delta < 0 else "after"
         # the SW screen is printed after every measurement: without it, an
         # absent OC time may only mean the log stopped first
         ran = f"s__{k}__swmin" in vals
@@ -474,6 +626,9 @@ def analyze_point(corner, temp, vin, vals: dict) -> dict:
                 "asserted": True if toc is not None else False if ran else None,
                 "oc_from_hg_s": toc - thg if toc and thg else None,
                 "blank_from_hg_s": tb - thg if tb and thg else None,
+                "oc_t_s": toc, "blank_t_s": tb,
+                "oc_minus_blank_s": delta,
+                "oc_vs_blank": ordering,
                 "oc_from_crossing_s": toc - tx if crossed and toc and tx else None}
     return res
 
@@ -559,7 +714,7 @@ def mc_stats(draws: list[dict], vin: float) -> dict:
         ratio = [(d["vsd"] / d["isns"]) / (0.2 / abs(d["im"])) for d in contributors]
         vos = [vin - d["swt"] - d["vsd"] for d in contributors]
         sigma = statistics.stdev(vos)
-        result.update(ratio_sigma_frac=cv(ratio), ref_mirror_sigma_frac=cv([d["isns"] for d in contributors]),
+        result.update(ratio_sigma_frac=cv(ratio), sense_finger_sigma_frac=cv([d["isns"] for d in contributors]),
                       offset_mean_v=statistics.mean(vos), offset_sigma_v=sigma,
                       offset_sigma_frac=sigma / statistics.mean(d["vsd"] for d in contributors))
     return result
@@ -601,62 +756,134 @@ def debug(spec: str) -> int:
 
 
 def record_run(args) -> int:
-    pins = toolchain_mod.load_pins(SIM_DIR)
-    ocp, hb = load_netlists()
-    grid = [(c, t, v) for c in PROCESS for t in TEMPS for v in VINS]
-    cells = [(c, t, MC_VIN) for c in MC_CORNERS for t in TEMPS]
-    git = git_provenance(REPO)
     check = subprocess.run(["klt", "netlist", "design/ocp/ocp.sch", "-o", "design/ocp/ocp.spice", "--check",
                             "--block", "--pdk", "sky130A", "--rcfile", "design/xschemrc", "--relative-paths",
                             "--canonical-wrap"], cwd=REPO, capture_output=True, text=True)
     if check.returncode != 0:
         raise SystemExit(f"netlist --check failed:\n{check.stdout}{check.stderr}")
-    record_id, bundle = reserve_record_id(REPO, EXPERIMENT, git=git)
-    work = Path(tempfile.mkdtemp(prefix=f"ocp-{record_id}-"))
+    work = args.workdir.resolve() if args.workdir else Path(tempfile.mkdtemp(prefix="ocp-fleet-"))
+    work.mkdir(parents=True, exist_ok=True)
+    print(f"OCP fleet workspace: {work}", flush=True)
+    fd = os.open(work, os.O_RDONLY)
     try:
-        inc = ("half_bridge.spice", "ocp.spice")
-        files = {"half_bridge.spice": HB_NETLIST.read_text(), "ocp.spice": OCP_NETLIST.read_text()}
-        reports = {}
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return run_batches(args, work)
+    finally:
+        os.close(fd)
 
-        # One request for everything, so the run waits for fleet capacity once.
-        # The planted error's prediction is written before anything is submitted.
-        plant_points = PLANT_POINTS
-        (bundle / "planted-prediction.json").write_text(json.dumps(
-            {"written_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(), "plant": "XSENSE m=1 -> m=2",
-             "prediction": "I_planted = (I_nom - I_os)/2 + I_os, I_os = (VSD_main - VSD_finger)/Ron_main of the "
-                           "nominal unit at the same point; the trip moves down",
-             "tolerance_frac": 0.03, "points": [point_id(*p) for p in plant_points]}, indent=2) + "\n")
-        files["ocp_planted.spice"] = planted_ocp(files["ocp.spice"])
-        files["half_bridge_mm.spice"] = mc_half_bridge()
-        decks = {f"pt-{point_id(*p)}": point_deck(*p, inc, ocp, hb) for p in grid}
-        decks |= {f"mc-{point_id(*p)}": mc_deck(*p, ("half_bridge_mm.spice", "ocp.spice"), args.draws, 1000 + n)
-                  for n, p in enumerate(cells)}
-        decks |= {f"plant-{point_id(*p)}": point_deck(*p, ("half_bridge.spice", "ocp_planted.spice"), ocp, hb,
-                                                      dynamic=False) for p in plant_points}
-        logs, reports["all"] = submit(decks, files, work, "ocp", 900, args.wait)
-        for unit, entry in logs.items():
+
+def save_prediction(path: Path, nominal: dict, report: dict) -> None:
+    forecasts, trips = {}, {}
+    for p in PLANT_POINTS:
+        pid = point_id(*p)
+        static = analyze_point(*p, values(nominal["pt-" + pid]["log"]))["static"]
+        trips[pid] = static["i_trip_a"]
+        forecasts[pid] = planted_prediction(static)
+    prediction = {"plant": "XSENSE m=1 -> m=2", "nominal_job_id": report["environment"]["remote"]["job_id"],
+                  "prediction": "I_planted = (I_nom - I_os)/2 + I_os, I_os = (VSD_main - VSD_finger)/Ron_main",
+                  "tolerance_frac": 0.03, "points": list(forecasts), "predicted_a": forecasts, "nominal_a": trips}
+    if path.exists():
+        saved = json.loads(path.read_bytes())
+        if not saved.pop("written_utc", None) or saved != prediction:
+            raise ValueError("saved pre-run prediction differs from the nominal job")
+    else:
+        if (path.parent / "planted.request.json").exists() or (path.parent / "planted-out").exists():
+            raise ValueError("missing pre-run prediction for an existing planted request")
+        prediction["written_utc"] = _dt.datetime.now(_dt.timezone.utc).isoformat()
+        pending = path.with_suffix(".tmp")
+        pending.write_text(json.dumps(prediction, indent=2) + "\n")
+        pending.replace(path)
+
+
+def run_batches(args, work) -> int:
+    from merge import CELLS, GRID, build
+    from ocp_record import check_sources
+
+    pins = toolchain_mod.load_pins(SIM_DIR)
+    ocp, hb = load_netlists()
+    files = {"half_bridge.spice": HB_NETLIST.read_text(), "ocp.spice": OCP_NETLIST.read_text()}
+    files["ocp_planted.spice"] = planted_ocp(files["ocp.spice"])
+    files["half_bridge_mm.spice"] = mc_half_bridge()
+
+    pred_path = work / "planted-prediction.json"
+    groups = dict(batch_groups(GRID, CELLS, args.draws, ocp, hb))
+    pending = deque(tag for tag in groups if tag != "planted")
+    done, errors = {}, {}
+    interrupted = False
+
+    def interrupt(_signum, _frame) -> None:
+        nonlocal interrupted
+        interrupted = True
+
+    def stopping() -> bool:
+        return interrupted
+
+    def collect(tag: str) -> tuple[dict, dict]:
+        if stopping():
+            raise InterruptedError
+        group = groups[tag]
+        entries, report = submit(group, files, work, tag, UNIT_TIMEOUT_S, args.wait, stopping=stopping)
+        for unit, entry in entries.items():
+            entry["job"] = tag
             if unit.startswith("mc-"):
                 entry["requested"] = args.draws
-        write_record(record_id, bundle, git, pins, grid, cells, {unit: [entry] for unit, entry in logs.items()}, reports, files)
-    except BaseException as exc:
-        mark_incomplete(bundle, f"{type(exc).__name__}: {exc}")
-        print(f"workspace kept: {work}")
-        raise
-    print(f"record {record_id} (workspace {work})")
+        check_sources({tag: report}, {u: [entries[u]] for u in group}, pins, files)
+        return entries, report
+
+    # Request shutdown without raising during submission or executor teardown.
+    # The caller holds the workspace lock until the running workers drain.
+    previous_handler = signal.signal(signal.SIGINT, interrupt)
+    try:
+        with ThreadPoolExecutor(max_workers=args.max_in_flight) as pool:
+            active = {}
+            while (pending or active) and not interrupted:
+                while pending and len(active) < args.max_in_flight and not interrupted:
+                    tag = pending.popleft()
+                    active[pool.submit(collect, tag)] = tag
+                ready, _ = wait(active, timeout=0.2, return_when=FIRST_COMPLETED)
+                for future in ready:
+                    if interrupted:
+                        break
+                    tag = active.pop(future)
+                    try:
+                        result = future.result()
+                        if tag == "nominal":
+                            save_prediction(pred_path, *result)
+                            pending.appendleft("planted")
+                        done[tag] = result
+                    except (Exception, SystemExit) as error:
+                        errors[tag] = error
+            if interrupted:
+                for future in active:
+                    future.cancel()
+    finally:
+        signal.signal(signal.SIGINT, previous_handler)
+    if interrupted:
+        raise KeyboardInterrupt
+    if errors:
+        raise SystemExit("\n".join(f"{tag}: {errors[tag]}" for tag in groups if tag in errors))
+
+    # Publication order follows the groups, not completion order.
+    reports = {tag: done[tag][1] for tag in groups}
+    logs = {unit: [entry] for tag in groups for unit, entry in done[tag][0].items()}
+
+    commands = [f"python3 sim/ocp/run_ocp.py --workdir <workspace> --draws {args.draws} --wait {args.wait} "
+                f"--max-in-flight {args.max_in_flight}"]
+    rid = build(reports, logs, files, pred_path, commands, supersedes=None)
+    print(f"record {rid} (workspace {work})")
     return 0
-
-
-def write_record(*a) -> None:
-    from ocp_record import write  # noqa: PLC0415  (sibling module)
-    write(*a)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--workdir", type=Path, help="keep fleet job inputs and reports here; reuse to resume collection")
     ap.add_argument("--debug", metavar="CORNER,TEMP,VIN", help="one point, local ngspice, no evidence")
     ap.add_argument("--draws", type=int, default=100, help="mismatch draws per cell")
     ap.add_argument("--wait", type=int, default=2400, help="klt sim --wait-for-capacity seconds")
+    ap.add_argument("--max-in-flight", type=int, default=8, help="fleet jobs launched and collected at once")
     args = ap.parse_args()
+    if args.draws < 1 or args.wait < 0 or args.max_in_flight < 1:
+        ap.error("--draws and --max-in-flight must be positive and --wait must be nonnegative")
     return debug(args.debug) if args.debug else record_run(args)
 
 

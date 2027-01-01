@@ -7,8 +7,8 @@ template="name=x1"
 V {}
 S {}
 E {}
-T {sky130-buck gate driver (issue #43): 1.8 V input, level shifters, break-before-make interlock,
-LS driver (0..VDRV), HS driver (VSSH..VIN) and the VSSH = VIN - VDRV shunt regulator.
+T {sky130-buck gate driver (issues #43, #72): 1.8 V input, level shifters, break-before-make interlock,
+LS driver (0..VDRV), HS driver (VSSH..VIN) and the RC-compensated VSSH shunt regulator.
 Connectivity is by net label. See design/README.md, "Gate drivers".} 0 -300 0 0 0.6 0.6 {}
 C {devices/ipin.sym} -500 0 0 0 {name=p_PWM lab=PWM}
 C {devices/iopin.sym} -500 60 0 0 {name=p_VIN lab=VIN}
@@ -57,8 +57,8 @@ C {devices/lab_pin.sym} 500 0 0 0 {name=l_M_IN18_N_g lab=PWM}
 C {devices/lab_pin.sym} 540 0 0 0 {name=l_M_IN18_N_bk lab=VGND}
 C {sky130_fd_pr/nfet_g5v0d10v5.sym} 1040 0 0 0 {name=M_LS_N1
 L=0.5
-W=20
-nf=2
+W=10
+nf=1
 mult=1
 ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
 pd="expr('2*int((@nf + 1)/2) * (@W / @nf + 0.29)')"
@@ -75,8 +75,8 @@ C {devices/lab_pin.sym} 1020 0 0 0 {name=l_M_LS_N1_g lab=PWM}
 C {devices/lab_pin.sym} 1060 0 0 0 {name=l_M_LS_N1_bk lab=VGND}
 C {sky130_fd_pr/nfet_g5v0d10v5.sym} 1560 0 0 0 {name=M_LS_N2
 L=0.5
-W=20
-nf=2
+W=10
+nf=1
 mult=1
 ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
 pd="expr('2*int((@nf + 1)/2) * (@W / @nf + 0.29)')"
@@ -271,24 +271,9 @@ C {devices/lab_pin.sym} 2620 190 0 0 {name=l_M_DLYL1_N_t lab=DL_L}
 C {devices/lab_pin.sym} 2620 250 0 0 {name=l_M_DLYL1_N_b lab=VGND}
 C {devices/lab_pin.sym} 2580 220 0 0 {name=l_M_DLYL1_N_g lab=LG_OFF}
 C {devices/lab_pin.sym} 2620 220 0 0 {name=l_M_DLYL1_N_bk lab=VGND}
-C {sky130_fd_pr/nfet_g5v0d10v5.sym} 3120 220 0 0 {name=M_CDL
-L=2
-W=17.0
-nf=2
-mult=1
-ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
-pd="expr('2*int((@nf + 1)/2) * (@W / @nf + 0.29)')"
-as="expr('int((@nf + 2)/2) * @W / @nf * 0.29')"
-ps="expr('2*int((@nf + 2)/2) * (@W / @nf + 0.29)')"
-nrd="expr('0.29 / @W ')"
-nrs="expr('0.29 / @W ')"
-sa=0 sb=0 sd=0
-model=nfet_g5v0d10v5
-spiceprefix=X}
-C {devices/lab_pin.sym} 3140 190 0 0 {name=l_M_CDL_t lab=VGND}
-C {devices/lab_pin.sym} 3140 250 0 0 {name=l_M_CDL_b lab=VGND}
-C {devices/lab_pin.sym} 3100 220 0 0 {name=l_M_CDL_g lab=DL_L}
-C {devices/lab_pin.sym} 3140 220 0 0 {name=l_M_CDL_bk lab=VGND}
+C {sky130_fd_pr/cap_mim_m3_1.sym} 3120 220 0 0 {name=C_DLL model=cap_mim_m3_1 W=7 L=6 MF=1 spiceprefix=X}
+C {devices/lab_pin.sym} 3120 190 0 0 {name=l_C_DLL_c0 lab=DL_L}
+C {devices/lab_pin.sym} 3120 250 0 0 {name=l_C_DLL_c1 lab=VGND}
 C {sky130_fd_pr/pfet_g5v0d10v5.sym} 3640 220 0 0 {name=M_DLYL2_P
 L=0.5
 W=5
@@ -399,7 +384,7 @@ C {devices/lab_pin.sym} 2060 440 0 0 {name=l_M_NDH_NB_g lab=LG_OK}
 C {devices/lab_pin.sym} 2100 440 0 0 {name=l_M_NDH_NB_bk lab=VGND}
 C {sky130_fd_pr/pfet_g5v0d10v5.sym} 2600 440 0 0 {name=M_HGDET_P
 L=0.5
-W=8
+W=3
 nf=1
 mult=1
 ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
@@ -411,13 +396,13 @@ nrs="expr('0.29 / @W ')"
 sa=0 sb=0 sd=0
 model=pfet_g5v0d10v5
 spiceprefix=X}
-C {devices/lab_pin.sym} 2620 410 0 0 {name=l_M_HGDET_P_t lab=VIN}
+C {devices/lab_pin.sym} 2620 410 0 0 {name=l_M_HGDET_P_t lab=VDRV}
 C {devices/lab_pin.sym} 2620 470 0 0 {name=l_M_HGDET_P_b lab=HSOFF_N}
-C {devices/lab_pin.sym} 2580 440 0 0 {name=l_M_HGDET_P_g lab=HG}
-C {devices/lab_pin.sym} 2620 440 0 0 {name=l_M_HGDET_P_bk lab=VIN}
+C {devices/lab_pin.sym} 2580 440 0 0 {name=l_M_HGDET_P_g lab=HG_S}
+C {devices/lab_pin.sym} 2620 440 0 0 {name=l_M_HGDET_P_bk lab=VDRV}
 C {sky130_fd_pr/nfet_g5v0d10v5.sym} 3120 440 0 0 {name=M_HGDET_N
 L=0.5
-W=1
+W=3
 nf=1
 mult=1
 ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
@@ -430,12 +415,12 @@ sa=0 sb=0 sd=0
 model=nfet_g5v0d10v5
 spiceprefix=X}
 C {devices/lab_pin.sym} 3140 410 0 0 {name=l_M_HGDET_N_t lab=HSOFF_N}
-C {devices/lab_pin.sym} 3140 470 0 0 {name=l_M_HGDET_N_b lab=VSSH}
-C {devices/lab_pin.sym} 3100 440 0 0 {name=l_M_HGDET_N_g lab=HG}
+C {devices/lab_pin.sym} 3140 470 0 0 {name=l_M_HGDET_N_b lab=VGND}
+C {devices/lab_pin.sym} 3100 440 0 0 {name=l_M_HGDET_N_g lab=HG_S}
 C {devices/lab_pin.sym} 3140 440 0 0 {name=l_M_HGDET_N_bk lab=VGND}
 C {sky130_fd_pr/pfet_g5v0d10v5.sym} 3640 440 0 0 {name=M_HGDET2_P
 L=0.5
-W=5
+W=10
 nf=1
 mult=1
 ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
@@ -447,13 +432,13 @@ nrs="expr('0.29 / @W ')"
 sa=0 sb=0 sd=0
 model=pfet_g5v0d10v5
 spiceprefix=X}
-C {devices/lab_pin.sym} 3660 410 0 0 {name=l_M_HGDET2_P_t lab=VIN}
-C {devices/lab_pin.sym} 3660 470 0 0 {name=l_M_HGDET2_P_b lab=HSOFF}
+C {devices/lab_pin.sym} 3660 410 0 0 {name=l_M_HGDET2_P_t lab=VDRV}
+C {devices/lab_pin.sym} 3660 470 0 0 {name=l_M_HGDET2_P_b lab=R_A}
 C {devices/lab_pin.sym} 3620 440 0 0 {name=l_M_HGDET2_P_g lab=HSOFF_N}
-C {devices/lab_pin.sym} 3660 440 0 0 {name=l_M_HGDET2_P_bk lab=VIN}
+C {devices/lab_pin.sym} 3660 440 0 0 {name=l_M_HGDET2_P_bk lab=VDRV}
 C {sky130_fd_pr/nfet_g5v0d10v5.sym} 0 660 0 0 {name=M_HGDET2_N
 L=0.5
-W=2
+W=4
 nf=1
 mult=1
 ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
@@ -465,82 +450,26 @@ nrs="expr('0.29 / @W ')"
 sa=0 sb=0 sd=0
 model=nfet_g5v0d10v5
 spiceprefix=X}
-C {devices/lab_pin.sym} 20 630 0 0 {name=l_M_HGDET2_N_t lab=HSOFF}
-C {devices/lab_pin.sym} 20 690 0 0 {name=l_M_HGDET2_N_b lab=VSSH}
+C {devices/lab_pin.sym} 20 630 0 0 {name=l_M_HGDET2_N_t lab=R_A}
+C {devices/lab_pin.sym} 20 690 0 0 {name=l_M_HGDET2_N_b lab=VGND}
 C {devices/lab_pin.sym} -20 660 0 0 {name=l_M_HGDET2_N_g lab=HSOFF_N}
 C {devices/lab_pin.sym} 20 660 0 0 {name=l_M_HGDET2_N_bk lab=VGND}
-C {sky130_fd_pr/nfet_g5v0d10v5.sym} 520 660 0 0 {name=M_UP_N1
-L=0.5
-W=8
-nf=1
-mult=1
-ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
-pd="expr('2*int((@nf + 1)/2) * (@W / @nf + 0.29)')"
-as="expr('int((@nf + 2)/2) * @W / @nf * 0.29')"
-ps="expr('2*int((@nf + 2)/2) * (@W / @nf + 0.29)')"
-nrd="expr('0.29 / @W ')"
-nrs="expr('0.29 / @W ')"
-sa=0 sb=0 sd=0
-model=nfet_g5v0d10v5
-spiceprefix=X}
-C {devices/lab_pin.sym} 540 630 0 0 {name=l_M_UP_N1_t lab=R_A}
-C {devices/lab_pin.sym} 540 690 0 0 {name=l_M_UP_N1_b lab=VGND}
-C {devices/lab_pin.sym} 500 660 0 0 {name=l_M_UP_N1_g lab=HSOFF_N}
-C {devices/lab_pin.sym} 540 660 0 0 {name=l_M_UP_N1_bk lab=VGND}
-C {sky130_fd_pr/nfet_g5v0d10v5.sym} 1040 660 0 0 {name=M_UP_N2
-L=0.5
-W=8
-nf=1
-mult=1
-ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
-pd="expr('2*int((@nf + 1)/2) * (@W / @nf + 0.29)')"
-as="expr('int((@nf + 2)/2) * @W / @nf * 0.29')"
-ps="expr('2*int((@nf + 2)/2) * (@W / @nf + 0.29)')"
-nrd="expr('0.29 / @W ')"
-nrs="expr('0.29 / @W ')"
-sa=0 sb=0 sd=0
-model=nfet_g5v0d10v5
-spiceprefix=X}
-C {devices/lab_pin.sym} 1060 630 0 0 {name=l_M_UP_N2_t lab=R_B}
-C {devices/lab_pin.sym} 1060 690 0 0 {name=l_M_UP_N2_b lab=VGND}
-C {devices/lab_pin.sym} 1020 660 0 0 {name=l_M_UP_N2_g lab=HSOFF}
-C {devices/lab_pin.sym} 1060 660 0 0 {name=l_M_UP_N2_bk lab=VGND}
-C {sky130_fd_pr/pfet_g5v0d10v5.sym} 1560 660 0 0 {name=M_UP_P1
-L=1
-W=1
-nf=1
-mult=1
-ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
-pd="expr('2*int((@nf + 1)/2) * (@W / @nf + 0.29)')"
-as="expr('int((@nf + 2)/2) * @W / @nf * 0.29')"
-ps="expr('2*int((@nf + 2)/2) * (@W / @nf + 0.29)')"
-nrd="expr('0.29 / @W ')"
-nrs="expr('0.29 / @W ')"
-sa=0 sb=0 sd=0
-model=pfet_g5v0d10v5
-spiceprefix=X}
-C {devices/lab_pin.sym} 1580 630 0 0 {name=l_M_UP_P1_t lab=VDRV}
-C {devices/lab_pin.sym} 1580 690 0 0 {name=l_M_UP_P1_b lab=R_A}
-C {devices/lab_pin.sym} 1540 660 0 0 {name=l_M_UP_P1_g lab=R_B}
-C {devices/lab_pin.sym} 1580 660 0 0 {name=l_M_UP_P1_bk lab=VDRV}
-C {sky130_fd_pr/pfet_g5v0d10v5.sym} 2080 660 0 0 {name=M_UP_P2
-L=1
-W=1
-nf=1
-mult=1
-ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
-pd="expr('2*int((@nf + 1)/2) * (@W / @nf + 0.29)')"
-as="expr('int((@nf + 2)/2) * @W / @nf * 0.29')"
-ps="expr('2*int((@nf + 2)/2) * (@W / @nf + 0.29)')"
-nrd="expr('0.29 / @W ')"
-nrs="expr('0.29 / @W ')"
-sa=0 sb=0 sd=0
-model=pfet_g5v0d10v5
-spiceprefix=X}
-C {devices/lab_pin.sym} 2100 630 0 0 {name=l_M_UP_P2_t lab=VDRV}
-C {devices/lab_pin.sym} 2100 690 0 0 {name=l_M_UP_P2_b lab=R_B}
-C {devices/lab_pin.sym} 2060 660 0 0 {name=l_M_UP_P2_g lab=R_A}
-C {devices/lab_pin.sym} 2100 660 0 0 {name=l_M_UP_P2_bk lab=VDRV}
+C {sky130_fd_pr/res_high_po.sym} 520 660 0 0 {name=R_SHT W=0.35 L=18 model=res_high_po spiceprefix=X mult=1}
+C {devices/lab_pin.sym} 520 630 0 0 {name=l_R_SHT_p lab=HG}
+C {devices/lab_pin.sym} 520 690 0 0 {name=l_R_SHT_m lab=HG_S}
+C {devices/lab_pin.sym} 500 660 0 0 {name=l_R_SHT_bk lab=VGND}
+C {sky130_fd_pr/res_high_po.sym} 1040 660 0 0 {name=R_SHB W=0.35 L=75 model=res_high_po spiceprefix=X mult=1}
+C {devices/lab_pin.sym} 1040 630 0 0 {name=l_R_SHB_p lab=HG_S}
+C {devices/lab_pin.sym} 1040 690 0 0 {name=l_R_SHB_m lab=VGND}
+C {devices/lab_pin.sym} 1020 660 0 0 {name=l_R_SHB_bk lab=VGND}
+C {sky130_fd_pr/res_high_po.sym} 1560 660 0 0 {name=R_DH W=0.35 L=480 model=res_high_po spiceprefix=X mult=1}
+C {devices/lab_pin.sym} 1560 630 0 0 {name=l_R_DH_p lab=DL_H}
+C {devices/lab_pin.sym} 1560 690 0 0 {name=l_R_DH_m lab=R_A}
+C {devices/lab_pin.sym} 1540 660 0 0 {name=l_R_DH_bk lab=VGND}
+C {sky130_fd_pr/res_high_po.sym} 2080 660 0 0 {name=R_DL W=0.35 L=480 model=res_high_po spiceprefix=X mult=1}
+C {devices/lab_pin.sym} 2080 630 0 0 {name=l_R_DL_p lab=DL_L}
+C {devices/lab_pin.sym} 2080 690 0 0 {name=l_R_DL_m lab=LG_OFF}
+C {devices/lab_pin.sym} 2060 660 0 0 {name=l_R_DL_bk lab=VGND}
 C {sky130_fd_pr/pfet_g5v0d10v5.sym} 2600 660 0 0 {name=M_DLYH1_P
 L=4.0
 W=1
@@ -577,24 +506,9 @@ C {devices/lab_pin.sym} 3140 630 0 0 {name=l_M_DLYH1_N_t lab=DL_H}
 C {devices/lab_pin.sym} 3140 690 0 0 {name=l_M_DLYH1_N_b lab=VGND}
 C {devices/lab_pin.sym} 3100 660 0 0 {name=l_M_DLYH1_N_g lab=R_A}
 C {devices/lab_pin.sym} 3140 660 0 0 {name=l_M_DLYH1_N_bk lab=VGND}
-C {sky130_fd_pr/nfet_g5v0d10v5.sym} 3640 660 0 0 {name=M_CDH
-L=2
-W=17.0
-nf=2
-mult=1
-ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
-pd="expr('2*int((@nf + 1)/2) * (@W / @nf + 0.29)')"
-as="expr('int((@nf + 2)/2) * @W / @nf * 0.29')"
-ps="expr('2*int((@nf + 2)/2) * (@W / @nf + 0.29)')"
-nrd="expr('0.29 / @W ')"
-nrs="expr('0.29 / @W ')"
-sa=0 sb=0 sd=0
-model=nfet_g5v0d10v5
-spiceprefix=X}
-C {devices/lab_pin.sym} 3660 630 0 0 {name=l_M_CDH_t lab=VGND}
-C {devices/lab_pin.sym} 3660 690 0 0 {name=l_M_CDH_b lab=VGND}
-C {devices/lab_pin.sym} 3620 660 0 0 {name=l_M_CDH_g lab=DL_H}
-C {devices/lab_pin.sym} 3660 660 0 0 {name=l_M_CDH_bk lab=VGND}
+C {sky130_fd_pr/cap_mim_m3_1.sym} 3640 660 0 0 {name=C_DLH model=cap_mim_m3_1 W=7 L=7 MF=1 spiceprefix=X}
+C {devices/lab_pin.sym} 3640 630 0 0 {name=l_C_DLH_c0 lab=DL_H}
+C {devices/lab_pin.sym} 3640 690 0 0 {name=l_C_DLH_c1 lab=VGND}
 C {sky130_fd_pr/pfet_g5v0d10v5.sym} 0 880 0 0 {name=M_DLYH2_P
 L=0.5
 W=5
@@ -790,14 +704,14 @@ sa=0 sb=0 sd=0
 model=pfet_g5v0d10v5
 spiceprefix=X}
 C {devices/lab_pin.sym} 1060 1070 0 0 {name=l_M_LD3_P_t lab=VDRV}
-C {devices/lab_pin.sym} 1060 1130 0 0 {name=l_M_LD3_P_b lab=LG}
+C {devices/lab_pin.sym} 1060 1130 0 0 {name=l_M_LD3_P_b lab=LGP}
 C {devices/lab_pin.sym} 1020 1100 0 0 {name=l_M_LD3_P_g lab=LD_2}
 C {devices/lab_pin.sym} 1060 1100 0 0 {name=l_M_LD3_P_bk lab=VDRV}
 C {sky130_fd_pr/nfet_g5v0d10v5.sym} 1560 1100 0 0 {name=M_LD3_N
 L=0.5
 W=100
 nf=10
-mult=2
+mult=7
 ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
 pd="expr('2*int((@nf + 1)/2) * (@W / @nf + 0.29)')"
 as="expr('int((@nf + 2)/2) * @W / @nf * 0.29')"
@@ -1031,7 +945,7 @@ C {sky130_fd_pr/pfet_g5v0d10v5.sym} 0 1540 0 0 {name=M_HD4_P
 L=0.5
 W=100
 nf=10
-mult=11
+mult=30
 ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
 pd="expr('2*int((@nf + 1)/2) * (@W / @nf + 0.29)')"
 as="expr('int((@nf + 2)/2) * @W / @nf * 0.29')"
@@ -1049,7 +963,7 @@ C {sky130_fd_pr/nfet_g5v0d10v5.sym} 520 1540 0 0 {name=M_HD4_N
 L=0.5
 W=100
 nf=10
-mult=4
+mult=2
 ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
 pd="expr('2*int((@nf + 1)/2) * (@W / @nf + 0.29)')"
 as="expr('int((@nf + 2)/2) * @W / @nf * 0.29')"
@@ -1063,7 +977,7 @@ C {devices/lab_pin.sym} 540 1510 0 0 {name=l_M_HD4_N_t lab=HG}
 C {devices/lab_pin.sym} 540 1570 0 0 {name=l_M_HD4_N_b lab=VSSH}
 C {devices/lab_pin.sym} 500 1540 0 0 {name=l_M_HD4_N_g lab=HD_3}
 C {devices/lab_pin.sym} 540 1540 0 0 {name=l_M_HD4_N_bk lab=VGND}
-C {sky130_fd_pr/res_xhigh_po.sym} 1040 1540 0 0 {name=R_PT W=0.35 L=153 model=res_xhigh_po spiceprefix=X mult=1}
+C {sky130_fd_pr/res_xhigh_po.sym} 1040 1540 0 0 {name=R_PT W=0.35 L=145 model=res_xhigh_po spiceprefix=X mult=1}
 C {devices/lab_pin.sym} 1040 1510 0 0 {name=l_R_PT_p lab=VIN}
 C {devices/lab_pin.sym} 1040 1570 0 0 {name=l_R_PT_m lab=V_P}
 C {devices/lab_pin.sym} 1020 1540 0 0 {name=l_R_PT_bk lab=VGND}
@@ -1071,7 +985,7 @@ C {sky130_fd_pr/res_xhigh_po.sym} 1560 1540 0 0 {name=R_PB W=0.35 L=38 model=res
 C {devices/lab_pin.sym} 1560 1510 0 0 {name=l_R_PB_p lab=V_P}
 C {devices/lab_pin.sym} 1560 1570 0 0 {name=l_R_PB_m lab=VGND}
 C {devices/lab_pin.sym} 1540 1540 0 0 {name=l_R_PB_bk lab=VGND}
-C {sky130_fd_pr/res_xhigh_po.sym} 2080 1540 0 0 {name=R_NT W=0.35 L=153 model=res_xhigh_po spiceprefix=X mult=1}
+C {sky130_fd_pr/res_xhigh_po.sym} 2080 1540 0 0 {name=R_NT W=0.35 L=145 model=res_xhigh_po spiceprefix=X mult=1}
 C {devices/lab_pin.sym} 2080 1510 0 0 {name=l_R_NT_p lab=VSSH}
 C {devices/lab_pin.sym} 2080 1570 0 0 {name=l_R_NT_m lab=V_N}
 C {devices/lab_pin.sym} 2060 1540 0 0 {name=l_R_NT_bk lab=VGND}
@@ -1079,7 +993,7 @@ C {sky130_fd_pr/res_xhigh_po.sym} 2600 1540 0 0 {name=R_NB W=0.35 L=38 model=res
 C {devices/lab_pin.sym} 2600 1510 0 0 {name=l_R_NB_p lab=V_N}
 C {devices/lab_pin.sym} 2600 1570 0 0 {name=l_R_NB_m lab=VREF}
 C {devices/lab_pin.sym} 2580 1540 0 0 {name=l_R_NB_bk lab=VGND}
-C {sky130_fd_pr/res_xhigh_po.sym} 3120 1540 0 0 {name=R_BIAS W=0.35 L=60.0 model=res_xhigh_po spiceprefix=X mult=1}
+C {sky130_fd_pr/res_xhigh_po.sym} 3120 1540 0 0 {name=R_BIAS W=0.35 L=34 model=res_xhigh_po spiceprefix=X mult=1}
 C {devices/lab_pin.sym} 3120 1510 0 0 {name=l_R_BIAS_p lab=VDRV}
 C {devices/lab_pin.sym} 3120 1570 0 0 {name=l_R_BIAS_m lab=NB}
 C {devices/lab_pin.sym} 3100 1540 0 0 {name=l_R_BIAS_bk lab=VGND}
@@ -1303,7 +1217,7 @@ C {sky130_fd_pr/nfet_g5v0d10v5.sym} 1560 1980 0 0 {name=M_SHUNT
 L=0.5
 W=100
 nf=10
-mult=10
+mult=2
 ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
 pd="expr('2*int((@nf + 1)/2) * (@W / @nf + 0.29)')"
 as="expr('int((@nf + 2)/2) * @W / @nf * 0.29')"
@@ -1320,3 +1234,52 @@ C {devices/lab_pin.sym} 1580 1980 0 0 {name=l_M_SHUNT_bk lab=VGND}
 C {sky130_fd_pr/cap_mim_m3_1.sym} 2080 1980 0 0 {name=C_VSSH model=cap_mim_m3_1 W=50 L=50 MF=80 spiceprefix=X}
 C {devices/lab_pin.sym} 2080 1950 0 0 {name=l_C_VSSH_c0 lab=VIN}
 C {devices/lab_pin.sym} 2080 2010 0 0 {name=l_C_VSSH_c1 lab=VSSH}
+C {sky130_fd_pr/cap_mim_m3_1.sym} 2600 1980 0 0 {name=C_DAMP model=cap_mim_m3_1 W=40 L=40 MF=1 spiceprefix=X}
+C {devices/lab_pin.sym} 2600 1950 0 0 {name=l_C_DAMP_c0 lab=VSSH}
+C {devices/lab_pin.sym} 2600 2010 0 0 {name=l_C_DAMP_c1 lab=VG}
+C {sky130_fd_pr/res_high_po.sym} 3120 1980 0 0 {name=R_FB W=0.35 L=26 model=res_high_po spiceprefix=X mult=1}
+C {devices/lab_pin.sym} 3120 1950 0 0 {name=l_R_FB_p lab=VSSH}
+C {devices/lab_pin.sym} 3120 2010 0 0 {name=l_R_FB_m lab=VG}
+C {devices/lab_pin.sym} 3100 1980 0 0 {name=l_R_FB_bk lab=VGND}
+C {sky130_fd_pr/res_high_po.sym} 3640 1980 0 0 {name=R_DN W=0.35 L=34 model=res_high_po spiceprefix=X mult=1}
+C {devices/lab_pin.sym} 3640 1950 0 0 {name=l_R_DN_p lab=HS_ON}
+C {devices/lab_pin.sym} 3640 2010 0 0 {name=l_R_DN_m lab=HS_ON_N}
+C {devices/lab_pin.sym} 3620 1980 0 0 {name=l_R_DN_bk lab=VGND}
+C {sky130_fd_pr/cap_mim_m3_1.sym} 0 2200 0 0 {name=C_QA model=cap_mim_m3_1 W=8 L=8 MF=1 spiceprefix=X}
+C {devices/lab_pin.sym} 0 2170 0 0 {name=l_C_QA_c0 lab=Q_A}
+C {devices/lab_pin.sym} 0 2230 0 0 {name=l_C_QA_c1 lab=VIN}
+C {sky130_fd_pr/cap_mim_m3_1.sym} 520 2200 0 0 {name=C_QB model=cap_mim_m3_1 W=7 L=7 MF=1 spiceprefix=X}
+C {devices/lab_pin.sym} 520 2170 0 0 {name=l_C_QB_c0 lab=Q_B}
+C {devices/lab_pin.sym} 520 2230 0 0 {name=l_C_QB_c1 lab=VIN}
+C {sky130_fd_pr/cap_mim_m3_1.sym} 1040 2200 0 0 {name=C_H1 model=cap_mim_m3_1 W=5 L=5 MF=1 spiceprefix=X}
+C {devices/lab_pin.sym} 1040 2170 0 0 {name=l_C_H1_c0 lab=HS_ON}
+C {devices/lab_pin.sym} 1040 2230 0 0 {name=l_C_H1_c1 lab=VGND}
+C {sky130_fd_pr/cap_mim_m3_1.sym} 1560 2200 0 0 {name=C_H2 model=cap_mim_m3_1 W=5 L=5 MF=1 spiceprefix=X}
+C {devices/lab_pin.sym} 1560 2170 0 0 {name=l_C_H2_c0 lab=HS_ON_N}
+C {devices/lab_pin.sym} 1560 2230 0 0 {name=l_C_H2_c1 lab=VGND}
+C {sky130_fd_pr/cap_mim_m3_1.sym} 2080 2200 0 0 {name=C_A model=cap_mim_m3_1 W=8 L=8 MF=1 spiceprefix=X}
+C {devices/lab_pin.sym} 2080 2170 0 0 {name=l_C_A_c0 lab=LS_A}
+C {devices/lab_pin.sym} 2080 2230 0 0 {name=l_C_A_c1 lab=VGND}
+C {sky130_fd_pr/cap_mim_m3_1.sym} 2600 2200 0 0 {name=C_B model=cap_mim_m3_1 W=8 L=8 MF=1 spiceprefix=X}
+C {devices/lab_pin.sym} 2600 2170 0 0 {name=l_C_B_c0 lab=LS_B}
+C {devices/lab_pin.sym} 2600 2230 0 0 {name=l_C_B_c1 lab=VGND}
+C {sky130_fd_pr/cap_mim_m3_1.sym} 3120 2200 0 0 {name=C_INB model=cap_mim_m3_1 W=5 L=5 MF=1 spiceprefix=X}
+C {devices/lab_pin.sym} 3120 2170 0 0 {name=l_C_INB_c0 lab=INB}
+C {devices/lab_pin.sym} 3120 2230 0 0 {name=l_C_INB_c1 lab=VGND}
+C {sky130_fd_pr/cap_mim_m3_1.sym} 3640 2200 0 0 {name=C_INH model=cap_mim_m3_1 W=5 L=5 MF=1 spiceprefix=X}
+C {devices/lab_pin.sym} 3640 2170 0 0 {name=l_C_INH_c0 lab=IN_H}
+C {devices/lab_pin.sym} 3640 2230 0 0 {name=l_C_INH_c1 lab=VGND}
+C {sky130_fd_pr/cap_mim_m3_1.sym} 0 2420 0 0 {name=C_NDH model=cap_mim_m3_1 W=8 L=8 MF=1 spiceprefix=X}
+C {devices/lab_pin.sym} 0 2390 0 0 {name=l_C_NDH_c0 lab=NDH_x}
+C {devices/lab_pin.sym} 0 2450 0 0 {name=l_C_NDH_c1 lab=VGND}
+C {sky130_fd_pr/cap_mim_m3_1.sym} 520 2420 0 0 {name=C_NDL model=cap_mim_m3_1 W=8 L=8 MF=1 spiceprefix=X}
+C {devices/lab_pin.sym} 520 2390 0 0 {name=l_C_NDL_c0 lab=NDL_x}
+C {devices/lab_pin.sym} 520 2450 0 0 {name=l_C_NDL_c1 lab=VGND}
+C {sky130_fd_pr/res_high_po.sym} 1040 2420 0 0 {name=R_LGT W=5.73 L=1 model=res_high_po spiceprefix=X mult=1}
+C {devices/lab_pin.sym} 1040 2390 0 0 {name=l_R_LGT_p lab=LGP}
+C {devices/lab_pin.sym} 1040 2450 0 0 {name=l_R_LGT_m lab=LG}
+C {devices/lab_pin.sym} 1020 2420 0 0 {name=l_R_LGT_bk lab=VGND}
+C {sky130_fd_pr/res_high_po.sym} 1560 2420 0 0 {name=R_LGB W=0.35 L=22 model=res_high_po spiceprefix=X mult=1}
+C {devices/lab_pin.sym} 1560 2390 0 0 {name=l_R_LGB_p lab=LG}
+C {devices/lab_pin.sym} 1560 2450 0 0 {name=l_R_LGB_m lab=VSSH}
+C {devices/lab_pin.sym} 1540 2420 0 0 {name=l_R_LGB_bk lab=VGND}

@@ -20,6 +20,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -136,6 +137,11 @@ class DesignGeometryTest(unittest.TestCase):
             powerstage.design_geometry("\n".join(l for l in text.splitlines() if not l.startswith("XLS")))
         with self.assertRaisesRegex(powerstage.BenchError, "bulk"):
             powerstage.design_geometry(text.replace("XLS SW LG VGND VGND", "XLS SW LG VGND VB"))
+
+    def test_bare_parameter_raises_the_bench_error(self):
+        text = powerstage.DESIGN_NETLIST.read_text().replace("m=300", "m=300 bare")
+        with self.assertRaisesRegex(powerstage.BenchError, "^device parameter 'bare' is not name=value$"):
+            powerstage.design_geometry(text)
 
 
 class BenchTest(unittest.TestCase):
@@ -305,6 +311,38 @@ class Dr0001ComparisonTest(unittest.TestCase):
                                           if r["corner"] == "ss"})
         missing = [r for r in rows if r["corner"] == "ss"]
         self.assertTrue(all(r["pct_diff"] is None for r in missing))
+
+
+class FleetSubmissionTest(unittest.TestCase):
+    """The shared `klt sim` transport, with the subprocess stubbed."""
+
+    def submit(self, code, stdout, on_stderr=None):
+        proc = subprocess.CompletedProcess([], code, stdout, "x" * 5000 + "boom")
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(powerstage.subprocess, "run", return_value=proc) as run:
+            root = Path(tmp)
+            try:
+                return powerstage.submit_klt_sim([{"id": "a"}], "sky130A", root / "r.json", root / "out",
+                                                 root / "report.json", 600, KeyError, on_stderr)
+            finally:
+                self.request = json.loads((root / "r.json").read_text())
+                self.argv = run.call_args.args[0]
+
+    def test_exits_with_a_report_return_it(self):
+        for code in (0, 3, 4):
+            self.assertEqual(self.submit(code, '{"units": []}'), {"units": []})
+        self.assertIs(self.request["options"]["require_pdk_match"], True)
+        self.assertEqual(self.request["batch"], {"capacity_wait_s": 600})
+        self.assertEqual(self.argv[self.argv.index("--wait-for-capacity") + 1], "600")
+
+    def test_other_exits_raise_the_bench_error_after_the_callback(self):
+        seen = []
+        with self.assertRaises(KeyError) as caught:
+            self.submit(1, "", seen.append)
+        self.assertIn("klt sim exited 1 without a report", str(caught.exception))
+        self.assertIn("boom", str(caught.exception))
+        self.assertLess(len(str(caught.exception)), 4200)
+        self.assertEqual(len(seen), 1)
 
 
 class CommittedNetlistTest(unittest.TestCase):

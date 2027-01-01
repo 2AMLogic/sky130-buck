@@ -37,7 +37,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from . import buck
+from . import buck, buckmeas
 from . import toolchain as toolchain_mod
 from .powerstage import NGSPICE_INIT, batch_environment
 from .report import finalize_bundle, git_provenance, mark_incomplete, reserve_record_id
@@ -221,18 +221,8 @@ def grid_cases(selected: dict[str, int]) -> list[dict]:
 # ------------------------------------------------------------- reduction ---
 
 def read_wave(path: Path) -> dict[str, list[float]]:
-    """``wrdata`` columns (time, value) per vector, to named lists."""
-    names = ("clk", "ramp", "ivd", "ivi")
-    out: dict[str, list[float]] = {n: [] for n in ("t",) + names}
-    for line in path.read_text().splitlines():
-        row = [float(v) for v in line.split()]
-        if not row:
-            continue
-        if len(row) != 2 * len(names) or not all(map(math.isfinite, row)):
-            raise BenchError(f"malformed or non-finite waveform row in {path.name}")
-        out["t"].append(row[0])
-        for i, n in enumerate(names):
-            out[n].append(row[2 * i + 1])
+    """Read the deck's four vectors and check that the transient completed."""
+    out = buckmeas.read_wrdata(path, ("t", "clk", "ramp", "ivd", "ivi"), headerless_repeated_scale=True)
     if len(out["t"]) < 100 or out["t"][-1] < 0.999 * T_STOP_S:
         raise BenchError(f"{path.name}: waveform is short or truncated")
     return out

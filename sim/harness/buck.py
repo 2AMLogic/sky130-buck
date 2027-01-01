@@ -42,6 +42,7 @@ import math
 import shutil
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 from . import buckmeas, stressmeas
@@ -57,6 +58,7 @@ from .corners import (
 from .pdk import Pdk, PdkConfigError, PdkNotFound, find_pdk
 from .runner import (
     NgspiceMissing,
+    PointResult,
     absolute_path,
     ngspice_version,
     run_point,
@@ -117,6 +119,9 @@ PROBE_MODELS: dict[str, str] = {
     "ls": "sky130_fd_pr__nfet_g5v0d10v5",
 }
 
+#: MOS instance parameters the design benches leave to the library defaults.
+FORBIDDEN_MOS_PARAMS = ("ad", "as", "pd", "ps", "nrd", "nrs", "sa", "sb", "sd", "mult")
+
 #: On-voltage above which each probe device counts as on for the dead-time
 #: measure: the nominal |Vth0| of the two models in the pinned library
 #: (0.789 V and 1.011 V). The corner skew of +/-40 mV moves an edge by 8 ps.
@@ -169,6 +174,17 @@ class SmokeRefused(RuntimeError):
         self.exit_code = exit_code
 
 
+def instance_params(text: str, *, error_type: type[ValueError]) -> dict[str, str]:
+    """Read a device card's name=value pairs in card order, folding key case."""
+    out: dict[str, str] = {}
+    for token in text.split():
+        key, sep, value = token.partition("=")
+        if not sep:
+            raise error_type(f"device parameter {token!r} is not name=value")
+        out[key.lower()] = value
+    return out
+
+
 def lib_sections(text: str) -> set[str]:
     """``.lib`` section names a model-library file declares.
 
@@ -192,13 +208,14 @@ def missing_corner_sections(text: str, names: tuple[str, ...] | list[str]) -> li
 
 
 def _grid(
-    resolved: list[Corner], subset: tuple[tuple[str, float, float], ...] | None
+    resolved: list[Corner],
+    subset: tuple[tuple[str, float, float], ...] | None,
+    *,
+    supplies: tuple[float, ...] = VIN_POINTS_V,
 ) -> list[PvtPoint]:
-    """Process x temperature x VIN grid of ``resolved`` corners in the core's
-    stable order, or the ``(corner, temp_c, vin)`` points of ``subset`` (which
-    must lie in it). A subset point outside the grid raises, it never
-    silently drops."""
-    points = build_grid(resolved, TEMPERATURES_C, list(VIN_POINTS_V))
+    """Validate the full process x temperature x supply grid, then select
+    the requested coordinates in grid order with their original indices."""
+    points = build_grid(resolved, TEMPERATURES_C, list(supplies))
     check_unique_artifact_ids(points)
     if subset is None:
         return points
@@ -208,7 +225,7 @@ def _grid(
     if outside:
         raise ValueError(
             f"subset point(s) outside the grid: {sorted(outside)}; grid is "
-            f"{', '.join(c.name for c in resolved)} x {TEMPERATURES_C} C x {VIN_POINTS_V} V"
+            f"{', '.join(c.name for c in resolved)} x {TEMPERATURES_C} C x {supplies} V"
         )
     return [p for p in points if (p.corner.name, p.temp_c, p.vdd) in wanted]
 
@@ -517,6 +534,20 @@ def _result(
         "detail": detail,
         "pass": status == "ok" and bool(checks) and all(c["pass"] for c in checks.values()),
     }
+
+
+def graded_point_results(results: list[dict], raw: list[PointResult]) -> list[PointResult]:
+    """Pair graded rows, in order, with the last raw run for each matching corner."""
+    by_id = {run.point.corner_id: run for run in raw}
+    graded = []
+    for row in results:
+        run = by_id.get(row["point"]["corner_id"])
+        if run is not None:
+            graded.append(replace(
+                run, status=row["status"], measurements=dict(row["measurements"]),
+                message=row["reason"] or "", missing=[],
+            ))
+    return graded
 
 
 def smoke_limits(limits: dict) -> dict[str, dict[str, float]]:

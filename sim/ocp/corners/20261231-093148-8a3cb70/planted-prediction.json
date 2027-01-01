@@ -1,0 +1,22 @@
+{
+  "plant": "XSENSE m=1 -> m=2",
+  "nominal_job_id": "klt-sim-09485d0785fc",
+  "prediction": "I_planted = (I_nom - I_os)/2 + I_os, I_os = (VSD_main - VSD_finger)/Ron_main",
+  "tolerance_frac": 0.03,
+  "points": [
+    "tt_27c_3p3v",
+    "ss_125c_3p0v",
+    "ff_m40c_5p5v"
+  ],
+  "predicted_a": {
+    "tt_27c_3p3v": 0.4584241324298319,
+    "ss_125c_3p0v": 0.4481025185474977,
+    "ff_m40c_5p5v": 0.5281705407857762
+  },
+  "nominal_a": {
+    "tt_27c_3p3v": 0.908715,
+    "ss_125c_3p0v": 0.898791,
+    "ff_m40c_5p5v": 0.987961
+  },
+  "written_utc": "2026-12-31T09:04:49.442083+00:00"
+}

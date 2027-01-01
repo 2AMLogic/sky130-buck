@@ -219,6 +219,42 @@ def point_result(p, sources: list[dict], flavors: dict, expected: dict) -> dict:
     return result
 
 
+def extrema_rows(grid, logs: dict) -> list[tuple]:
+    """Every measured signed extremum, in window or not: one row per point,
+    source job, stress case and terminal pair (or SW node)."""
+    rows = {}
+    for p in grid:
+        for source in logs["pt-" + r.point_id(*p)]:
+            for key, value in r.values(source["log"]).items():
+                if not key.startswith("s__"):
+                    continue
+                part = key.split("__")
+                if len(part) == 3:  # s__<case>__swmin / swmax
+                    case, inst, device, pair, end = part[1], "sw", "SW node", "sw", part[2][2:]
+                else:
+                    (inst, case), device, pair, end = part[1].split("_", 1), part[2], part[3], part[4]
+                row = (*p, source["job"], case, inst, device, pair)
+                rows.setdefault(row, {})[end] = value
+    return [(*row, ends.get("min"), ends.get("max")) for row, ends in rows.items()]
+
+
+def write_extrema(path: Path, rows: list[tuple]) -> None:
+    lines = ["corner,temp_c,vin_v,source_job,case,instance,device,pair,min_v,max_v"]
+    lines += [",".join("" if x is None else str(x) for x in row) for row in rows]
+    path.write_bytes(gzip.compress(("\n".join(lines) + "\n").encode(), mtime=0))
+
+
+def sw_summary(rows: list[tuple]) -> list[str]:
+    out = [f"SW extrema over the measured points (window {r.SW_WINDOW[0]:g} to {r.SW_WINDOW[1]:g} V). Every "
+           "point's signed minimum and maximum for each terminal pair and SW, in window or not, is in "
+           "`extrema.csv.gz` in the bundle.", "",
+           "| stress case | SW minimum V (range over points) | SW maximum V (range over points) |", "|---|---|---|"]
+    for case, label in STRESS_CASES.items():
+        sw = [row for row in rows if row[4] == case and row[5] == "sw"]
+        out.append(f"| {label} | {_rng([row[8] for row in sw])} | {_rng([row[9] for row in sw])} |")
+    return out
+
+
 def write(record_id, bundle, git, pins, grid, cells, logs, reports, files,
           commands=None, supersedes=None) -> None:
     verified_decks = check_sources(reports, logs, pins, files)
@@ -235,13 +271,29 @@ def write(record_id, bundle, git, pins, grid, cells, logs, reports, files,
         entry.update(r.mc_stats(draws, p[2]))
         mc.append(entry)
 
+    prediction = json.loads((bundle / "planted-prediction.json").read_bytes())
+    nominal_job = None
+    if "predicted_a" in prediction:
+        names = [name for name, report in reports.items() if fleet_id(report) == prediction["nominal_job_id"]]
+        if len(names) != 1:
+            raise ValueError("cannot identify the nominal job used for the planted prediction")
+        nominal_job = names[0]
     planted = []
     by_point = dict(zip(grid, points))
     for p in r.PLANT_POINTS:
         pid = r.point_id(*p)
         got = r.values(logs["plant-" + pid][0]["log"]).get("i_trip")
         nominal = by_point[p]["static"]
+        if nominal_job:
+            # A later supplement can replace the primary static run. Recover
+            # the calibration that was available ahead of the planted job.
+            sources = [s for s in logs["pt-" + pid] if s["job"] == nominal_job]
+            if len(sources) != 1:
+                raise ValueError(f"{pid}: missing or ambiguous nominal calibration")
+            nominal = r.analyze_point(*p, r.values(sources[0]["log"]))["static"]
         nom, pred = nominal["i_trip_a"], r.planted_prediction(nominal)
+        if nominal_job and (nom, pred) != (prediction["nominal_a"][pid], prediction["predicted_a"][pid]):
+            raise ValueError(f"{pid}: pre-run planted prediction disagrees with the nominal calibration")
         known = got is not None and pred is not None and nom is not None
         planted.append({"point": pid, "nominal_a": nom, "predicted_a": pred, "planted_a": got,
                         "error_frac": got / pred - 1 if known else None,
@@ -297,6 +349,9 @@ def write(record_id, bundle, git, pins, grid, cells, logs, reports, files,
     for script in scripts:
         (processing / script.name).write_bytes(script.read_bytes())
 
+    rows = extrema_rows(grid, logs)
+    write_extrema(bundle / "extrema.csv.gz", rows)
+
     exc = aggregate_excursions(points)
     data = {"record_id": record_id, "written_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(),
             "git": git, "klt": _klt_version(), "environments": envs,
@@ -310,7 +365,7 @@ def write(record_id, bundle, git, pins, grid, cells, logs, reports, files,
 
     records = r.EXPERIMENT / "records"
     records.mkdir(exist_ok=True)
-    summary = render(data, flavors)
+    summary = render(data, flavors, sw_summary(rows))
     pointer = records / f".{record_id}.latest"
     pointer.write_text(record_id + "\n")
     finalize_bundle(bundle)
@@ -353,7 +408,7 @@ def stress_summary(points: list[dict]) -> list[str]:
     return [*out, "", cap]
 
 
-def render(d: dict, flavors: dict) -> str:
+def render(d: dict, flavors: dict, sw: list[str]) -> str:
     rid, pts = d["record_id"], d["points"]
     st = [p["static"] for p in pts]
     trips = [s["i_trip_a"] for s in st]
@@ -383,8 +438,8 @@ def render(d: dict, flavors: dict) -> str:
         "have a result. "
         + " ".join(f"Fleet job `{n}` ended `{e['state']}` with {e['units_passed']} of {e['units']} units passed."
                    for n, e in d["environments"].items())
-        + " Missing values are `null` in `results.json`. A killed unit reports no engine version, which "
-        "shows below as an `unknown` drift; publication checks the units that supplied measurements.",
+        + " Missing values are `null` in `results.json`. Worker versions are checked for every unit "
+        "that supplies measurements. An interrupted unit can have an unknown engine version.",
         *(["", f"**Supersedes**: `{d['supersedes']}` (kept unchanged). This record was written by `merge.py` "
            "from the fleet jobs listed below. The voltage summary gives observed capacitor extrema and "
            "identifies missing stress coverage. Durations from logs that timed excursions against a limit plus "
@@ -411,8 +466,8 @@ def render(d: dict, flavors: dict) -> str:
             "zero and no switch-node capacitance is added, so SW slews faster and rings less than a real node.",
             "- No package, no inductor, no supply impedance; ideal VIN.",
             f"- Assumed external references: trip reference input {r.IREF_A * 1e6:.0f} µA (mirrored 1:10), "
-            f"comparator bias {r.IBIAS_A * 1e6:.0f} µA, both ideal sources with an **assumed** ±"
-            f"{r.IREF_TOL * 100:.0f} % tolerance. Sense-gate rail `SGON` = VIN − min(VIN, 5.0 V), ideal.",
+            f"comparator bias {r.IBIAS_A * 1e6:.0f} µA, both ideal sources. The trip reference input has an "
+            f"**assumed** ±{r.IREF_TOL * 100:.0f} % tolerance. Sense-gate rail `SGON` = VIN − min(VIN, 5.0 V), ideal.",
             "- Comparator output `OC`: VIN/VGND domain, **high = turn the PMOS off**, gated by the on-die blanking.",
             "- The full point deck uses one ngspice run. Static part: 10 mA/µs ramp 0.2 to 2.0 A (max step 50 ns). Then, in the same run: fast ramps from 0.45 A, "
             "two 2 MHz pulses at 0.478 A, constant 1.5 A and 2.0 A pulses (max step 0.2 ns).",
@@ -480,8 +535,8 @@ def render(d: dict, flavors: dict) -> str:
                        f"{_rng([None if x is None else 50e-9 - x for x in delays], 1e9, 2)} | -- | -- |")
     over50 = [x[k]["oc_from_crossing_s"] for x in dyn for k in r.ABOVE
               if (x[k]["oc_from_crossing_s"] or 0) > 50e-9]
-    out += ["", "Pulse rows cross the static trip current **during blanking**, so their delay includes the rest "
-            f"of the blanking time. {len(over50)} pulse results exceed 50 ns before latch and driver"
+    out += ["", "Pulses cross the static trip current during blanking. Their delay runs from that current "
+            f"crossing to the measured `OC` crossing. {len(over50)} pulse results exceed 50 ns before latch and driver"
             + (f" (worst left: {(50e-9 - max(over50)) * 1e9:.2f} ns)" if over50 else "")
             + ". The ramp rows apply only to crossings after blanking. The integrated `OCP` grade stays open."]
     early = sum(any((d[k]["early_oc_v"] or 0) > 0.1 * p["vin"] for k in r.RAMPS) for p, d in dynamic_runs)
@@ -497,21 +552,43 @@ def render(d: dict, flavors: dict) -> str:
             f"max V(OC) {_rng([x['normal']['oc_max_v'] for x in dyn])} V",
             f"- unblanked comparator decision during the rated-load pulses: max V(RAW) "
             f"{_rng([x['normal']['raw_max_v'] for x in dyn])} V (what blanking and the AND gate have to mask)", ""]
-    out += ["| pulse current A | OC asserted / observed runs | OC after HG 50 % ns |", "|---|---|---|"]
+    out += ["Compare the first rising VIN/2 crossings of `OC` and `BLANKOK`. "
+            "A negative OC − BLANKOK time means the output crossed first. Missing crossings leave "
+            "the ordering unresolved. A difference smaller than the "
+            f"{r.PULSE_MAX_STEP_S * 1e9:g} ns maximum step is `timestep_sensitive`: its sign can change with "
+            "the step, so it is counted as neither before nor after. This is a screen, not a per-point "
+            "convergence run. At SS, −40 °C, 3.3 V, a review replay of the archived deck on ngspice 47 "
+            "gave −17 ps at a 200 ps step, −3 ps at 50 ps and +1 ps at 25 and 12.5 ps for both pulses.",
+            "",
+            "| pulse current A | OC asserted / observed runs | before | after | timestep-sensitive | unresolved assertions | OC after HG 50 % ns |",
+            "|---|---|---|---|---|---|---|"]
     for k, amps in r.ABOVE.items():
         rows = [x[k] for x in dyn]
         seen = [x["asserted"] for x in rows if x["asserted"] is not None]
-        out.append(f"| {amps} | {sum(seen)} / {len(seen)} | "
-                   f"{_rng([x['oc_from_hg_s'] for x in rows], 1e9, 1)} |")
-    out += ["", "A pulse current below a point's trip level does not assert `OC`; that is a miss only if the "
-            "trip level is above the pulse current (see the trip table).",
-            "", "## Signed device windows (spec §0.6) and SW", "",
+        order = [x["oc_vs_blank"] for x in rows if x["asserted"]]
+        out.append(f"| {amps} | {sum(seen)} / {len(seen)} | {order.count('before')} | {order.count('after')} | "
+                   f"{order.count('timestep_sensitive')} | {order.count('unresolved')} | {_rng([x['oc_from_hg_s'] for x in rows], 1e9, 1)} |")
+    out += ["", "| corner | T °C | VIN | source job | pulse A | OC crossing ns | BLANKOK crossing ns | OC − BLANKOK ns | "
+            "ordering | delay from trip ns |",
+            "|---|---|---|---|---|---|---|---|---|---|"]
+    for p in pts:
+        for dynamic in (p["dynamic"], *p.get("additional_dynamic", [])):
+            job = dynamic.get("source_job", p["static"]["source_job"])
+            for k, amps in r.ABOVE.items():
+                row = dynamic.get(k, {})
+                asserted = row.get("asserted")
+                ordering = "unobserved" if asserted is None else row["oc_vs_blank"] if asserted else "no OC crossing"
+                out.append(f"| {p['corner']} | {p['temp']:.0f} | {p['vin']} | {job} | {amps} | "
+                           f"{_f(row.get('oc_t_s'), 1e9, 3)} | {_f(row.get('blank_t_s'), 1e9, 3)} | "
+                           f"{_f(row.get('oc_minus_blank_s'), 1e9, 3)} | {ordering} | "
+                           f"{_f(row.get('oc_from_crossing_s'), 1e9, 2)} |")
+    out += ["", "## Signed device windows (spec §0.6) and SW", "",
             f"The requested screens measure VDS, VGS and VBS at the drawn MOS terminals and include switching "
             f"edges. Every observed excursion past the spec limit is listed (worst over points and "
             f"instances within each job), and those within {r.MARGINAL_V * 1000:.0f} mV are flagged `marginal`: observed, but "
             "not convergence-checked. A duration of `--` is unknown: the time past the limit itself was not "
             f"measured. The `+{r.MARGINAL_V * 1000:.0f} mV` column is time past the limit plus that allowance, "
-            "a lower bound only. The frozen netlists use 5 V devices.", "", *stress_summary(pts)]
+            "a lower bound only. The frozen netlists use 5 V devices.", "", *stress_summary(pts), "", *sw]
     over = []
     for e in d["excursions"]:
         if e["pair"] == "sw":
@@ -549,27 +626,33 @@ def render(d: dict, flavors: dict) -> str:
     out += ["", "## Largest contributors to trip current", "",
             f"Mismatch: PDK `*_mm` sections, "
             f"{'/'.join(str(n) for n in sorted({m['requested'] for m in d['mismatch']}))} dies requested per cell, VIN {r.MC_VIN} V. Each die has its own "
-            "draw for every device; the three columns come from the same dies. The committed half bridge gives "
+            "draw for every device. The committed half bridge gives "
             "the main device `m=300` without `mult`, so the draw used a scratch copy with `mult=300` (area of "
             "all units). The DC sweep drives SW and the main drain together. Each die's trip current is "
             "sampled where its RAW output crosses VIN/2. The fixed 0.2 V VSD sample contributes only to "
             "the on-resistance ratio. Legacy draws without a sampled trip current supply no trip statistics. "
             "DC only: no layout gradient, metal resistance or thermal term.", "",
-            "| cell | dies (trip / contributors / requested) | trip mean A | total σ % | sense/main Ron ratio σ % | reference mirror current σ % | "
+            "| cell | dies (trip / contributors / requested) | trip mean A | total σ % | sense/main Ron ratio σ % | "
+            "XSENSE current σ % | "
             "comparator+switch offset mean / σ mV | offset σ % of trip |", "|---|---|---|---|---|---|---|---|"]
     for m in d["mismatch"]:
         out.append(f"| {m['corner']} {m['temp']:.0f} °C | {m['n_trip']} / {m['n']} / {m['requested']} | "
                    f"{_f(m.get('trip_mean_a'))} | {_f(m.get('trip_sigma_frac'), 100, 2)} | "
-                   f"{_f(m.get('ratio_sigma_frac'), 100, 2)} | {_f(m.get('ref_mirror_sigma_frac'), 100, 2)} | "
+                   f"{_f(m.get('ratio_sigma_frac'), 100, 2)} | {_f(m.get('sense_finger_sigma_frac'), 100, 2)} | "
                    f"{_f(m.get('offset_mean_v'), 1e3, 2)} / {_f(m.get('offset_sigma_v'), 1e3, 2)} | "
                    f"{_f(m.get('offset_sigma_frac'), 100, 2)} |")
     if not any("ratio_sigma_frac" in m for m in d["mismatch"]):
         out += ["", "Ratio and offset spread require at least two complete sets of contributor measurements "
                 "in a cell. The static trip table gives the nominal-device sense differential across VIN."]
-    out += ["", f"Reference: **assumed** ±{r.IREF_TOL * 100:.0f} % on the trip reference input moves the trip by "
-            "about the same fraction (trip current follows the sense branch current, 10·IREF plus the comparator "
-            "leg's bias). It is an assumption, not a measurement. Process, temperature and VIN dependence is the "
-            "spread of the completed points in the trip table.",
+    ref_share = 10 * r.IREF_A / (10 * r.IREF_A + 4 * r.IBIAS_A)
+    out += ["", "The XSENSE channel-current sample (`isns` in each draw) includes the XM_RO2 reference "
+            "mirror output and the comparator reference-leg bias. `sense_finger_sigma_frac` gives the "
+            "relative sample deviation of that combined current. The archived draws have no separate XM_RO2 "
+            "probe, so mirror-only variation is unmeasured here.",
+            "", f"The external IREF is held fixed during mismatch draws. At fixed comparator bias, the "
+            f"**assumed** ±{r.IREF_TOL * 100:.0f} % IREF tolerance corresponds to about ±{ref_share * r.IREF_TOL * 100:.1f} % "
+            "of nominal XSENSE current (10·IREF + 4·IBIAS, ideal mirrors). Process, temperature and VIN dependence "
+            "is the spread of the completed points in the trip table.",
             "", "## Planted sense-ratio error", "",
             "Scratch copy of `ocp.spice` with two sense fingers instead of one. Prediction, written to "
             "`planted-prediction.json` before the run: I' = (I − I_os)/2 + I_os, with I_os = (VSD main − VSD "

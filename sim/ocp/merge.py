@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_ocp as r  # noqa: E402
 import ocp_record  # noqa: E402
-from harness.report import INCOMPLETE_MARKER  # noqa: E402
+from harness.report import INCOMPLETE_MARKER, git_provenance, mark_incomplete, reserve_record_id  # noqa: E402
 
 NETLISTS = ("half_bridge.spice", "ocp.spice", "ocp_planted.spice", "half_bridge_mm.spice")
 GRID = [(c, t, v) for c in r.PROCESS for t in r.TEMPS for v in r.VINS]
@@ -38,8 +38,8 @@ def unit_ids() -> dict[str, tuple[str, str]]:
     return ids
 
 
-#: Report names of a first job: ``run_ocp.py`` writes ``all``, ``merge.py`` ``points``.
-FIRST_JOB = ("all", "points")
+#: Each record family is identified by its first physical fleet job.
+FIRST_JOB = ("all", "points", "nominal")
 
 
 def legacy_payload(streams: dict[str, bytes]) -> bytes:
@@ -245,7 +245,7 @@ def published(job_id: str) -> str | None:
 def build(reports: dict, logs: dict, files: dict, planted_prediction: Path,
           commands: list[str], supersedes: str | None) -> str:
     pins = r.toolchain_mod.load_pins(r.SIM_DIR)
-    git = r.git_provenance(r.REPO)
+    git = git_provenance(r.REPO)
     # Another merge may have published a supplement while we were collecting
     # inputs. Serialize the final parent check and publication across writers.
     records = r.EXPERIMENT / "records"
@@ -255,16 +255,16 @@ def build(reports: dict, logs: dict, files: dict, planted_prediction: Path,
         fcntl.flock(fd, fcntl.LOCK_EX)
         first = [rep for name, rep in reports.items() if name in FIRST_JOB]
         if len(first) != 1:
-            raise ValueError("expected one first-job report (points or all)")
+            raise ValueError("expected one first-job report (points, all or nominal)")
         latest = published(ocp_record.fleet_id(first[0]))
         if latest is not None and latest != supersedes:
             raise ValueError(f"newer record {latest} exists for this fleet job; extend it instead")
-        rid, bundle = r.reserve_record_id(r.REPO, r.EXPERIMENT, git=git)
+        rid, bundle = reserve_record_id(r.REPO, r.EXPERIMENT, git=git)
         try:
             shutil.copyfile(planted_prediction, bundle / "planted-prediction.json")
             ocp_record.write(rid, bundle, git, pins, GRID, CELLS, logs, reports, files, commands, supersedes)
         except BaseException as exc:
-            r.mark_incomplete(bundle, f"{type(exc).__name__}: {exc}")
+            mark_incomplete(bundle, f"{type(exc).__name__}: {exc}")
             raise
     finally:
         os.close(fd)

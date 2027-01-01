@@ -1,14 +1,39 @@
 # sim/ocp: current-limit sense and comparator characterization (issue #44)
 
 ```
-python3 sim/ocp/run_ocp.py                  # fleet run, writes records/ and corners/
+python3 sim/ocp/run_ocp.py --workdir /path/to/ocp-jobs   # fleet run and append-only record
 python3 sim/ocp/run_ocp.py --debug tt,27,3.3   # one point, local ngspice, no evidence
 ```
 
 Every graded simulation is a `klt sim` `decks` request on the batch fleet.
-The run is one request: a deck per C-full point (a static 10 mA/µs ramp, then
-fast ramps, rated-load edges and pulses above trip using that trip current),
-mismatch dies in nine cells, and the planted sense-ratio error. Records are append-only; `records/LATEST` names the newest.
+The 60 C-full decks each measure the static 10 mA/µs trip ramp, three fast
+ramps, rated-load edges and two above-trip pulses. A further nine decks
+measure mismatch and three exercise the planted sense-ratio error.
+Records are append-only. `records/LATEST` names the newest.
+
+The runner submits three decks per job, for 24 jobs. The 900 s per-deck
+timeout and 120 s fleet startup allowance give a serial upper bound of
+2820 s per job against the 3600 s ceiling. Each ngspice process runs one
+solver thread. The first job measures the three nominal counterparts of
+the planted cases. Their job ID, measured currents and numerical predictions
+are written to `planted-prediction.json` before the planted job starts.
+The mismatch cells and the other 57 nominal corners do not depend on those
+two jobs and run alongside them, `--max-in-flight` jobs at a time (default 8).
+A failed job does not stop the others; rerunning retries only what is missing.
+Ctrl-C stops new submissions and keeps the workspace locked until active
+workers finish. Receipts from jobs that already launched allow resumption.
+For a definite launch refusal (`batch_no_capacity` or `batch_concurrency_cap`),
+the runner marks the refusal and cancels the job. It moves the receipt to
+`<job>-out.refused-N` after cancellation succeeds. If cancellation fails, the
+next run retries cancellation before submitting a replacement. A launch of
+unknown outcome (`batch_launch_unknown`) stays attachable by its receipt.
+
+Run the command on a worker with the batch provisioner and
+`batch-runner-submit` profile. Use the same workspace and arguments after
+an interruption. The runner checks the saved request and input bytes,
+reattaches to each launched job by its klt receipt, and reads completed
+reports from disk. It verifies each measured deck, include, stream and
+worker toolchain before publishing one record with all contributing job IDs.
 
 The bench is standalone, not the spec §0.4 `OCP` method: it has no settled
 converter, series inductor, inductor peak, latch or driver. A record is a
@@ -19,7 +44,21 @@ characterization and **not an `OCP` grade**.
 The static calibration, transfer, ramp and pulse timing in new point decks
 use the XHS model's channel current, signed positive from VIN to SW. The
 timer starts when that current crosses the same run's static calibration
-and stops when `OC` crosses VIN/2.
+and stops when `OC` crosses VIN/2. A point deck solves the static fixture
+first, retains the measured current and differential, then switches to the
+dynamic fixtures and starts a fresh operating point. The fine transient
+uses a 0.2 ns maximum step.
+
+[Record 20261231-102507-c0880c2](records/20261231-102507-c0880c2.md) replays the
+fleet output of [20261231-093148-8a3cb70](records/20261231-093148-8a3cb70.md)
+with the corrected processing, without new simulation. It has all
+60 points, the nine mismatch cells and the three planted checks, all on
+channel current. Its bundle tabulates every signed terminal and SW extremum
+in `extrema.csv.gz`. For the above-trip pulses, `oc_minus_blank_s` is the signed
+time between the rising VIN/2 crossings of `BLANKOK` and `OC`. Negative values
+mean `OC` crossed first. `oc_t_s` and `blank_t_s` keep the raw times.
+`oc_vs_blank` is `timestep_sensitive` when the difference is smaller than the
+0.2 ns maximum step, and `unresolved` when a crossing is missing.
 
 The 32 measured points in [the reprocessed first fleet job](records/20261231-045122-0246e3d.md)
 used the PMOS **source-terminal current** for both calibration and timing.
@@ -31,9 +70,12 @@ in the table and in each run's `current_probe` field.
 For mismatch draws, SW drives both the comparator input and the main drain.
 The mean and sample deviation use each die's DC channel current (the draw's
 `itrip` in amperes) sampled at its own `RAW` crossing of VIN/2. The 0.2 V
-VSD current sample is used for the on-resistance ratio.
+VSD current sample is used for the on-resistance ratio. The sampled XSENSE
+current (`isns`) supplies the reference mirror and comparator reference-bias
+leg. `sense_finger_sigma_frac` measures their combined current spread. The
+archived draws do not isolate mirror-only spread or vary the external IREF.
 
-## When a job hits the fleet's ceiling
+## Replaying the original single-job run
 
 The combined point deck (ramp, dynamic cases and about 1700 stress
 measurements in one ngspice run) took 12 to 13 minutes per unit on a loaded
@@ -93,7 +135,3 @@ For records with stream boundaries, a truncated passing stdout can also be
 recovered when it is an exact prefix of the completed stdout and stderr matches.
 Legacy logs that combined several runs or padded an interrupted stream
 require the original workspaces to verify the boundaries.
-
-A future full run should
-put the static and dynamic parts in separate units, set `num_threads=1`, and
-split the request with `batch.max_units_per_job`.

@@ -59,16 +59,20 @@ def validate_columns(data: dict[str, list[float]], names: tuple[str, ...]) -> No
         require_finite(n, data[n])
 
 
-def parse_wrdata(text: str, names: tuple[str, ...]) -> dict[str, list[float]]:
+def parse_wrdata(
+    text: str, names: tuple[str, ...], *, headerless_repeated_scale: bool = False
+) -> dict[str, list[float]]:
     """Parse ngspice ``wrdata`` output into ``{name: [floats]}``.
 
     ``names[0]`` is the time column. Accepts the ``set wr_singlescale``
     layout (one time column) and the default one (a time column repeated
     before every vector). A ``wr_vecnames`` header is accepted only before the
-    first data row, and only as a line none of whose tokens is a number. Any
-    other row with a non-numeric or non-finite value, no numeric rows, a
-    ragged row, an unexpected column count or a time column that is not
-    monotonic is a ``ValueError`` naming the line.
+    first data row, and only as a line none of whose tokens is a number.
+    Set ``headerless_repeated_scale`` to require the default ngspice format
+    (no header and a time column before every vector); every time column of a
+    row must then equal the first.
+    Data rows must have a consistent width and finite numeric values.
+    At least two samples in nondecreasing time order are required.
     """
     n = len(names) - 1
     rows: list[list[float]] = []
@@ -84,7 +88,7 @@ def parse_wrdata(text: str, names: tuple[str, ...]) -> dict[str, list[float]]:
             except ValueError:
                 bad.append(p)
         if bad:
-            if not rows and not values:
+            if not headerless_repeated_scale and not rows and not values:
                 continue  # the header
             raise ValueError(f"line {lineno}: non-numeric value {bad[0]!r} in a data row")
         for p, v in zip(parts, values):
@@ -94,14 +98,23 @@ def parse_wrdata(text: str, names: tuple[str, ...]) -> dict[str, list[float]]:
     if len(rows) < 2:
         raise ValueError(f"fewer than 2 numeric rows ({len(rows)}); nothing to measure")
     width = len(rows[0])
-    if width == n + 1:
-        value_cols = range(1, n + 1)
-    elif width == 2 * n:
+    if width == 2 * n:
         value_cols = range(1, 2 * n, 2)
+    elif headerless_repeated_scale:
+        raise ValueError(f"{width} columns, expected {2 * n} (repeated scale)")
+    elif width == n + 1:
+        value_cols = range(1, n + 1)
     else:
         raise ValueError(f"{width} columns, expected {n + 1} (singlescale) or {2 * n}")
     if any(len(r) != width for r in rows):
         raise ValueError("ragged rows")
+    if headerless_repeated_scale:
+        for k, r in enumerate(rows, 1):
+            for name, col in zip(names[1:], value_cols):
+                if r[col - 1] != r[0]:
+                    raise ValueError(
+                        f"data row {k}: {name!r} time {r[col - 1]!r} differs from row time {r[0]!r}"
+                    )
     data = {names[0]: [r[0] for r in rows]}
     for name, col in zip(names[1:], value_cols):
         data[name] = [r[col] for r in rows]
@@ -111,15 +124,17 @@ def parse_wrdata(text: str, names: tuple[str, ...]) -> dict[str, list[float]]:
     return data
 
 
-def read_wrdata(path: str | Path, names: tuple[str, ...]) -> dict[str, list[float]]:
+def read_wrdata(
+    path: str | Path, names: tuple[str, ...], *, headerless_repeated_scale: bool = False
+) -> dict[str, list[float]]:
     """:func:`parse_wrdata` on a file; a read error names the file."""
     path = Path(path)
     try:
         text = path.read_text()
-    except OSError as exc:
+    except (OSError, UnicodeError) as exc:
         raise ValueError(f"{path}: cannot read wrdata ({exc})") from exc
     try:
-        return parse_wrdata(text, names)
+        return parse_wrdata(text, names, headerless_repeated_scale=headerless_repeated_scale)
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc
 

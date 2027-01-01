@@ -10,6 +10,25 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-31
+
+- **PR #68**: sim(ocp): publish the complete current-limit characterization (#44)
+- **PR #67**: Reject out-of-order oscillator samples before measurement
+- **PR #66**: Share SPICE device parameter parsing between buck benches
+- **PR #65**: Share graded point conversion for characterization records
+- **PR #64**: Share PVT subset validation across VIN and VDDC grids
+- **PR #63**: refactor: share klt sim fleet submission across three benches
+- **PR #60**: fix: bound and resume current-limit characterization jobs
+- **PR #50**: Add high-side current-limit sense and comparator (partial characterization, #44)
+- **PR #55**: Revise the VDRV clamp: remove DC overshoot, cut ripple and IQ (#45)
+- **Issue #44** (closed): Complete high-side current-limit characterization
+- **Issue #52** (closed): Reuse the shared wrdata reader for oscillator waveforms
+- **Issue #61** (closed): Share device parameter parsing and MOS override checks across the half bridge and error amplifier
+- **Issue #38** (closed): Share the graded point conversion for power-stage and error-amplifier records
+- **Issue #58** (closed): Use one PVT subset validator for the VIN and VDDC grids
+- **Issue #57** (closed): Share klt fleet submission across the half bridge and amplifier benches
+- **Issue #45** (closed): Revise the gate-drive rail clamp to remove the DC overshoot and cut its ripple
+
 ### 2026-12-30
 
 - **PR #51**: Record the #42 oscillator and PWM ramp characterization across C-full

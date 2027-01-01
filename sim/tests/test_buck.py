@@ -392,6 +392,31 @@ class LimitsTest(unittest.TestCase):
             buck.smoke_limits({"other": {"a": {"max": 1}}})
 
 
+class GradedPointResultsTest(unittest.TestCase):
+    def test_failed_point_keeps_artifacts_and_uses_graded_diagnostics(self):
+        point = buck.build_pvt_grid()[0]
+        base = Path("/experiment")
+        raw = PointResult(
+            point, "failed", measurements={"current": 0.2}, missing=["voltage"],
+            seconds=1.5, deck="run.spice", log="run.log", message="missing voltage",
+            deck_path=base / "corners/run.spice", log_path=base / "corners/run.log",
+        )
+        row = buck._result(point, {"power": None}, {}, {}, status="error", reason="incomplete waveform")
+
+        graded, = buck.graded_point_results([row], [raw])
+
+        self.assertEqual(graded.as_dict(base), {
+            **point.as_dict(), "status": "error", "measurements": {"power": None},
+            "seconds": 1.5, "deck": "corners/run.spice", "log": "corners/run.log",
+            "message": "incomplete waveform",
+        })
+        self.assertIsNot(graded.measurements, row["measurements"])
+        self.assertEqual(raw.status, "failed")
+        self.assertEqual(raw.measurements, {"current": 0.2})
+        self.assertEqual(raw.missing, ["voltage"])
+        self.assertEqual(raw.message, "missing voltage")
+
+
 class ProbeRonTest(unittest.TestCase):
     def test_deembeds_the_shunt_leg(self):
         # 242.06 ohm device || 1 kohm leg = 194.9 ohm seen at the node.
