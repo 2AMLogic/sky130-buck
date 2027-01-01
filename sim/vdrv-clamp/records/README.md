@@ -177,6 +177,64 @@ Point-by-point classification is in the [ramp table](ramps-20261231.csv).
 still charging or just after the step. The `rail-dc` record is the quiescent
 measurement.
 
+## Issue #56 rail readiness: paired 500 µs power-on runs
+
+Collected for issue #56 by issue #59. Both records ran on the batch fleet
+from a clean checkout of commit `3f5742b`, DUT SHA-256 `b573c020…e6` (the
+issue #45 clamp), over the 60 C-full points. The two bundles hold the same
+frozen fragment, and each pair of decks differs only in the `tran` line.
+These observations claim no spec row.
+
+| Experiment | Maximum timestep | Record | Fleet job | Grid | Status |
+|---|---|---|---|---|---|
+| `vin-ready` | 20 ns | [20270101-183242-3f5742b](20270101-183242-3f5742b.md) | `klt-sim-63719074fc5e` (c7i.4xlarge) | 60 of 60 completed | `fail` |
+| `vin-ready-10ns` | 10 ns | [20270101-184848-3f5742b](20270101-184848-3f5742b.md) | `klt-sim-2cd83e06a40b` (m6i.4xlarge) | 60 of 60 completed | `fail` |
+
+The bench is the issue #45 start-up stimulus (`VIN` held at 0 for 0.5 µs,
+then 1 V/µs to its final value) observed to 500 µs, unloaded, with an ideal
+1.20 V `VREF` from t = 0. The threshold is `min(final VIN − 0.10 V, 4.80 V)`
+and times are from transient zero. Each record's Points table gives the
+threshold, the first upward crossing, the crossing that holds through the
+end, and the end rail at every point.
+
+Every point crosses its threshold in both runs and stays above it to
+500 µs. Neither record contains a −1, and the first crossing is the held
+crossing at all 60 points.
+
+| `VIN` | Threshold (V) | Ready, 20 ns (µs) | Ready, 10 ns (µs) | Largest change (ns) | End rail (V) |
+|---|---|---|---|---|---|
+| 3.0 V | 2.90 | 52.516 to 67.686 | 52.516 to 67.685 | 0.42 | 3.000 |
+| 3.3 V | 3.20 | 55.077 to 64.971 | 55.076 to 64.971 | 0.60 | 3.300 |
+| 5.0 V | 4.80 | 138.568 to 160.623 | 138.570 to 160.625 | 2.60 | 4.883 to 4.901 |
+| 5.5 V | 4.80 | 6.243 to 139.227 | 6.243 to 139.230 | 5.80 | 4.883 to 4.900 |
+
+The slowest point is `sf`/27 °C/5.0 V: 160.623 µs at 20 ns and 160.625 µs
+at 10 ns. The largest change between the two runs at any point is 5.8 ns
+(`ss`/125 °C/5.5 V). At `VIN` 5.5 V, `fs` and `ff` at 125 °C are ready at
+6.2 and 6.6 µs, and the other 13 points take 104.7 to 139.2 µs.
+`ReadyRecordTests` in `sim/tests/test_vdrv.py` reproduces this table from
+the two bundles.
+
+Both records read `fail`. Their failing rows (1,765 at 20 ns, 1,787 at
+10 ns) are kept as reported:
+
+- `xm_in2_vgs_max` is +1.2 V at all 60 points: the ideal `VREF` is present
+  while `VIN` is 0.
+- `xm_in1_vgs_max` exceeds 1 µV at the same 32 points in both runs, from
+  0.016 to 1.087 V.
+- Every other failing row, including `ea_out_min_v` at all 60 points, is an
+  excursion about a 0 V bound of at most 4.3e-14 V (20 ns) or 5.1e-14 V
+  (10 ns).
+
+The rail peaks at 4.901 V or less, and no point spends time above 5.0 V or
+5.5 V. The comparison with the `SS` rows and the sequencing decision belong
+to issue #56.
+
+`corners/20270101-175629-3f5742b/` and `corners/20270101-181237-3f5742b/`
+are two earlier `vin-ready` submissions that the fleet refused for capacity
+(`batch_no_capacity`) before any deck ran. They are marked `INCOMPLETE`,
+hold only the frozen inputs and the refusal, and have no record.
+
 ## Issue #45 loop measurement
 
 The large-signal records above are the issue #25 baseline. At each C-full

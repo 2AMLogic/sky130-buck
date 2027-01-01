@@ -823,5 +823,115 @@ class CandidateRecordTests(unittest.TestCase):
         self.assertEqual(len(failed()), 1)
 
 
+class ReadyRecordTests(unittest.TestCase):
+    """The issue #56 readiness pair is complete, matched and as indexed."""
+
+    root = vdrv.EXPERIMENT_DIR
+    runs = (("20270101-183242-3f5742b", "klt-sim-63719074fc5e"),
+            ("20270101-184848-3f5742b", "klt-sim-2cd83e06a40b"))
+
+    @classmethod
+    def setUpClass(cls):
+        cls.points = {p.corner_id for p in vdrv.grid_for("vin-ready")}
+        cls.bundles = [cls.root / "corners" / record for record, _ in cls.runs]
+        cls.manifests = [json.loads((b / "frozen" / "tb.json").read_text()) for b in cls.bundles]
+        # The reader refuses a missing, failed or timed-out unit and an incomplete log.
+        cls.values = [{point: values for point, _, values in
+                       vdrv.read_bundle_logs(bundle, cls.points, manifest["measure"])}
+                      for bundle, manifest in zip(cls.bundles, cls.manifests)]
+        cls.readme = (cls.root / "records" / "README.md").read_text()
+
+    def test_each_bundle_is_complete(self):
+        for (record, job), bundle in zip(self.runs, self.bundles):
+            with self.subTest(record=record):
+                self.assertFalse((bundle / "INCOMPLETE").exists())
+                self.assertEqual({p.name for p in (bundle / "frozen").iterdir()},
+                                 {"tb.json", "vdrv_vin_ready.spice"})
+                report = json.loads((bundle / vdrv.FLEET_REPORT).read_text())
+                self.assertEqual({unit["id"] for unit in report["units"]}, self.points)
+                self.assertEqual(report["environment"]["remote"]["job_id"], job)
+                for suffix in ("spice", "log"):
+                    self.assertEqual({p.stem for p in bundle.glob(f"*.{suffix}")}, self.points)
+                self.assertTrue((self.root / "netlist-snapshots" / f"{record}.spice").is_file())
+                text = (self.root / "records" / f"{record}.md").read_text()
+                self.assertIn("60 of 60 requested points completed", text)
+                self.assertIn(f"klt sim decks job {job} ", text)
+                self.assertIn(f"`{job}`", self.readme)
+
+    def test_the_runs_differ_only_in_the_timestep(self):
+        coarse, fine = self.manifests
+        self.assertEqual({k for k in coarse.keys() | fine.keys() if coarse.get(k) != fine.get(k)},
+                         {"claim"})
+        fragments = [(b / "frozen" / m["netlist"]).read_bytes()
+                     for b, m in zip(self.bundles, self.manifests)]
+        self.assertEqual(*fragments)
+        for point in sorted(self.points):
+            old, new = ((b / f"{point}.spice").read_text().splitlines() for b in self.bundles)
+            self.assertEqual(len(old), len(new), point)
+            changed = [(a.strip(), b.strip()) for a, b in zip(old, new) if a != b]
+            self.assertEqual(changed, [("tran 2e-08 0.0005 0 2e-08", "tran 1e-08 0.0005 0 1e-08")], point)
+
+    def test_every_point_crosses_once_and_holds(self):
+        for values in self.values:
+            for point, row in values.items():
+                self.assertGreater(row["t_first_s"], 0, point)
+                self.assertEqual(row["t_first_s"], row["t_ready_s"], point)
+                self.assertGreater(row["vdrv_final_v"], row["ready_v"], point)
+
+    def test_index_table_reproduces(self):
+        coarse, fine = self.values
+
+        def shift(point):
+            return abs(fine[point]["t_ready_s"] - coarse[point]["t_ready_s"])
+
+        for vin, threshold in ((3.0, 2.9), (3.3, 3.2), (5.0, 4.8), (5.5, 4.8)):
+            points = [p for p in self.points if p.endswith(f"_{vin:.2f}v")]
+            self.assertEqual(len(points), 15)
+            cells = [f"{vin:.1f} V", f"{threshold:.2f}"]
+            for values in self.values:
+                for point in points:
+                    self.assertAlmostEqual(values[point]["ready_v"], threshold, places=9)
+                times = [values[p]["t_ready_s"] * 1e6 for p in points]
+                cells.append(f"{min(times):.3f} to {max(times):.3f}")
+            cells.append(f"{max(map(shift, points)) * 1e9:.2f}")
+            ends = sorted({f"{values[p]['vdrv_final_v']:.3f}" for values in self.values for p in points})
+            cells.append(ends[0] if len(ends) == 1 else f"{ends[0]} to {ends[-1]}")
+            self.assertIn("| " + " | ".join(cells) + " |", self.readme)
+        for values in self.values:
+            self.assertEqual(max(values, key=lambda p: values[p]["t_ready_s"]), "sf_27c_5.00v")
+        self.assertEqual(max(self.points, key=shift), "ss_125c_5.50v")
+        self.assertAlmostEqual(max(map(shift, self.points)), 5.8e-9, delta=5e-11)
+
+    def test_reported_failures_are_as_indexed(self):
+        resolved = []
+        for record, bundle, manifest, values, rows, noise in zip(
+                (r for r, _ in self.runs), self.bundles, self.manifests, self.values,
+                (1765, 1787), ("4.3e-14", "5.1e-14")):
+            self.assertIn("**Status**: fail", (self.root / "records" / f"{record}.md").read_text())
+            fragment = (bundle / "frozen" / manifest["netlist"]).read_text()
+            checks = vdrv.rail_checks() | vdrv.terminal_checks(vdrv.mos_devices(fragment))
+            failing, worst = 0, 0.0
+            for point, row in values.items():
+                self.assertAlmostEqual(row["xm_in2_vgs_max"], 1.2, places=6)
+                self.assertLessEqual(row["vdrv_peak_v"], 4.901)
+                self.assertEqual((row["t_above_5v0_s"], row["t_above_5v5_s"]), (0, 0))
+                for name in manifest["checks"]:
+                    limit = checks[name]
+                    if ("min" in limit and row[name] < limit["min"]) or ("max" in limit and row[name] > limit["max"]):
+                        failing += 1
+                        if not (name in ("xm_in1_vgs_max", "xm_in2_vgs_max") and row[name] > 1e-6):
+                            self.assertEqual(limit.get("min", limit.get("max")), 0, name)
+                            worst = max(worst, abs(row[name]))
+            self.assertEqual(failing, rows)
+            self.assertEqual(f"{worst:.1e}", noise)
+            resolved.append({p: row["xm_in1_vgs_max"] for p, row in values.items()
+                             if row["xm_in1_vgs_max"] > 1e-6})
+        self.assertEqual(resolved[0].keys(), resolved[1].keys())
+        self.assertEqual(len(resolved[0]), 32)
+        for excursions in resolved:
+            self.assertEqual((f"{min(excursions.values()):.3f}", f"{max(excursions.values()):.3f}"),
+                             ("0.016", "1.087"))
+
+
 if __name__ == "__main__":
     unittest.main()
