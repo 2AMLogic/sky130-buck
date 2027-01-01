@@ -11,7 +11,7 @@ is measurement, and `RON`, `VABS` and `DEV` stay proposed.
 |---|---|
 | `half_bridge/half_bridge.sch` | The half bridge: `XHS` (`sky130_fd_pr__pfet_g5v0d10v5`) and `XLS` (`sky130_fd_pr__nfet_g5v0d10v5`), ports `VIN SW HG LG VGND`. |
 | `half_bridge/half_bridge.spice` | The netlist derived from it, as an includable `.subckt` (the artifact every simulation runs). Generated; never edited by hand. |
-| `gate_driver/gate_driver.sch` | Both gate drivers with their level shifters, the dead-time interlock and the high-side low rail (issue #43). Ports `PWM VIN VDRV VDD18 VREF HG LG VSSH VGND`; `gate_driver/gate_driver.spice` is derived from it. |
+| `gate_driver/gate_driver.sch` | Both gate drivers with their level shifters, the dead-time interlock and the high-side low rail (issues #43 and #72). Ports `PWM VIN VDRV VDD18 VREF HG LG VSSH VGND`; `gate_driver/gate_driver.spice` is derived from it. |
 | `vdrv_clamp.sch` | The VDRV clamp (issue #25): the VIN-derived gate-drive rail targeting `VDRV ≤ 5.0 V` over `VIN` 3.0 to 5.5 V. |
 | `vdrv_clamp.sym` | Its hierarchical symbol with supply `VIN`, reference `VREF`, output `VDRV` and die return `VGND`, for the testbenches and later the top level. |
 | `vdrv_clamp.spice` | The netlist `klt netlist` derives from the schematic, committed so a record can pin it. |
@@ -48,59 +48,122 @@ command without `--check` after any schematic change, and commit both.
 
 ## Gate drivers (issue #43): design note
 
-Characterized by [`sim/gatedrive/`](../sim/gatedrive/README.md); measured
-values live in its record. No spec row is claimed.
+Revision #72 drives the [same half bridge](half_bridge/half_bridge.spice)
+as [the original driver](../sim/gatedrive/records/20261229-165932-11dc50a.md).
+The [standalone bench](../sim/gatedrive/README.md) supplies ideal
+`VDRV = min(VIN, 5 V)`, `VDD18 = 1.8 V` and `VREF = 1.2 V`.
+`DT`, `DEV` and `VABS` remain proposed. The VDRV clamp and its startup
+are outside this measurement.
 
-### Signal path
+### Signal path and dead time
 
 ```
- PWM (1.8 V) -> 01v8 inverter -> cross-coupled shifter (0..VDRV)
-     in AND "LS gate is off" (delayed)  -> down-shifter (VSSH..VIN) -> 4-stage buffer -> HG
-    !in AND "HS gate is off" (delayed)  ------------------------------> 3-stage buffer -> LG
-     "LS gate is off": low-threshold inverter on LG
-     "HS gate is off": high-threshold inverter on HG (VSSH..VIN) -> up/down shifter (0..VDRV)
+ PWM (1.8 V) -> complementary inputs -> cross-coupled shifter (0..VDRV)
+     IN_H AND LG_OK -> down-shifter (VSSH..VIN) -> 4-stage buffer -> HG
+     INB  AND HG_OK ----------------------------> 3-stage buffer -> LG
+     LG   -> low-trip inverter -----------------> delay -> LG_OK
+     HG   -> divider -> two VDRV inverters -----> delay -> HG_OK
 ```
 
-- **Dead time** is break-before-make on the sensed gates, so it does not rely
-  on the two paths having matched delays. Each sense output passes through a
-  starved inverter (`L` = 4 um) and a MOS capacitor before it can enable the
-  other switch. Turn-off is not delayed: it goes through the `in` input of the
-  command NAND.
-- **1.8 V boundary.** Only the input inverter uses `*_01v8` devices. Its two
-  outputs drive the gates of 5 V NFETs.
-- **High-side down-shifter.** A PMOS pair from `VIN`, gated by 0..VDRV logic,
-  writes an NMOS latch referred to `VSSH`, so no NMOS in the VSSH domain has
-  its gate below its source in the off state.
-- **`VSSH = VIN - VDRV`.** `VDRV = min(VIN, 5 V)`, so the rail is ground up to
-  5 V and positive only above. A shunt NFET from `VSSH` to ground is driven by
-  a mirrored OTA that compares `a x VIN` with `a x VSSH + (1 - a) x VREF`
-  (`a` about 0.2, `VREF` 1.2 V), targeting `VIN - VSSH` = 4.9 V. Below that
-  `VIN` the amplifier rails high and the shunt holds `VSSH` at ground. The
-  high-side gate charge lands on a 50 um x 50 um x 80 MIM capacitor from `VIN`
-  to `VSSH` (about 400 pF, 0.2 mm² at 2 fF/um²: about 30 % of the 0.65 mm²
-  `AREA` budget, which a later decision has to weigh).
-- **Spurious operating point.** With the poly-resistor model's voltage
-  coefficient, ngspice can converge to a non-physical DC solution (a divider
-  node hundreds of volts negative). Benches set `.nodeset` on `VSSH` and the
-  two divider nodes and check the rail and the reference current.
-- **Sizes are not optimized.** Nothing here meets or claims a spec row.
+Only the input inverter uses 1.8 V devices. PWM and its complement drive
+the gates of 5 V NFETs. Halving the input shifter NFET widths and adding
+`C_A` and `C_B` reduces the kick on the cross-coupled nodes. The PMOS
+pair writing the high-side latch still operates from VIN. `R_DN` across
+the complementary commands gives the gates some headroom at VIN 5.5 V.
+Small MIM capacitors limit feedthrough on the command, latch and stacked
+NAND nodes. On the return path `R_SHT` and `R_SHB` scale HG to about
+0.81 × HG, so the detector can run from VDRV without the second level
+shifter.
 
-### Findings ([record 20261229-165932-11dc50a](../sim/gatedrive/records/20261229-165932-11dc50a.md))
+Each NAND turns its switch off directly on command. It permits turn-on
+only after sensing the opposite gate off. Both delays use a long-channel
+inverter with resistive feedback, a MIM load and a restoring inverter.
+The LS-off and HS-off delay plates are 7 × 6 and 7 × 7 µm respectively.
 
-For a later sizing or decision record to resolve:
+[Replaying the worst baseline overlap](../sim/gatedrive/replays/20261229-165932-11dc50a/sf_125C_5p5V_250mA-p1.txt.gz)
+shows why increasing delay alone would miss the cause. In period 1 at
+sf, 125 °C, 5.5 V, +250 mA, LG was already near zero at 110.2 ns.
+As SW rose from −0.51 to 4.74 V over the next 0.3 ns, LG bounced to
+0.666 V with the pull-down commanded on. This exceeds the 0.564 V
+corner threshold. Coupling through the off switch's gate-drain
+capacitance can turn it back on during commutation.
 
-- **Dead time and overlap.** 113 of 3600 commutation edges are below the 3 ns
-  floor of proposed row `DT` and show gate overlap, at worst 0.158 ns. Dead
-  time spans -0.37 to 16.45 ns.
-- **Edge times.** They vary widely. Some rising-command turn-on edges at
-  `VIN` of 5 V and above take tens of ns
-  ([per corner](../sim/gatedrive/records/20261229-165932-11dc50a.md#both-commutations-by-corner)).
-- **Signed windows.** Several spec §0.6 bounds are exceeded, including
-  `XM_LS_P2` VGS at -5.71 V against -5.5 V and `XM_HGDET_N` VGS at 5.82 V
-  against 5.5 V ([table](../sim/gatedrive/records/20261229-165932-11dc50a.md#signed-device-windows-spec-06)).
-- **Drive rail.** Peak `VIN - HG` reaches 5.44 V at `VIN` 5.5 V, above the
-  5.0 V drive limit, and the late-period screen marks decks there as still
-  varying ([rail](../sim/gatedrive/records/20261229-165932-11dc50a.md#vssh-rail-and-power-gate-drive)).
+The new output stages hold the off gates more firmly. `LD3_N` grows from
+200 to 700 µm total width, `HD4_P` from 1,100 to 3,000 µm. `HD4_N` drops
+from 400 to 200 µm to slow the opposing transition. `R_LGT` in the LS
+pull-up and `R_LGB` from LG to VSSH leave margin below 5 V for the small
+positive kick at the start of turn-off. The latter also feeds VSSH when
+LG is high. These measures increase predriver loading, LS rise time and
+static current.
+
+### High-side turn-on and the VSSH rail
+
+At VIN of 5 V and above the old shunt could take tens of ns to recover
+after the HS gate discharged into VSSH. Once HG reached the rising VSSH
+rail, further gate movement depended on the shunt discharging the rail.
+The measured 90% level depends on the gate voltage 100 ns after the
+command. A long plateau can keep HG above that level even after SW has
+reached VIN.
+
+In the [original slowest transition](../sim/gatedrive/replays/20261229-165932-11dc50a/fs_m40C_5p5V_50mA-p3.txt.gz)
+(fs, −40 °C, 5.5 V, +50 mA, period 3), the rising command was at
+1,100 ns. The following interpolated samples show the plateau and the
+shunt gate VG charging. The command-to-threshold delay was 6.55 ns and
+the 10–90% time was 73.66 ns.
+
+| Event | Time (ns) | HG (V) | VSSH (V) | VG (V) | SW (V) |
+|---|---:|---:|---:|---:|---:|
+| 10% | 1106.479 | 4.989 | 0.559 | 0.196 | −0.579 |
+| HS threshold | 1106.546 | 4.486 | 0.595 | 0.205 | −0.556 |
+| Gate at rail | 1110.000 | 1.091 | 1.091 | 0.333 | 5.493 |
+| Plateau | 1160.000 | 1.089 | 1.089 | 0.962 | 5.493 |
+| 90% | 1180.137 | 0.900 | 0.896 | 1.181 | 5.493 |
+| End of window | 1200.000 | 0.389 | 0.385 | 1.202 | 5.493 |
+
+The revised divider lengths set the unloaded difference near
+`1.2 × 145 / 38 = 4.58 V`. The OTA compares scaled VIN and VSSH
+against VREF. A shorter bias resistor and a 200 µm shunt (formerly
+1,000 µm) improve the available current per unit gate capacitance.
+`C_DAMP` couples a rise of VSSH directly to VG and `R_FB` supplies a
+DC feedback path. This trades regulation accuracy for damping. At low
+VIN the residual positive VSSH can reduce HS overdrive. The testbench
+retains the divider and rail nodesets and rejects nonphysical operating
+points using VSSH and the reference current.
+
+The 80 parallel 50 × 50 µm plates from VIN to VSSH still occupy
+0.20 mm² before routing, about 400 pF at 2 fF/µm². The new 40 × 40 µm
+feedback plate adds 0.0016 mm². These are plate estimates only.
+
+### Revision #72 measurements and remaining limits
+
+The [matched record](../sim/gatedrive/records/20270101-145114-fcb899a.md)
+retains startup and six complete periods in all 300 main decks. Overlap
+fell from 113 to zero edges out of 3,600. All dead times are between
+4.32 and 16.73 ns. On the former worst overlap edge the dead time is
+now 8.83 ns. The separate charge upper bound fell from 8.18 to 0.939 pC
+per edge at its maximum. All 15 interlock-free controls still overlap.
+
+At the [original slowest point](../sim/gatedrive/corners/20270101-145114-fcb899a/wave-matched-hs.txt.gz)
+the 10–90% time fell to 8.77 ns, while command-to-threshold delay rose
+to 9.91 ns. The [new slowest edge](../sim/gatedrive/corners/20270101-145114-fcb899a/wave-worst-hs.txt.gz)
+is 9.77 ns at ff, 27 °C, 5.5 V, +50 mA, period 4. Its HG crossings
+are 5.030 V at 1610.598 ns and 1.270 V at 1620.366 ns.
+All decks pass the repeatability screen over periods 4–6. At VIN 3.3 V
+mean drive power in those periods rises from 1.57–1.91 to 2.60–2.92 mW,
+above the 2 mW allocation in DR-0001 §4.3.
+
+Peak drives are 4.8535 V HS and 4.9884 V LS. The minimum VGS of
+`XM_LS_P2` changed from −5.710 to −5.101 V and the maximum VGS of
+`XM_HGDET_N` from 5.823 to 4.580 V. No nonzero §0.6 terminal bound
+was exceeded. **Signed zero-volt limits still fail in all 300 decks.**
+The HS and LS gates swing past their respective off rails by up to
+308 and 258 mV. NAND stack VBS reaches +38.4 mV. Excluding reverse
+power-switch VDS, the number of violating extrema falls from 36,733 to
+25,333, including 315 below 1 mV in the revision. Reverse VDS occurs
+in 256 HS and 236 LS decks, up from 240 and 200. The stand-in diodes
+cannot qualify this operation. The six finer-step runs still show
+zero overlap, but individual terminal extrema move by up to 23.5 mV.
+Numerical uncertainty remains open under §0.4.
 
 ## Sizing
 

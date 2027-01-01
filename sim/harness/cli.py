@@ -622,6 +622,7 @@ def cmd_gatedrive(args: argparse.Namespace) -> int:
         quick=args.quick,
         plant=args.plant_no_deadtime,
         workdir=args.workdir,
+        resume=args.resume,
         allow_toolchain_drift=args.allow_toolchain_drift,
         capacity_wait_s=args.wait_for_capacity,
         jobs=args.jobs,
@@ -769,6 +770,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_gd.add_argument("--plant-no-deadtime", action="store_true",
                       help="negative control: remove the interlock on a scratch copy; writes no record")
     p_gd.add_argument("--workdir", default="")
+    p_gd.add_argument("--resume", help="reuse verified local-parallel checkpoints from a prior scratch workspace")
     p_gd.add_argument("--wait-for-capacity", type=_int_at_least(0), default=600)
     p_gd.add_argument("--allow-toolchain-drift", action="store_true")
     p_gd.set_defaults(func=cmd_gatedrive)

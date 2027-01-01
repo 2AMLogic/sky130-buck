@@ -1,0 +1,48 @@
+* sky130-buck gate-driver characterization bench (circuit fragment).
+*
+* The committed gate driver (design/gate_driver/gate_driver.spice) driving
+* the committed half bridge (design/half_bridge/half_bridge.spice); both are
+* included ahead of this fragment by harness/gatedrive.py, which also sets
+* the .param values. NOT a spec claim and NOT the converter: no clamp, no
+* controller, no external LC, no package, no extracted routing.
+*
+* Ideal sources: VDRV = min(VIN, 5.0 V), VDD18 = 1.8 V, VREF = 1.2 V (the
+* reference the VSSH regulator takes, as the VDRV clamp does). The driver has
+* its own VIN source (Vvin_drv) so its supply current is separate from the
+* power stage's (Vvin_pwr).
+*
+* Load: Iload is an ideal current sink at SW, the inductor's constant current
+* through a commutation; positive current leaves SW. The half-bridge netlist
+* has zero junction area and so no body diode: Dls (ground to SW) stands in
+* for the LS body diode (positive load, dead time) and Dhs (SW to VIN) for the
+* HS body diode (negative load).
+
+Vvin_drv vin_drv 0 {vin}
+Vvin_pwr vin_pwr 0 {vin}
+Vvdrv vdrv 0 {vdrv}
+Vvdd18 vdd18 0 1.8
+Vvref vref 0 1.2
+Vpwm pwm 0 PULSE(0 1.8 {t_rise_cmd} {t_cmd_edge} {t_cmd_edge} {t_high} {tper})
+
+Xdrv pwm vin_drv vdrv vdd18 vref hg lg vssh 0 gate_driver
+Xbridge vin_pwr sw hg lg 0 half_bridge
+* DC starting point for the VSSH regulator's divider nodes. The poly-resistor
+* model's voltage coefficient admits a spurious operating point (a divider
+* node hundreds of volts negative); the harness rejects a run that lands on it.
+.nodeset v(vssh)=0.5 v(xdrv.v_n)=1.0 v(xdrv.v_p)=1.0
+Iload sw 0 {i_load}
+Dls 0 sw dstand
+Dhs sw vin_pwr dstand
+.model dstand d(is=1e-12 n=1 rs=0.01)
+
+* Threshold probes for the DR-0001 section 3.1 dead-time detector: one
+* finger-group of each power device (the netlist's own W, L, nf; bulk tied to
+* source, so a single probe at VBS = 0 represents every segment), |VDS| =
+* 50 mV, gate swept by Vprobe. Read at |ID| = 100 nA x W/L.
+Vprobe xg 0 0
+Vpls_d pls_d 0 0.05
+Xprobe_ls pls_d xg 0 0 sky130_fd_pr__nfet_g5v0d10v5 L=0.5 W=100 nf=10 m=1
+Vphs_s phs_s 0 3
+Vphs_d phs_d 0 2.95
+Ephs phs_g phs_s xg 0 -1
+Xprobe_hs phs_d phs_g phs_s phs_s sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=100 nf=10 m=1
