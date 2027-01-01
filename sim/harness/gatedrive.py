@@ -23,6 +23,7 @@ section 3.1 / spec section 0.4 dead-time method are applied.
 
 from __future__ import annotations
 
+import bisect
 import datetime as _dt
 import gzip
 import hashlib
@@ -45,6 +46,7 @@ REPO = SIM_DIR.parent
 EXPERIMENT_DIR = SIM_DIR / "gatedrive"
 FRAGMENT = EXPERIMENT_DIR / "testbench" / "gatedrive.spice"
 DRIVER = REPO / "design" / "gate_driver" / "gate_driver.spice"
+BASELINE_ID = "20261229-165932-11dc50a"
 BRIDGE = REPO / "design" / "half_bridge" / "half_bridge.spice"
 
 #: Load currents at SW in amperes (positive: out of the half bridge).
@@ -67,6 +69,7 @@ SETTLING_LIMITS = {"vssh_min_v": 0.010, "vssh_max_v": 0.010, "hs_drive_max_v": 0
 #: DR-0001 section 4.3 gate-drive line, and spec row DT (proposed).
 DR0001_DRIVE_W = 2.0e-3
 DT_MIN_S, DT_MAX_S, DT_Q_MAX_C = 3e-9, 20e-9, 0.25e-9
+DRIVE_MAX_V = 5.0
 #: VSSH regulator capacitor: cap_mim_m3_1 50 x 50 um, MF 80.
 CVSSH_AREA_MM2 = 0.2
 
@@ -83,7 +86,8 @@ HS_ID = "@m.xbridge.xhs.msky130_fd_pr__pfet_g5v0d10v5[id]"
 LS_ID = "@m.xbridge.xls.msky130_fd_pr__nfet_g5v0d10v5[id]"
 WAVE = (("pwm", "v(pwm)"), ("hg", "v(hg)"), ("lg", "v(lg)"), ("sw", "v(sw)"), ("vin", "v(vin_pwr)"),
         ("vssh", "v(vssh)"), ("id_hs", HS_ID), ("id_ls", LS_ID), ("i_vin", "i(vvin_drv)"),
-        ("i_vdrv", "i(vvdrv)"), ("i_vdd18", "i(vvdd18)"), ("i_vref", "i(vvref)"))
+        ("i_vdrv", "i(vvdrv)"), ("i_vdd18", "i(vvdd18)"), ("i_vref", "i(vvref)"),
+        ("i_dhs", "@dhs[id]"), ("i_dls", "@dls[id]"), ("vg_shunt", "v(xdrv.vg)"))
 WAVE_NAMES = ("t",) + tuple(n for n, _ in WAVE)
 VTH_NAMES = ("vg", "i_ls", "i_hs")
 NGSPICE_INIT = powerstage.NGSPICE_INIT
@@ -194,10 +198,10 @@ def compose_deck(spec: dict, lib: str, driver_name: str, bridge_name: str,
     lines = [f"* gatedrive {spec['id']}", f'.lib "{lib}" {spec["corner"]}', f".temp {spec['temp']:g}",
              ".param " + " ".join(f"{k}={v!r}" for k, v in params.items()),
              f'.include "{bridge_name}"', f'.include "{driver_name}"', FRAGMENT.read_text().rstrip(),
-             ".options method=gear", f".save all {HS_ID} {LS_ID}", ".control", "set wr_singlescale",
+             ".options method=gear", f".save all {HS_ID} {LS_ID} @dhs[id] @dls[id]", ".control", "set wr_singlescale",
              "dc Vprobe 0 2.5 0.005", "wrdata vth.txt i(vpls_d) i(vphs_d)",
              f"tran {spec['tstep']!r} {TSTOP!r} 0 {spec['tstep']!r}",
-             "wrdata wave.txt " + " ".join(v for _, v in WAVE), "set numdgt=15"]
+             "set numdgt=15", "wrdata wave.txt " + " ".join(v for _, v in WAVE)]
     volt = lambda node: "0" if node == "0" else f"v({node})"
     for i, d in enumerate(devices):
         for pair in ("vds", "vgs", "vbs"):
@@ -256,16 +260,15 @@ def _slice(t, y, t0, t1):
     return tt, yy
 
 
-def edge_time(t: list[float], y: list[float]) -> float | None:
-    """10-90 % time of the single transition in ``(t, y)``, between the values
-    at the window ends."""
+def edge_crossings(t: list[float], y: list[float]) -> tuple[float | None, float | None]:
+    """Absolute 10% and 90% crossing times relative to the window-end levels."""
     a, b = y[0], y[-1]
     if abs(b - a) < 0.5:
-        return None
+        return None, None
     rising = b > a
     first = _first(buckmeas.crossings(t, y, a + 0.1 * (b - a), rising))
     last = _first(buckmeas.crossings(t, y, a + 0.9 * (b - a), rising))
-    return None if first is None or last is None else last - first
+    return first, last
 
 
 def commutation(data: dict, vth: dict, cmd: float, turn_on: str) -> dict:
@@ -291,8 +294,10 @@ def commutation(data: dict, vth: dict, cmd: float, turn_on: str) -> dict:
         "valid": valid,
     }
     out["dead_s"] = None if not (t_off and t_on) else t_on[0] - t_off[-1]
-    out["edge_on_s"] = edge_time(*_slice(t, data["hg" if turn_on == "hs" else "lg"], t0, t1))
-    out["edge_off_s"] = edge_time(*_slice(t, data["hg" if off == "hs" else "lg"], t0, t1))
+    for name, side in (("on", turn_on), ("off", off)):
+        first, last = edge_crossings(*_slice(t, data["hg" if side == "hs" else "lg"], t0, t1))
+        out[f"edge_{name}_10_s"], out[f"edge_{name}_90_s"] = first, last
+        out[f"edge_{name}_s"] = None if first is None or last is None else last - first
     return out
 
 
@@ -315,6 +320,61 @@ def signed_windows(measures: dict, devices: list[dict]) -> tuple[dict, list[dict
                     excursions.append({"device": d["name"], "model": d["model"], "pair": pair, "bound": bound,
                                        "value_v": value, "at_s": when, "limit_v": limit, "excess_v": excess})
     return extrema, excursions
+
+
+def drive_excursions(extrema: dict) -> list[dict]:
+    """Compare the power devices' signed gate extrema to the tighter drive limit."""
+    excursions = []
+    for device, bound, sign in (("XHS", "min", -1), ("XLS", "max", 1)):
+        gate = extrema[device]["vgs"]
+        peak = sign * gate[f"{bound}_v"]
+        if peak > DRIVE_MAX_V:
+            excursions.append({"device": device, "pair": "vsg" if sign < 0 else "vgs",
+                               "bound": "max", "value_v": peak, "at_s": gate[f"{bound}_at_s"],
+                               "limit_v": DRIVE_MAX_V, "excess_v": peak - DRIVE_MAX_V})
+    return excursions
+
+
+def is_reverse_vds(x: dict) -> bool:
+    return x["device"] in ("XHS", "XLS") and x["pair"] == "vds" and x["limit_v"] == 0
+
+
+def reverse_intervals(data: dict, vth: dict, side: str) -> list[dict]:
+    """Power-switch VDS reversals, including those while the channel is off.
+
+    Interpolate the zero crossings. Record the gate and both current paths
+    at the peak, using the bench diode in place of the absent junction.
+    """
+    t = data["t"]
+    hs = side == "hs"
+    reverse = ([sw - v for sw, v in zip(data["sw"], data["vin"])] if hs
+               else [-sw for sw in data["sw"]])
+    channel, diode = data[f"id_{side}"], data[f"i_d{side}"]
+
+    def crossing(k):
+        return buckmeas.lerp_crossing(t[k - 1], t[k], reverse[k - 1], reverse[k], 0.0)
+
+    intervals = []
+    k = 0
+    while k < len(t):
+        if reverse[k] <= 0:
+            k += 1
+            continue
+        start = crossing(k) if k else t[0]
+        peak = k
+        while k < len(t) and reverse[k] > 0:
+            if reverse[k] > reverse[peak]:
+                peak = k
+            k += 1
+        stop = crossing(k) if k < len(t) else t[-1]
+        drive = data["vin"][peak] - data["hg"][peak] if hs else data["lg"][peak]
+        intervals.append({
+            "start_s": start, "duration_s": stop - start, "peak_at_s": t[peak],
+            "peak_vds_v": reverse[peak] if hs else -reverse[peak],
+            "gate_drive_at_peak_v": drive, "gate_on_at_peak": drive > vth[side],
+            "channel_abs_at_peak_a": abs(channel[peak]), "standin_diode_at_peak_a": diode[peak],
+        })
+    return intervals
 
 
 def measure_period(data: dict, vth: dict, vin: float, load: float, index: int) -> dict:
@@ -346,6 +406,8 @@ def measure_period(data: dict, vth: dict, vin: float, load: float, index: int) -
     for edge in ("rise", "fall"):
         if not res[edge]["valid"]:
             failures.append(f"invalid PWM {edge} commutation")
+        elif res[edge]["edge_on_s"] is None or res[edge]["edge_off_s"] is None:
+            failures.append(f"missing PWM {edge} transition time")
     for name in ("vssh", "sw", "hg", "lg"):
         res[f"{name}_min_v"], res[f"{name}_max_v"] = min(data[name]), max(data[name])
     res["hs_drive_max_v"] = max(v - g for v, g in zip(data["vin"], data["hg"]))
@@ -398,11 +460,16 @@ def analyze(spec: dict, vth_data: dict, data: dict, measures: dict, devices: lis
     if not failures and (full_trace["vssh_min_v"] <= -0.2 or full_trace["vssh_max_v"] >= spec["vin"]):
         failures.append("nonphysical VSSH during startup or after the last complete period")
     extrema, excursions = signed_windows(measures, devices)
+    for x in excursions:
+        x["reverse_vds"] = is_reverse_vds(x)
+    reverse = {"XHS": reverse_intervals(data, vth, "hs"), "XLS": reverse_intervals(data, vth, "ls")}
     res = {**spec, **periods[-1], "vth_hs_v": vth["hs"], "vth_ls_v": vth["ls"],
            "periods": periods, "full_trace": full_trace, "startup": trace_extrema(dict(zip(startup_names, startup))),
            "settling_spreads": spreads, "varying": varying,
            "integrity_failures": failures, "integrity_ok": not failures,
-           "device_extrema": extrema, "excursions": excursions}
+           "device_extrema": extrema, "excursions": excursions,
+           "drive_excursions": drive_excursions(extrema) if devices else [],
+           "reverse_intervals": reverse}
     return res
 
 
@@ -422,15 +489,19 @@ def _read(outdir: Path, log: str, spec: dict, devices: list[dict]) -> dict:
     return analyze(spec, vth_data, data, measures, devices)
 
 
-def _excerpt(path: Path, dest: Path) -> None:
-    """Both commutation windows in the first and last periods at the saved step."""
+def _excerpt(path: Path, dest: Path, commands: tuple[float, ...]) -> None:
+    """Keep the samples bracketing both endpoints used to define each swing."""
     data = buckmeas.read_wrdata(path, WAVE_NAMES)
-    commands = (CMD_RISE, CMD_FALL, CMD_RISE + (PERIODS - 1) * TPER, CMD_FALL + (PERIODS - 1) * TPER)
+    t = data["t"]
     with gzip.open(dest, "wt") as fh:
         fh.write(" ".join(WAVE_NAMES) + "\n")
-        for k, t in enumerate(data["t"]):
-            if any(c - EDGE_PRE <= t <= c + EDGE_POST for c in commands):
-                fh.write(" ".join(f"{data[n][k]:.8e}" for n in WAVE_NAMES) + "\n")
+        for cmd in commands:
+            start = bisect.bisect_right(t, cmd - EDGE_PRE) - 1
+            end = bisect.bisect_left(t, cmd + EDGE_POST)
+            if start < 0 or end >= len(t):
+                raise BenchError(f"missing samples around command at {cmd:g} s")
+            for k in range(start, end + 1):
+                fh.write(" ".join(f"{data[n][k]:.15e}" for n in WAVE_NAMES) + "\n")
 
 
 def _inputs(deck_dir: Path) -> None:
@@ -618,8 +689,9 @@ def publish_record(workspace: Path, specs, raw, results, meta: dict, started: _d
     record_id, bundle = reserve_record_id(REPO, EXPERIMENT_DIR, started, meta["git"])
     record = EXPERIMENT_DIR / "records" / f"{record_id}.md"
     try:
-        content = render(dict(meta, record_id=record_id), results)
-        write_bundle(bundle, workspace, specs, raw, results)
+        baseline = matched_baseline(results)
+        content = render(dict(meta, record_id=record_id), results, baseline)
+        write_bundle(bundle, workspace, specs, raw, results, baseline)
         record.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=record.parent) as stage:
             staged_record = Path(stage) / record.name
@@ -636,7 +708,32 @@ def publish_record(workspace: Path, specs, raw, results, meta: dict, started: _d
     return record
 
 
-def write_bundle(bundle: Path, workspace: Path, specs, raw, results) -> None:
+def matched_baseline(results: list[dict]) -> list[dict]:
+    """Compare only identical fixtures and complete matched runs."""
+    if not results:
+        raise BenchError("a characterization needs the main deck grid")
+    base = EXPERIMENT_DIR / "corners" / BASELINE_ID
+    if any((base / path.name).read_bytes() != path.read_bytes() for path in (BRIDGE, FRAGMENT)):
+        raise BenchError("bridge or stimulus differs from the comparison record")
+    with gzip.open(base / "results.json.gz", "rt") as fh:
+        rows = json.load(fh)
+
+    def keys(points):
+        return sorted((r["id"], r["tag"], r["corner"], r["temp"], r["vin"], r["load"], r["tstep"],
+                       tuple(p["number"] for p in r["periods"])) for r in points)
+
+    if keys(rows) != keys(results):
+        raise BenchError("deck grid or periods differ from the comparison record")
+    return [r for r in rows if not r["tag"]]
+
+
+def worst_hs(rows: list[dict]) -> tuple[str, dict]:
+    """Slowest measured turn-on in the main grid, including interior periods."""
+    candidates = ((r["id"], p) for r in rows if not r["tag"] for p in r["periods"])
+    return max(candidates, key=lambda item: item[1]["rise"]["edge_on_s"])
+
+
+def write_bundle(bundle: Path, workspace: Path, specs, raw, results, baseline) -> None:
     for name in ("gate_driver.spice", "half_bridge.spice", "gate_driver_nodt.spice"):
         shutil.copyfile(workspace / "decks" / name, bundle / name)
     shutil.copyfile(FRAGMENT, bundle / "gatedrive.spice")
@@ -651,11 +748,15 @@ def write_bundle(bundle: Path, workspace: Path, specs, raw, results) -> None:
     if first in raw:
         with gzip.open(bundle / f"{first}.log.gz", "wt") as fh:
             fh.write(raw[first][1])
+    commands = tuple(cmd + i * TPER for i in (0, PERIODS - 1) for cmd in (CMD_RISE, CMD_FALL))
     for c, t, v in (("tt", 27.0, 3.3), ("ss", 125.0, 3.0), ("ff", -40.0, 5.5)):
         for load in (-0.25, 0.25):
             key = deck_id(c, t, v, load)
-            if key in raw:
-                _excerpt(raw[key][0] / "wave.txt", bundle / f"wave-{key}.txt.gz")
+            _excerpt(raw[key][0] / "wave.txt", bundle / f"wave-{key}.txt.gz", commands)
+    for label, rows in (("worst", results), ("matched", baseline)):
+        key, period = worst_hs(rows)
+        cmd = CMD_RISE + (period["number"] - 1) * TPER
+        _excerpt(raw[key][0] / "wave.txt", bundle / f"wave-{label}-hs.txt.gz", (cmd,))
 
 
 # ----------------------------------------------------------------- report ---
@@ -686,7 +787,65 @@ def format_point(r: dict) -> str:
             f"repeatable={not r['varying']} integrity={r['integrity_ok']}")
 
 
-def render(meta: dict, results: list[dict]) -> str:
+def comparison(record_id: str, main: list[dict], baseline: list[dict]) -> list[str]:
+    """Matched first-six-period timing and whole-transient voltage comparisons."""
+    md = ["## Change from the original driver", "",
+          f"[Baseline {BASELINE_ID}]({BASELINE_ID}.md) and this run use the same bridge, bench fragment, "
+          "deck grid, period numbers and step sizes. The following comparisons exclude controls and refinements.",
+          "", "| Run | PWM | Dead time (ns) | Outside 3–20 ns | Overlaps | Max overlap (ns) | "
+          "Max Q upper bound (pC) | Above 250 pC |", "|---|---|---|---|---|---|---|---|"]
+    runs = (("Baseline", baseline), ("Revised", main))
+    for name, points in runs:
+        for direction in ("rise", "fall"):
+            edges = [p[direction] for r in points for p in r["periods"]]
+            dead = [e["dead_s"] for e in edges]
+            overlap = [e["overlap_s"] for e in edges]
+            charge = [e["q_hi_c"] for e in edges]
+            md.append(f"| {name} | {direction} | {_span(dead)} | "
+                      f"{sum(not DT_MIN_S <= x <= DT_MAX_S for x in dead)} | {sum(x > 0 for x in overlap)} | "
+                      f"{max(overlap)*1e9:.4g} | {max(charge)*1e12:.4g} | {sum(x > DT_Q_MAX_C for x in charge)} |")
+    misses = [(r["id"], p["number"], direction, p[direction]) for r in main for p in r["periods"]
+              for direction in ("rise", "fall") if not DT_MIN_S <= p[direction]["dead_s"] <= DT_MAX_S
+              or p[direction]["overlap_s"] or p[direction]["q_hi_c"] > DT_Q_MAX_C]
+    if misses:
+        md += ["", "| Revised deck | Period | PWM | Dead (ns) | Overlap (ns) | Q upper bound (pC) |",
+               "|---|---|---|---|---|---|"]
+        for key, n, direction, e in misses:
+            md.append(f"| {key} | {n} | {direction} | {e['dead_s']*1e9:.9g} | "
+                      f"{e['overlap_s']*1e9:.9g} | {e['q_hi_c']*1e12:.9g} |")
+    md += ["", "Voltage counts below are one extremum per deck, device, pair and violated bound. "
+           "Reverse VDS is separated from the other signed excursions. Peak gate drive uses the power "
+           "devices’ full-transient VGS extrema with the HS sign reversed.", "",
+           "| Run | HS peak (V) | LS peak (V) | Decks >5 V HS / LS | Reverse VDS | Other VGS / VDS / VBS | "
+           "Worst other excess (V) | Varying decks |", "|---|---|---|---|---|---|---|---|"]
+    for name, points in runs:
+        hs = [-r["device_extrema"]["XHS"]["vgs"]["min_v"] for r in points]
+        ls = [r["device_extrema"]["XLS"]["vgs"]["max_v"] for r in points]
+        all_exc = [x for r in points for x in r["excursions"]]
+        other = [x for x in all_exc if not is_reverse_vds(x)]
+        counts = " / ".join(str(sum(x["pair"] == key for x in other)) for key in ("vgs", "vds", "vbs"))
+        md.append(f"| {name} | {max(hs):.7f} | {max(ls):.7f} | {sum(x > DRIVE_MAX_V for x in hs)} / "
+                  f"{sum(x > DRIVE_MAX_V for x in ls)} | {len(all_exc)-len(other)} | {counts} | "
+                  f"{max((x['excess_v'] for x in other), default=0):.7f} | {sum(bool(r['varying']) for r in points)} |")
+    md += ["", "### High-side turn-on", "",
+           "The threshold delay is measured from the rising command. The 10% and 90% levels refer to the "
+           "HG swing between command −5 and +100 ns. Crossing times are absolute. Both linked traces show "
+           "the revised circuit, with the samples bracketing the window endpoints.", "",
+           "| Case | Deck | Period | Delay (ns) | 10–90% (ns) | 10% at (ns) | 90% at (ns) |",
+           "|---|---|---|---|---|---|---|"]
+    old_key, old = worst_hs(baseline)
+    matched = next(p for r in main if r["id"] == old_key for p in r["periods"] if p["number"] == old["number"])
+    md.append(f"| Baseline maximum | {old_key} | {old['number']} | {_ns(old['rise']['t_on_s'])} | "
+              f"{_ns(old['rise']['edge_on_s'])} | — | — |")
+    for label, key, p in (("matched", old_key, matched), ("worst", *worst_hs(main))):
+        e = p["rise"]
+        md.append(f"| [Revised {label}](../corners/{record_id}/wave-{label}-hs.txt.gz) | {key} | "
+                  f"{p['number']} | {_ns(e['t_on_s'])} | {_ns(e['edge_on_s'])} | "
+                  f"{e['edge_on_10_s']*1e9:.6f} | {e['edge_on_90_s']*1e9:.6f} |")
+    return md
+
+
+def render(meta: dict, results: list[dict], baseline: list[dict]) -> str:
     """Report the complete grid, both commutations, and the late-period screen."""
     main = [r for r in results if not r["tag"]]
     if not main:
@@ -719,6 +878,7 @@ def render(meta: dict, results: list[dict]) -> str:
           "The half-bridge power FETs have zero junction area. The fixture omits routing, package and external LC.", "",
           "## Dead-time measurement method", ""]
     md += [f"- **{status.capitalize()}** {description}" for status, description in METHOD]
+    md += [""] + comparison(meta["record_id"], main, baseline)
     dead = [edge["dead_s"] for edge in edges if edge["dead_s"] is not None]
     overlap = [edge["overlap_s"] for edge in edges]
     charge = [edge["q_hi_c"] for edge in edges]
@@ -750,7 +910,7 @@ def render(meta: dict, results: list[dict]) -> str:
 
     md += ["## VSSH rail and power-gate drive", "",
            f"The VIN-to-VSSH MIM capacitor is 400 pF nominal and about {CVSSH_AREA_MM2:g} mm² at 2 fF/µm². "
-           "The regulator targets VIN − VSSH = 4.9 V and shunts VSSH close to ground below that VIN.", "",
+           "The divider nominally sets VIN − VSSH near 4.58 V before loading and local feedback.", "",
            "| VIN (V) | VSSH startup range (V) | VSSH full-trace range (V) | Peak VIN − HG, startup / full (V) | "
            "Decks reaching above 5.0 V, HS / LS |",
            "|---|---|---|---|---|"]
@@ -783,12 +943,30 @@ def render(meta: dict, results: list[dict]) -> str:
                   f"{_span([r['p_drive_w'] + (v - vdrv_at(v)) * r['i_vdrv_a'] for r in tail], 1e3)} | "
                   f"{sum(bool(r['varying']) for r in decks)} |")
     md += ["", f"Varying decks: {sum(bool(r['varying']) for r in main)}/{len(main)}.", "",
+           "Maximum final-three-period spreads across the grid in mV (power in mW)", "",
+           *[f"- `{key}` {max(r['settling_spreads'][key] for r in main)*1e3:.6g} (limit {limit*1e3:g})"
+             for key, limit in SETTLING_LIMITS.items()], "",
            "## Signed device windows (spec §0.6)", "",
            "The bundle contains the minimum, maximum and times of VDS, VGS and VBS for every MOS device "
            "over each complete transient, including startup. Tied pairs are zero by construction. All measured "
            "excursions are retained. Numerical uncertainty is unbounded here because the §0.4 convergence "
            "procedure was not run. In particular, small measured excursions remain unresolved as physical violations. "
            "The step-sensitivity table gives the observed change at the six refined points.", ""]
+    md += ["The per-deck `excursions` in `results.json.gz` flag reverse VDS separately. "
+           "`drive_excursions` compares HS VSG and LS VGS with 5 V. Each entry includes the limit, "
+           "value and time. In `reverse_intervals` each contiguous VDS reversal has a start, duration "
+           "and peak with gate state, channel current magnitude and signed stand-in diode current. "
+           "The diode models cannot qualify the switches for reverse operation.", "",
+           "| Reverse VDS | Decks | Intervals | Longest (ns) | Peak signed VDS (V) |",
+           "|---|---|---|---|---|"]
+    for device in ("XHS", "XLS"):
+        events = [r["reverse_intervals"][device] for r in main]
+        flat = [event for group in events for event in group]
+        if flat:
+            md.append(f"| {device} | {sum(bool(group) for group in events)} | {len(flat)} | "
+                      f"{max(e['duration_s'] for e in flat)*1e9:.6g} | "
+                      f"{max((e['peak_vds_v'] for e in flat), key=abs):.8g} |")
+    md += ["", "The table below includes the reverse VDS extrema as well as every other affected pair.", ""]
     worst: dict = {}
     for r in main:
         for x in r["excursions"]:
