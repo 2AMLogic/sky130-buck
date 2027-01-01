@@ -24,6 +24,7 @@ append-only record) is used from the core as is; this module adds:
                                ``rail-pulse`` (both gate charges at 2 MHz),
                                ``rail-pulse-ls`` (the LS charge alone),
                                ``vin-startup`` (0 -> VIN at 1 V/us),
+                               ``vin-ready`` (unloaded rail start-up time),
                                ``vin-step`` (3.0 -> 5.5 V at 1 V/us)
     run_experiment()           one experiment over its declared grid, with
                                the block's absolute VIN axis as the matrix
@@ -119,6 +120,9 @@ RAMP_STEP_S = 0.5e-9
 #: The companion ramp runs: the same benches at twice the step, so each
 #: threshold comparison has a numerical interval (:func:`crossing_state`).
 RAMP_COARSE_STEP_S = 1e-9
+#: No-load rail readiness before the first switching pulse (issue #56).
+READY_STOP_S = 500e-6
+READY_STEP_S = 20e-9
 #: The line-step bench runs at the step's destination only: the VIN axis is
 #: not an axis of that experiment.
 STEP_VIN_V = STEP_TO_V
@@ -559,14 +563,32 @@ def _dc_experiment() -> Testbench:
     )
 
 
+def _ready_times(lines: _Lines) -> None:
+    """First rise and sustained readiness can differ if the rail dips again."""
+    lines.let("headroom", "v(vdrv) - ready_v")
+    lines.let("vdrv_final_v", "v(vdrv)[length(time)-1]")
+    # Guard WHEN so a rail that never gets there still produces a record.
+    lines.let("t_first_s", "-1")
+    lines.let("t_ready_s", "-1")
+    lines.add([
+        "if vecmax(headroom) > 0",
+        "meas tran t_first_s WHEN headroom=0 RISE=1",
+        "end",
+        "if vdrv_final_v > ready_v",
+        "meas tran t_ready_s WHEN headroom=0 RISE=LAST",
+        "end",
+    ], {key: key for key in ("ready_v", "t_first_s", "t_ready_s", "vdrv_final_v")})
+
+
 def _ramp_experiment(mode: str, step: float = RAMP_STEP_S) -> Testbench:
     """VIN start-up (0 -> VIN at 1 V/us) or the line step (3.0 -> 5.5 V at
     1 V/us). Peak rail and the time above 5.0 V and above 5.5 V over the whole
     run; every device terminal over the whole run."""
     devices = mos_devices()
-    if mode == "startup":
+    if mode in ("startup", "ready"):
         t_ramp0 = STARTUP_DELAY_S
-        t_end = STARTUP_DELAY_S + STEP_TO_V / VSLEW_V_PER_S + RAMP_TAIL_S
+        t_end = (READY_STOP_S if mode == "ready"
+                 else STARTUP_DELAY_S + STEP_TO_V / VSLEW_V_PER_S + RAMP_TAIL_S)
         pwl = f"Vvin vin 0 pwl(0 0 {STARTUP_DELAY_S:g} 0 {{t_ramp0 + vdd_val/vslew}} {{vdd_val}} {t_end:g} {{vdd_val}})"
         params = {"vslew": VSLEW_V_PER_S, "t_ramp0": STARTUP_DELAY_S}
         claim = (
@@ -579,6 +601,17 @@ def _ramp_experiment(mode: str, step: float = RAMP_STEP_S) -> Testbench:
         )
         name, desc = "vdrv-clamp-vin-startup", "VDRV clamp: VIN start-up ramp, C-full"
         netlist = "vdrv_vin_startup.spice"
+        if mode == "ready":
+            name, desc = "vdrv-clamp-vin-ready", "VDRV clamp: unloaded rail readiness, C-full"
+            netlist = "vdrv_vin_ready.spice"
+            claim = (
+                "No-load VDRV with ideal 1.20 V VREF from t=0. Times in seconds from "
+                f"transient t=0; VIN begins its 1 V/us ramp at {STARTUP_DELAY_S * 1e6:g} us. "
+                "Ready threshold = min(final VIN - 0.10 V, 4.80 V). t_first_s is the first "
+                "rising crossing; t_ready_s is the last rising crossing if the rail stays "
+                f"above threshold through {t_end * 1e6:g} us. -1 means no such crossing "
+                "in the observation window. No UVLO, EN, gate load or VOUT is modeled."
+            )
     else:
         t_ramp0 = STEP_START_S
         t_end = STEP_START_S + (STEP_TO_V - STEP_FROM_V) / VSLEW_V_PER_S + RAMP_TAIL_S
@@ -616,8 +649,11 @@ def _ramp_experiment(mode: str, step: float = RAMP_STEP_S) -> Testbench:
         lines.add(*terminal_lines(dev, "tran", None, None))
     stimulus = [pwl, *_dut_and_reference(), "B_hsl vhs_lo 0 V = v(vin) - v(vdrv)"]
     checks = _checks_for(lines, devices)
-    if mode == "startup":
+    if mode in ("startup", "ready"):
         del checks["vdrv_min_v"]  # the window starts at VIN = 0: no floor applies
+    if mode == "ready":
+        stimulus.append(".csparam ready_v = {min(vdd_val - 0.10, 4.80)}")
+        _ready_times(lines)
     return _tb(
         directory=TESTBENCH_DIR,
         name=name,
@@ -819,6 +855,8 @@ EXPERIMENTS = {
     "rail-pulse": lambda: _pulse_experiment("both"),
     "rail-pulse-ls": lambda: _pulse_experiment("ls"),
     "vin-startup": lambda: _ramp_experiment("startup"),
+    "vin-ready": lambda: _ramp_experiment("ready", READY_STEP_S),
+    "vin-ready-10ns": lambda: _ramp_experiment("ready", READY_STEP_S / 2),
     "vin-step": lambda: _ramp_experiment("step"),
     "vin-startup-1ns": lambda: _ramp_experiment("startup", RAMP_COARSE_STEP_S),
     "vin-step-1ns": lambda: _ramp_experiment("step", RAMP_COARSE_STEP_S),
@@ -841,6 +879,8 @@ AXIS_VIN = {
     "rail-pulse": buck.VIN_POINTS_V,
     "rail-pulse-ls": (3.0, 5.5),
     "vin-startup": buck.VIN_POINTS_V,
+    "vin-ready": buck.VIN_POINTS_V,
+    "vin-ready-10ns": buck.VIN_POINTS_V,
     "vin-step": (STEP_VIN_V,),
     "vin-startup-1ns": buck.VIN_POINTS_V,
     "vin-step-1ns": (STEP_VIN_V,),
@@ -1170,6 +1210,11 @@ def run_experiment(
         )
         if backend == "batch":
             record["environment"]["pdk"] = worker_pdk
+        if "t_ready_s" in tb.measure:
+            record["point_columns"] = {
+                "Threshold (V)": "ready_v", "First rise (s)": "t_first_s",
+                "Ready through end (s)": "t_ready_s", "End rail (V)": "vdrv_final_v",
+            }
         if tb.point_params:
             record["point_columns"] = {
                 "No-load VDRV (V)": "vdrv_dc_v", "No-load HS low (V)": "vhs_lo_noload_min_v",

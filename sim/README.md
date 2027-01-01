@@ -38,6 +38,8 @@ python3 -m harness.cli selftest <experiment-slug>
 python3 -m harness.cli smoke            # quick PVT subset (4 points, ~15 s)
 python3 -m harness.cli smoke --full     # 5 corners x 3 temperatures x 4 VIN points
 python3 -m harness.cli vdrv loop-ac      # sampled small-signal response at three DC loads
+python3 -m harness.cli vdrv vin-ready --wait-for-capacity 600       # 60 power-on points, 20 ns
+python3 -m harness.cli vdrv vin-ready-10ns --wait-for-capacity 600  # matched refinement
 python3 -m harness.cli vdrv <experiment> # VDRV clamp, experiment-specific VIN grid, batch by default
 python3 -m harness.cli vdrv rail-pulse --backend local --no-write --jobs 4
 python3 -m harness.cli powerstage       # half-bridge characterization, 60 points on the fleet; writes a record
@@ -72,6 +74,17 @@ lists each experiment's VIN points. Full coverage requires all five process
 corners and all three temperatures at each of those voltages. To record a
 smaller grid with `--corners`, supply `--subset-reason` with the reason for
 the reduced coverage.
+
+The two `vin-ready` runs use the issue #45 start-up stimulus and extend the
+observation to 500 µs. The candidate rail threshold before the first
+switching pulse is `min(final VIN − 0.10 V, 4.80 V)`. This leaves
+100 mV below the dropout rail at low VIN and uses the 4.80 V threshold of
+the earlier high-VIN probe. Each record gives the first upward crossing
+and the last upward crossing that holds through the end, both timed from
+transient zero (the VIN ramp starts at 0.5 µs). A value of −1 means the
+corresponding crossing was absent. Compare the two records at the same
+process, temperature and VIN. Converter soft-start timing requires the
+UVLO or EN timing origin and filtered VOUT from the integrated converter.
 
 ## Loop study
 

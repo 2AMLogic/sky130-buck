@@ -1,0 +1,21 @@
+Evidence bundle reserved for record 20270101-181237-3f5742b at 2027-01-01T18:12:37.168332+00:00.
+No finished record has been written for it; the files here are diagnostics only, not evidence.
+2027-01-01T18:23:50.915883+00:00: run aborted: RuntimeError: klt sim exited 1:
+klt-sim-27087de1f25d submitting to s3://<bucket>/jobs/klt-sim-27087de1f25d
+klt sim: waiting for capacity: job klt-sim-27087de1f25d: launch refused [batch_no_capacity] -- batch-fleet-provision.sh launch failed (exit 75): error: 432 vCPU already running + 544 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU held by 3 other launch(es) with unconfirmed admission, counted here (2am#10327) + 416 vCPU held by 13 other waiting launch(es), not counted here (2am#10172) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=1024, and only 0 type(s) fit the -48 vCPU left (floor 2) — the spot quota is shared with ci-spot (batch-fleet.md §vCPU budget) (image profile sim: shared vCPU budget exceeded); attempt 1, 486s of 600s capacity wait left
+klt sim: waiting for capacity: job klt-sim-27087de1f25d: launch refused [batch_no_capacity] -- batch-fleet-provision.sh launch failed (exit 75): error: 352 vCPU already running + 672 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 128 vCPU held by 4 other launch(es) with unconfirmed admission, counted here (2am#10327) + 320 vCPU held by 10 other waiting launch(es), not counted here (2am#10172) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=1024, and only 0 type(s) fit the -128 vCPU left (floor 2) — the spot quota is shared with ci-spot (batch-fleet.md §vCPU budget) (image profile sim: shared vCPU budget exceeded); attempt 2, 362s of 600s capacity wait left
+klt sim: waiting for capacity: job klt-sim-27087de1f25d: launch refused [batch_no_capacity] -- batch-fleet-provision.sh launch failed (exit 75): error: 400 vCPU already running + 640 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 32 vCPU held by 1 other launch(es) with unconfirmed admission, counted here (2am#10327) + 64 vCPU held by 2 other waiting launch(es), not counted here (2am#10172) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=1024, and only 0 type(s) fit the -48 vCPU left (floor 2) — the spot quota is shared with ci-spot (batch-fleet.md §vCPU budget) (image profile sim: shared vCPU budget exceeded); attempt 3, 254s of 600s capacity wait left
+klt sim: waiting for capacity: job klt-sim-27087de1f25d: launch refused [batch_no_capacity] -- batch-fleet-provision.sh launch failed (exit 75): error: 464 vCPU already running + 576 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 32 vCPU held by 1 other launch(es) with unconfirmed admission, counted here (2am#10327) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=1024, and only 0 type(s) fit the -48 vCPU left (floor 2) — the spot quota is shared with ci-spot (batch-fleet.md §vCPU budget) (image profile sim: shared vCPU budget exceeded); attempt 4, 102s of 600s capacity wait left
+klt sim: batch job klt-sim-27087de1f25d: launch refused [batch_no_capacity] -- capacity wait budget of 600s exhausted; batch job klt-sim-27087de1f25d left submitted, not launched and not withdrawn by this client -- as far as it observed the job remains queued (pending) and may still hold a launch reservation; check it with klt sim '<request>' --job-status klt-sim-27087de1f25d; cancel it with klt sim '<request>' --cancel klt-sim-27087de1f25d (replace <request> with the original request file path)
+{
+  "schema_version": 1,
+  "error": {
+    "command": "sim",
+    "message": "batch backend failed: batch-fleet-provision.sh launch failed (exit 75): error: 496 vCPU already running + 544 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=1024, and only 0 type(s) fit the -16 vCPU left (floor 2) \u2014 the spot quota is shared with ci-spot (batch-fleet.md \u00a7vCPU budget) (image profile sim: shared vCPU budget exceeded) (capacity wait budget of 600s exhausted after 5 launch attempt(s))",
+    "code": "batch_no_capacity",
+    "image_profile": "sim",
+    "limit": "shared_vcpu_budget",
+    "pool_error_counts": {}
+  }
+}
+
