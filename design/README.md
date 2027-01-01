@@ -134,6 +134,37 @@ The 80 parallel 50 × 50 µm plates from VIN to VSSH still occupy
 0.20 mm² before routing, about 400 pF at 2 fF/µm². The new 40 × 40 µm
 feedback plate adds 0.0016 mm². These are plate estimates only.
 
+### Revision #72 measurements and remaining limits
+
+The [matched record](../sim/gatedrive/records/20270101-145114-fcb899a.md)
+retains startup and six complete periods in all 300 main decks. Overlap
+fell from 113 to zero edges out of 3,600. All dead times are between
+4.32 and 16.73 ns. On the former worst overlap edge the dead time is
+now 8.83 ns. The separate charge upper bound fell from 8.18 to 0.939 pC
+per edge at its maximum. All 15 interlock-free controls still overlap.
+
+At the [original slowest point](../sim/gatedrive/corners/20270101-145114-fcb899a/wave-matched-hs.txt.gz)
+the 10–90% time fell to 8.77 ns, while command-to-threshold delay rose
+to 9.91 ns. The [new slowest edge](../sim/gatedrive/corners/20270101-145114-fcb899a/wave-worst-hs.txt.gz)
+is 9.77 ns at ff, 27 °C, 5.5 V, +50 mA, period 4. Its HG crossings
+are 5.030 V at 1610.598 ns and 1.270 V at 1620.366 ns.
+All decks pass the repeatability screen over periods 4–6. At VIN 3.3 V
+mean drive power in those periods rises from 1.57–1.91 to 2.60–2.92 mW,
+above the 2 mW allocation in DR-0001 §4.3.
+
+Peak drives are 4.8535 V HS and 4.9884 V LS. The minimum VGS of
+`XM_LS_P2` changed from −5.710 to −5.101 V and the maximum VGS of
+`XM_HGDET_N` from 5.823 to 4.580 V. No nonzero §0.6 terminal bound
+was exceeded. **Signed zero-volt limits still fail in all 300 decks.**
+The HS and LS gates swing past their respective off rails by up to
+308 and 258 mV. NAND stack VBS reaches +38.4 mV. Excluding reverse
+power-switch VDS, the number of violating extrema falls from 36,733 to
+25,333, including 315 below 1 mV in the revision. Reverse VDS occurs
+in 256 HS and 236 LS decks, up from 240 and 200. The stand-in diodes
+cannot qualify this operation. The six finer-step runs still show
+zero overlap, but individual terminal extrema move by up to 23.5 mV.
+Numerical uncertainty remains open under §0.4.
+
 ## Sizing
 
 | Switch | Instance | Finger width | Fingers (`nf`) | Multiplier (`m`) | Total width | `L` |

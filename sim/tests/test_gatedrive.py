@@ -21,6 +21,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -236,6 +237,24 @@ class ExcerptTest(unittest.TestCase):
 
 
 class RunTest(unittest.TestCase):
+    def test_resume_refuses_different_request_before_copying_outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prior = Path(tmp)
+            workspace = prior / "new"
+            workspace.mkdir()
+            (prior / "gatedrive.request.json").write_text('{"backend":"batch"}')
+            pdk = SimpleNamespace(variant="sky130A", model_lib_rel="models.lib", path=prior)
+            with self.assertRaisesRegex(gatedrive.BenchError, "checkpoint request differs"):
+                gatedrive.run_klt(pdk, gatedrive.make_specs(True, False), gatedrive.device_table(),
+                                  workspace, "local-parallel", 600, resume=str(prior))
+            self.assertFalse((workspace / "klt-sim").exists())
+
+    def test_resume_requires_local_parallel_and_pinned_environment(self):
+        for kwargs in ({"backend": "batch"}, {"backend": "local-parallel", "allow_toolchain_drift": True}):
+            with self.subTest(kwargs=kwargs), patch.object(sys, "stderr", io.StringIO()) as stderr:
+                self.assertEqual(gatedrive.run_gatedrive(resume="unused", **kwargs), 2)
+                self.assertIn("--resume", stderr.getvalue())
+
     def test_missing_simulator_is_an_error(self):
         with (patch.object(gatedrive.buck, "resolve_environment", side_effect=gatedrive.buck.SmokeSkip("ngspice")),
               patch.object(sys, "stderr", io.StringIO()) as stderr):
