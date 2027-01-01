@@ -178,6 +178,13 @@ def plant_no_deadtime(text: str) -> str:
     return "\n".join(out) + "\n"
 
 
+def deck_devices(spec: dict, devices: list[dict]) -> list[dict]:
+    """Probe the actual NAND gates in the interlock-free copy as well."""
+    if spec["tag"] == "nodt":
+        return device_table(plant_no_deadtime(DRIVER.read_text()))
+    return devices
+
+
 # ------------------------------------------------------------------- deck ---
 
 def vdrv_at(vin: float) -> float:
@@ -203,7 +210,7 @@ def compose_deck(spec: dict, lib: str, driver_name: str, bridge_name: str,
              f"tran {spec['tstep']!r} {TSTOP!r} 0 {spec['tstep']!r}",
              "set numdgt=15", "wrdata wave.txt " + " ".join(v for _, v in WAVE)]
     volt = lambda node: "0" if node == "0" else f"v({node})"
-    for i, d in enumerate(devices):
+    for i, d in enumerate(deck_devices(spec, devices)):
         for pair in ("vds", "vgs", "vbs"):
             hi, lo = d[pair[1]], d[pair[2]]
             if hi == lo:
@@ -459,7 +466,7 @@ def analyze(spec: dict, vth_data: dict, data: dict, measures: dict, devices: lis
                 for p in periods if p["integrity_failures"]]
     if not failures and (full_trace["vssh_min_v"] <= -0.2 or full_trace["vssh_max_v"] >= spec["vin"]):
         failures.append("nonphysical VSSH during startup or after the last complete period")
-    extrema, excursions = signed_windows(measures, devices)
+    extrema, excursions = signed_windows(measures, deck_devices(spec, devices))
     for x in excursions:
         x["reverse_vds"] = is_reverse_vds(x)
     reverse = {"XHS": reverse_intervals(data, vth, "hs"), "XLS": reverse_intervals(data, vth, "ls")}
@@ -534,7 +541,7 @@ def run_local(pdk, specs, devices, workspace: Path) -> dict[str, tuple[Path, str
 
 
 def run_klt(pdk, specs, devices, workspace: Path, backend: str, capacity_wait_s: int,
-            jobs: int | None = None) -> tuple[dict, dict]:
+            jobs: int | None = None, resume: str | None = None) -> tuple[dict, dict]:
     deck_dir = workspace / "decks"
     deck_dir.mkdir()
     _inputs(deck_dir)
@@ -561,6 +568,18 @@ def run_klt(pdk, specs, devices, workspace: Path, backend: str, capacity_wait_s:
         env["PDK_ROOT"] = str(pdk.path.parent)
         if jobs is not None:
             argv += ["--max-workers", str(jobs)]
+        if resume:
+            # Keep the source workspace intact. klt verifies each checkpoint
+            # against the newly composed deck and includes before reusing it.
+            prior = Path(resume)
+            previous = json.loads((prior / path.name).read_text())
+            if previous != request:
+                raise BenchError("checkpoint request differs from the local deck set or simulator options")
+            for spec in specs:
+                unit = prior / outdir.name / spec["id"]
+                if (unit / "unit.json").is_file():
+                    shutil.copytree(unit, outdir / spec["id"])
+            argv.append("--resume")
     path.write_text(json.dumps(request, indent=2) + "\n")
     proc = subprocess.run(argv, env=env, capture_output=True, text=True, check=False)
     (workspace / "klt-sim.stderr").write_text(proc.stderr)
@@ -588,12 +607,15 @@ def collected_units(outdir: Path, report: dict) -> dict:
 
 
 def run_gatedrive(*, backend: str = "batch", quick: bool = False, plant: bool = False,
-                  workdir: str = "", allow_toolchain_drift: bool = False,
+                  workdir: str = "", resume: str | None = None, allow_toolchain_drift: bool = False,
                   capacity_wait_s: int = 600, jobs: int | None = None, out=None) -> int:
     """Exit 0: every point completed, passed the integrity check and (in a
     record run or ``plant``) the negative control showed overlap. 1 on a
     failed run; 2 if the bench inputs cannot be read; 3 on toolchain drift. A full klt sim run writes a record."""
     out = out if out is not None else sys.stdout
+    if resume and (backend != "local-parallel" or allow_toolchain_drift):
+        print("error: --resume requires local-parallel and the pinned toolchain", file=sys.stderr)
+        return 2
     try:
         devices = device_table()
         bad = voltage_domain_violations(parse_devices(DRIVER.read_text()))
@@ -618,12 +640,13 @@ def run_gatedrive(*, backend: str = "batch", quick: bool = False, plant: bool = 
     parent.mkdir(parents=True, exist_ok=True)
     workspace = Path(tempfile.mkdtemp(prefix="gatedrive-", dir=parent))
     print(f"{len(specs)} deck(s) on backend {backend}; workspace {workspace}", file=out, flush=True)
-    provenance, job = pdk.provenance(), {}
+    provenance, job, resumed = pdk.provenance(), {}, 0
     try:
         if backend == "local":
             raw = run_local(pdk, specs, devices, workspace)
         else:
-            raw, report = run_klt(pdk, specs, devices, workspace, backend, capacity_wait_s, jobs)
+            raw, report = run_klt(pdk, specs, devices, workspace, backend, capacity_wait_s, jobs, resume)
+            resumed = sum(bool(unit.get("resumed")) for unit in report["units"])
             if backend == "batch" and raw:
                 provenance, ngspice, drifts = powerstage.batch_environment(report, toolchain_mod.load_pins(SIM_DIR))
                 if drifts and not allow_toolchain_drift:
@@ -634,7 +657,7 @@ def run_gatedrive(*, backend: str = "batch", quick: bool = False, plant: bool = 
         print(f"error: {exc}\nDiagnostics directory: {workspace}", file=sys.stderr)
         return 1
     meta = {"git": git, "pdk": provenance, "ngspice": ngspice, "backend": backend,
-            "job": job, "started": started.isoformat()}
+            "job": job, "resumed": resumed, "started": started.isoformat()}
     return finish_run(workspace, specs, raw, devices, meta, started, record_it, out)
 
 
@@ -856,6 +879,8 @@ def render(meta: dict, results: list[dict], baseline: list[dict]) -> str:
     execution = f"`{backend}`"
     if backend == "batch":
         execution += f", job `{job.get('job_id')}` on {job.get('instance_type')}"
+    if meta.get("resumed"):
+        execution += f", {meta['resumed']} matching units resumed (listed in `klt-sim-report.json`)"
     md = [f"# Gate-driver characterization {meta['record_id']}", "",
           "Status: characterized. `DT`, `DEV` and `VABS` remain proposed.", "",
           "## Provenance", "",

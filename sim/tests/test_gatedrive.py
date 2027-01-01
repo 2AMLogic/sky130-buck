@@ -11,6 +11,7 @@ Run: python3 -m unittest discover -s sim/tests -t sim/tests
 from __future__ import annotations
 
 import datetime
+import gzip
 import io
 import json
 import os
@@ -57,6 +58,8 @@ class CommutationTest(unittest.TestCase):
         self.assertEqual(r["overlap_s"], 0.0)
         self.assertLess(r["q_hi_c"], 1e-15)
         self.assertAlmostEqual(r["edge_on_s"], 3.2e-9, delta=1e-11)
+        self.assertAlmostEqual(r["edge_on_10_s"], gatedrive.CMD_RISE + 8.4e-9, delta=1e-12)
+        self.assertAlmostEqual(r["edge_on_90_s"], gatedrive.CMD_RISE + 11.6e-9, delta=1e-12)
 
     def test_overlap_is_found_and_carries_charge(self):
         r = gatedrive.commutation(synthetic(-3e-9), self.vth, gatedrive.CMD_RISE, "hs")
@@ -123,6 +126,20 @@ class NetlistTest(unittest.TestCase):
         with self.assertRaises(gatedrive.BenchError):
             gatedrive.plant_no_deadtime(planted)
 
+    def test_control_measures_the_gates_on_the_planted_copy(self):
+        spec = gatedrive.make_specs(False, True)[0]
+        devices = gatedrive.device_table()
+        planted = gatedrive.deck_devices(spec, devices)
+        deck = gatedrive.compose_deck(spec, "lib", "gate_driver_nodt.spice", "bridge", devices)
+        changed = [i for i, d in enumerate(devices) if d["g"] in ("xdrv.hg_ok", "xdrv.lg_ok")]
+        self.assertEqual(len(changed), 4)
+        for i in changed:
+            self.assertEqual(planted[i]["g"], "vdrv")
+            if planted[i]["s"] == "vdrv":
+                self.assertNotIn(f"m_w{i}_vgs", deck)  # tied pair
+            else:
+                self.assertIn(f"let pair_v = v(vdrv)-0\nlet m_w{i}_vgs_lo", deck)
+
     @unittest.skipUnless(shutil.which("klt") and shutil.which("xschem")
                          and (Path.home() / ".ciel" / "sky130A").is_dir(),
                          "needs klt, xschem and the pinned PDK")
@@ -158,6 +175,64 @@ class WindowTest(unittest.TestCase):
     def test_missing_trace_is_not_a_pass(self):
         with self.assertRaises(gatedrive.BenchError):
             gatedrive.signed_windows({}, self.device)
+
+    def test_gate_limit_is_signed_inclusive_and_keeps_small_excesses(self):
+        extrema = {"XHS": {"vgs": {"min_v": -5.00001, "min_at_s": 1e-9}},
+                   "XLS": {"vgs": {"max_v": 5.0, "max_at_s": 2e-9}}}
+        hs, = gatedrive.drive_excursions(extrema)
+        self.assertEqual((hs["device"], hs["value_v"], hs["at_s"]), ("XHS", 5.00001, 1e-9))
+        extrema["XHS"]["vgs"]["min_v"] = -5.0
+        extrema["XLS"]["vgs"]["max_v"] = 5.00002
+        ls, = gatedrive.drive_excursions(extrema)
+        self.assertEqual((ls["device"], ls["value_v"], ls["at_s"]), ("XLS", 5.00002, 2e-9))
+
+    def test_reverse_intervals_include_trace_boundaries_and_peak_gate_state(self):
+        data = {"t": [0, 1, 2, 3, 4], "vin": [3] * 5, "sw": [-0.5, 0.5, 3.5, 2.5, -0.1],
+                "hg": [3] * 5, "lg": [3, 0, 0, 0, 3], "id_ls": [-0.2] * 5, "id_hs": [0] * 5,
+                "i_dls": [0] * 5, "i_dhs": [0, 0, 0.25, 0, 0]}
+        vth = {"hs": 1, "ls": 1}
+        first, last = gatedrive.reverse_intervals(data, vth, "ls")
+        self.assertEqual((first["start_s"], first["duration_s"], first["peak_vds_v"]), (0, 0.5, -0.5))
+        self.assertTrue(first["gate_on_at_peak"])
+        self.assertEqual(first["channel_abs_at_peak_a"], 0.2)
+        self.assertEqual(last["start_s"] + last["duration_s"], 4)
+        high, = gatedrive.reverse_intervals(data, vth, "hs")
+        self.assertAlmostEqual(high["start_s"], 1 + 2.5 / 3)
+        self.assertAlmostEqual(high["duration_s"], 2 / 3)
+        self.assertEqual(high["peak_vds_v"], 0.5)
+        self.assertFalse(high["gate_on_at_peak"])
+        self.assertEqual(high["standin_diode_at_peak_a"], 0.25)
+
+
+class ExcerptTest(unittest.TestCase):
+    def test_worst_hs_ignores_controls_and_refinements_and_keeps_period(self):
+        def row(tag, widths):
+            return {"id": "deck" + tag, "tag": tag,
+                    "periods": [{"number": i, "rise": {"edge_on_s": w}} for i, w in enumerate(widths, 1)]}
+
+        key, p = gatedrive.worst_hs([row("nodt", [30]), row("fine", [20]), row("", [1, 2, 10, 3])])
+        self.assertEqual((key, p["number"]), ("deck", 3))
+
+    def test_excerpt_brackets_endpoint_samples_and_reproduces_crossings(self):
+        cmd = gatedrive.CMD_RISE + 2 * gatedrive.TPER
+        times = [cmd + ns * 1e-9 for ns in (-30, -6, -4, 10, 15, 80, 99, 101, 130)]
+        hg = [5, 5, 5, 5, 1, 0.5, 0.5, 0.5, 0.5]
+        with tempfile.TemporaryDirectory() as tmp:
+            src, dest = Path(tmp) / "wave.txt", Path(tmp) / "excerpt.gz"
+            with src.open("w") as fh:
+                for t, gate in zip(times, hg):
+                    print(t, 0, gate, *([0] * (len(gatedrive.WAVE_NAMES) - 3)), file=fh)
+            gatedrive._excerpt(src, dest, (cmd,))
+            with gzip.open(dest, "rt") as fh:
+                saved = gatedrive.buckmeas.parse_wrdata(fh.read(), gatedrive.WAVE_NAMES)
+        self.assertEqual(len(saved["t"]), len(times) - 2)
+        start, end = cmd - gatedrive.EDGE_PRE, cmd + gatedrive.EDGE_POST
+        self.assertLess(saved["t"][0], start)
+        self.assertGreater(saved["t"][-1], end)
+        before = gatedrive.edge_crossings(*gatedrive._slice(times, hg, start, end))
+        after = gatedrive.edge_crossings(*gatedrive._slice(saved["t"], saved["hg"], start, end))
+        for a, b in zip(before, after):
+            self.assertAlmostEqual(a, b, delta=1e-18)
 
 
 class RunTest(unittest.TestCase):
@@ -208,6 +283,18 @@ class DeckSetTest(unittest.TestCase):
         self.assertIn(0.25, gatedrive.LOADS_A)
         self.assertIn(-0.25, gatedrive.LOADS_A)
         self.assertEqual(len({s["id"] for s in specs}), len(specs))
+
+    def test_controls_and_refinements_match_the_original_spot_points(self):
+        specs = gatedrive.make_specs(False, False)
+        controls = [s for s in specs if s["tag"] == "nodt"]
+        self.assertEqual(controls, gatedrive.make_specs(False, True))
+        self.assertEqual(len(controls), 15)
+        fine = [s for s in specs if s["tag"] == "fine"]
+        self.assertEqual(len(fine), 6)
+        self.assertTrue(all(s["tstep"] == 0.05e-9 for s in fine))
+        spots = {s["id"] for s in gatedrive.make_specs(True, False)}
+        self.assertEqual({s["id"].removesuffix("_fine") for s in fine}, spots)
+        self.assertEqual({s["id"].removesuffix("_nodt") for s in controls if abs(s["load"]) == .25}, spots)
 
 
 if __name__ == "__main__":
