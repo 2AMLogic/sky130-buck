@@ -34,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import buck, buckmeas, powerstage, stressmeas
@@ -48,6 +49,7 @@ FRAGMENT = EXPERIMENT_DIR / "testbench" / "gatedrive.spice"
 DRIVER = REPO / "design" / "gate_driver" / "gate_driver.spice"
 BASELINE_ID = "20261229-165932-11dc50a"
 BRIDGE = REPO / "design" / "half_bridge" / "half_bridge.spice"
+LOCAL_PDK = "gatedrive.pdk.json"
 
 #: Load currents at SW in amperes (positive: out of the half bridge).
 LOADS_A = (-0.25, -0.05, 0.0, 0.05, 0.25)
@@ -148,13 +150,12 @@ def _node(net: str, instance: str, ports: dict[str, str]) -> str:
     return ports[net] if net in ports else f"{instance}.{net.lower()}"
 
 
-def device_table(driver_text: str | None = None) -> list[dict]:
+def device_table(driver_text: str, bridge_text: str) -> list[dict]:
     """Every MOS device of the driver and the bridge with its deck nodes."""
-    driver_text = DRIVER.read_text() if driver_text is None else driver_text
     out = []
     bridge_ports = {"VIN": "vin_pwr", "SW": "sw", "HG": "hg", "LG": "lg", "VGND": "0"}
     for devices, instance, ports in ((parse_devices(driver_text), "xdrv", PORTS),
-                                     (parse_devices(BRIDGE.read_text()), "xbridge", bridge_ports)):
+                                     (parse_devices(bridge_text), "xbridge", bridge_ports)):
         for d in devices:
             out.append({"name": d["name"], "model": d["model"],
                         **{t: _node(d[t], instance, ports) for t in "dgsb"}})
@@ -178,11 +179,34 @@ def plant_no_deadtime(text: str) -> str:
     return "\n".join(out) + "\n"
 
 
-def deck_devices(spec: dict, devices: list[dict]) -> list[dict]:
-    """Probe the actual NAND gates in the interlock-free copy as well."""
-    if spec["tag"] == "nodt":
-        return device_table(plant_no_deadtime(DRIVER.read_text()))
-    return devices
+@dataclass(frozen=True)
+class DeckInputs:
+    """The staged bench and its indexed probes, keyed by driver include."""
+
+    fragment: str
+    devices: dict[str, list[dict]]
+
+
+def stage_inputs(deck_dir: Path) -> DeckInputs:
+    """Freeze the sources once, including the interlock-free control."""
+    deck_dir.mkdir()
+    shutil.copyfile(DRIVER, deck_dir / "gate_driver.spice")
+    shutil.copyfile(BRIDGE, deck_dir / "half_bridge.spice")
+    shutil.copyfile(FRAGMENT, deck_dir / "gatedrive.spice")
+    driver = (deck_dir / "gate_driver.spice").read_text()
+    bridge = (deck_dir / "half_bridge.spice").read_text()
+    bad = voltage_domain_violations(parse_devices(driver))
+    if bad:
+        raise BenchError("1.8 V device on a high-voltage net: " + ", ".join(bad))
+    control = plant_no_deadtime(driver)
+    (deck_dir / "gate_driver_nodt.spice").write_text(control)
+    return DeckInputs((deck_dir / "gatedrive.spice").read_text(),
+                      {"gate_driver.spice": device_table(driver, bridge),
+                       "gate_driver_nodt.spice": device_table(control, bridge)})
+
+
+def _driver_name(spec: dict) -> str:
+    return "gate_driver_nodt.spice" if spec["tag"] == "nodt" else "gate_driver.spice"
 
 
 # ------------------------------------------------------------------- deck ---
@@ -196,21 +220,22 @@ def deck_id(corner: str, temp: float, vin: float, load: float, tag: str = "") ->
     return text.replace("-", "m").replace(".", "p")
 
 
-def compose_deck(spec: dict, lib: str, driver_name: str, bridge_name: str,
-                 devices: list[dict]) -> str:
+def compose_deck(spec: dict, lib: str, inputs: DeckInputs) -> str:
     """One deck: ``spec`` carries corner, temp, vin, load and tstep."""
     vin = spec["vin"]
+    driver_name = _driver_name(spec)
     params = {"vin": vin, "vdrv": vdrv_at(vin), "i_load": spec["load"], "t_rise_cmd": T_RISE,
               "t_cmd_edge": T_CMD_EDGE, "t_high": T_HIGH, "tper": TPER}
     lines = [f"* gatedrive {spec['id']}", f'.lib "{lib}" {spec["corner"]}', f".temp {spec['temp']:g}",
              ".param " + " ".join(f"{k}={v!r}" for k, v in params.items()),
-             f'.include "{bridge_name}"', f'.include "{driver_name}"', FRAGMENT.read_text().rstrip(),
+             '.include "half_bridge.spice"', f'.include "{driver_name}"', inputs.fragment.rstrip(),
              ".options method=gear", f".save all {HS_ID} {LS_ID} @dhs[id] @dls[id]", ".control", "set wr_singlescale",
              "dc Vprobe 0 2.5 0.005", "wrdata vth.txt i(vpls_d) i(vphs_d)",
              f"tran {spec['tstep']!r} {TSTOP!r} 0 {spec['tstep']!r}",
-             "set numdgt=15", "wrdata wave.txt " + " ".join(v for _, v in WAVE)]
+             "set numdgt=15", "wrdata wave.txt " + " ".join(v for _, v in WAVE),
+             "echo Signed terminal extrema > extrema.txt"]
     volt = lambda node: "0" if node == "0" else f"v({node})"
-    for i, d in enumerate(deck_devices(spec, devices)):
+    for i, d in enumerate(inputs.devices[driver_name]):
         for pair in ("vds", "vgs", "vbs"):
             hi, lo = d[pair[1]], d[pair[2]]
             if hi == lo:
@@ -218,7 +243,8 @@ def compose_deck(spec: dict, lib: str, driver_name: str, bridge_name: str,
             lines.append(f"let pair_v = {volt(hi)}-{volt(lo)}")
             for stat, fn, at in (("lo", "vecmin", "MIN_AT"), ("hi", "vecmax", "MAX_AT")):
                 name = f"m_w{i}_{pair}_{stat}"
-                lines += [f"let {name} = {fn}(pair_v)", f"print {name}", f"meas tran {name}_at {at} pair_v"]
+                lines += [f"let {name} = {fn}(pair_v)", f"print {name} >> extrema.txt",
+                          f"meas tran {name}_at {at} pair_v >> extrema.txt"]
     lines += [".endc", ".end"]
     return "\n".join(lines) + "\n"
 
@@ -320,7 +346,7 @@ def signed_windows(measures: dict, devices: list[dict]) -> tuple[dict, list[dict
                 value, when = (0.0, 0.0) if d[pair[1]] == d[pair[2]] else (
                     measures.get(key, math.nan), measures.get(f"{key}_at", math.nan))
                 if not math.isfinite(value) or not 0 <= when <= TSTOP:
-                    raise BenchError(f"{d['name']}: missing or invalid {pair} {bound} extremum in the log")
+                    raise BenchError(f"{d['name']}: missing or invalid {pair} {bound} extremum in extrema.txt")
                 values[f"{bound}_v"], values[f"{bound}_at_s"] = value, when
                 excess = limit - value if bound == "min" else value - limit
                 if excess > 0:
@@ -466,7 +492,7 @@ def analyze(spec: dict, vth_data: dict, data: dict, measures: dict, devices: lis
                 for p in periods if p["integrity_failures"]]
     if not failures and (full_trace["vssh_min_v"] <= -0.2 or full_trace["vssh_max_v"] >= spec["vin"]):
         failures.append("nonphysical VSSH during startup or after the last complete period")
-    extrema, excursions = signed_windows(measures, deck_devices(spec, devices))
+    extrema, excursions = signed_windows(measures, devices)
     for x in excursions:
         x["reverse_vds"] = is_reverse_vds(x)
     reverse = {"XHS": reverse_intervals(data, vth, "hs"), "XLS": reverse_intervals(data, vth, "ls")}
@@ -486,13 +512,14 @@ def overlap_failed(res: dict) -> bool:
 
 # -------------------------------------------------------------- execution ---
 
-def _read(outdir: Path, log: str, spec: dict, devices: list[dict]) -> dict:
+def _read(outdir: Path, spec: dict, devices: list[dict]) -> dict:
     vth_data = buckmeas.read_wrdata(outdir / "vth.txt", VTH_NAMES)
     data = buckmeas.read_wrdata(outdir / "wave.txt", WAVE_NAMES)
     buckmeas.validate_columns(data, WAVE_NAMES)
     # ngspice's MIN_AT/MAX_AT lines print a trailing "with=" value. Use
     # the separate full-precision scalar for the voltage itself.
-    measures = parse_measurements("\n".join(line.split(" with=", 1)[0].rstrip() for line in log.splitlines()))
+    lines = (outdir / "extrema.txt").read_text().splitlines()
+    measures = parse_measurements("\n".join(line.split(" with=", 1)[0] for line in lines))
     return analyze(spec, vth_data, data, measures, devices)
 
 
@@ -511,46 +538,33 @@ def _excerpt(path: Path, dest: Path, commands: tuple[float, ...]) -> None:
                 fh.write(" ".join(f"{data[n][k]:.15e}" for n in WAVE_NAMES) + "\n")
 
 
-def _inputs(deck_dir: Path) -> None:
-    shutil.copyfile(DRIVER, deck_dir / "gate_driver.spice")
-    shutil.copyfile(BRIDGE, deck_dir / "half_bridge.spice")
-    (deck_dir / "gate_driver_nodt.spice").write_text(plant_no_deadtime(DRIVER.read_text()))
-
-
-def _driver_name(spec: dict) -> str:
-    return "gate_driver_nodt.spice" if spec["tag"] == "nodt" else "gate_driver.spice"
-
-
-def run_local(pdk, specs, devices, workspace: Path) -> dict[str, tuple[Path, str]]:
+def run_local(pdk, specs, inputs: DeckInputs, workspace: Path) -> dict[str, Path]:
     out = {}
     lib = str(absolute_path(pdk.model_lib))
+    # One thread: OpenMP spin-waiting is pathological on a shared host.
+    init = (SIM_DIR / "spiceinit").read_text() + "set num_threads=1\n"
     for spec in specs:
         d = workspace / spec["id"]
-        d.mkdir()
-        _inputs(d)
-        # One thread: OpenMP spin-waiting is pathological on a shared host.
-        (d / ".spiceinit").write_text((SIM_DIR / "spiceinit").read_text() + "set num_threads=1\n")
-        (d / "deck.spice").write_text(compose_deck(spec, lib, _driver_name(spec), "half_bridge.spice", devices))
+        shutil.copytree(workspace / "decks", d)
+        (d / ".spiceinit").write_text(init)
+        (d / "deck.spice").write_text(compose_deck(spec, lib, inputs))
         proc = subprocess.run(["ngspice", "-b", "deck.spice"], cwd=d, capture_output=True, text=True,
                               timeout=3600, check=False)
-        log = proc.stdout + "\n" + proc.stderr
-        (d / "ngspice.log").write_text(log)
+        (d / "ngspice.log").write_text(proc.stdout + "\n" + proc.stderr)
         if proc.returncode == 0:
-            out[spec["id"]] = (d, log)
+            out[spec["id"]] = d
     return out
 
 
-def run_klt(pdk, specs, devices, workspace: Path, backend: str, capacity_wait_s: int,
-            jobs: int | None = None, resume: str | None = None) -> tuple[dict, dict]:
+def run_klt(pdk, specs, inputs: DeckInputs, workspace: Path, backend: str, capacity_wait_s: int,
+            jobs: int | None = None, resume: str | None = None, *, pdk_version: str) -> tuple[dict, dict]:
     deck_dir = workspace / "decks"
-    deck_dir.mkdir()
-    _inputs(deck_dir)
     lib = f"$PDK_ROOT/{pdk.variant}/{pdk.model_lib_rel}"
     decks = []
     for spec in specs:
         name = f"{spec['id']}.spice"
-        (deck_dir / name).write_text(compose_deck(spec, lib, _driver_name(spec), "half_bridge.spice", devices))
-        decks.append({"id": spec["id"], "deck": f"decks/{name}", "outputs": ["vth.txt", "wave.txt"],
+        (deck_dir / name).write_text(compose_deck(spec, lib, inputs))
+        decks.append({"id": spec["id"], "deck": f"decks/{name}", "outputs": ["vth.txt", "wave.txt", "extrema.txt"],
                       "timeout_s": 1800})
     request = {"backend": backend, "models": {"pdk": pdk.variant}, "decks": decks,
                "options": {"ngspice_init": list(NGSPICE_INIT), "threads_per_worker": 1}}
@@ -566,6 +580,13 @@ def run_klt(pdk, specs, devices, workspace: Path, backend: str, capacity_wait_s:
         argv += ["--wait-for-capacity", str(capacity_wait_s)]
     else:
         env["PDK_ROOT"] = str(pdk.path.parent)
+        # klt resolves .lib on the host. Bind the revision and library entry
+        # point to every unit's input hashes, even if the run is interrupted.
+        identity = {"variant": pdk.variant, "version": pdk_version,
+                    "model_lib_sha256": hashlib.sha256(pdk.model_lib.read_bytes()).hexdigest()}
+        (workspace / LOCAL_PDK).write_text(json.dumps(identity, indent=2) + "\n")
+        for deck in decks:
+            deck["inputs"] = [LOCAL_PDK]
         if jobs is not None:
             argv += ["--max-workers", str(jobs)]
         if resume:
@@ -575,6 +596,9 @@ def run_klt(pdk, specs, devices, workspace: Path, backend: str, capacity_wait_s:
             previous = json.loads((prior / path.name).read_text())
             if previous != request:
                 raise BenchError("checkpoint request differs from the local deck set or simulator options")
+            saved = prior / LOCAL_PDK
+            if not saved.is_file() or json.loads(saved.read_text()) != identity:
+                raise BenchError("missing or mismatched checkpoint PDK provenance")
             for spec in specs:
                 unit = prior / outdir.name / spec["id"]
                 if (unit / "unit.json").is_file():
@@ -589,20 +613,15 @@ def run_klt(pdk, specs, devices, workspace: Path, backend: str, capacity_wait_s:
     return collected_units(outdir, report), report
 
 
-def collected_units(outdir: Path, report: dict) -> dict:
-    """Collect the waveforms and logs of successful klt sim deck units."""
+def collected_units(outdir: Path, report: dict) -> dict[str, Path]:
+    """Locate the declared outputs of successful klt sim deck units."""
     out = {}
     for unit in report["units"]:
         if unit["status"] != "pass":
             continue
         if unit["id"] in out:
             raise BenchError(f"duplicate result for {unit['id']}")
-        d = outdir / unit["id"]
-        log = ""
-        for stream in ("stdout", "stderr"):
-            if unit.get(stream) and (d / Path(unit[stream]).name).is_file():
-                log += (d / Path(unit[stream]).name).read_text(errors="replace") + "\n"
-        out[unit["id"]] = (d, log)
+        out[unit["id"]] = outdir / unit["id"]
     return out
 
 
@@ -617,8 +636,6 @@ def run_gatedrive(*, backend: str = "batch", quick: bool = False, plant: bool = 
         print("error: --resume requires local-parallel and the pinned toolchain", file=sys.stderr)
         return 2
     try:
-        devices = device_table()
-        bad = voltage_domain_violations(parse_devices(DRIVER.read_text()))
         specs = make_specs(quick, plant)
         pdk, ngspice, _ = buck.resolve_environment(allow_toolchain_drift)
     except (BenchError, OSError) as exc:
@@ -630,9 +647,6 @@ def run_gatedrive(*, backend: str = "batch", quick: bool = False, plant: bool = 
     except buck.SmokeRefused as exc:
         print(str(exc), file=sys.stderr)
         return exc.exit_code
-    if bad:
-        print("error: 1.8 V device on a high-voltage net: " + ", ".join(bad), file=sys.stderr)
-        return 1
     record_it = backend != "local" and not quick and not plant
     started = _dt.datetime.now(_dt.timezone.utc)
     git = git_provenance(REPO)
@@ -642,10 +656,12 @@ def run_gatedrive(*, backend: str = "batch", quick: bool = False, plant: bool = 
     print(f"{len(specs)} deck(s) on backend {backend}; workspace {workspace}", file=out, flush=True)
     provenance, job, resumed = pdk.provenance(), {}, 0
     try:
+        inputs = stage_inputs(workspace / "decks")
         if backend == "local":
-            raw = run_local(pdk, specs, devices, workspace)
+            raw = run_local(pdk, specs, inputs, workspace)
         else:
-            raw, report = run_klt(pdk, specs, devices, workspace, backend, capacity_wait_s, jobs, resume)
+            raw, report = run_klt(pdk, specs, inputs, workspace, backend, capacity_wait_s, jobs, resume,
+                                  pdk_version=provenance["version"])
             resumed = sum(bool(unit.get("resumed")) for unit in report["units"])
             if backend == "batch" and raw:
                 provenance, ngspice, drifts = powerstage.batch_environment(report, toolchain_mod.load_pins(SIM_DIR))
@@ -658,12 +674,12 @@ def run_gatedrive(*, backend: str = "batch", quick: bool = False, plant: bool = 
         return 1
     meta = {"git": git, "pdk": provenance, "ngspice": ngspice, "backend": backend,
             "job": job, "resumed": resumed, "started": started.isoformat()}
-    return finish_run(workspace, specs, raw, devices, meta, started, record_it, out)
+    return finish_run(workspace, specs, raw, inputs, meta, started, record_it, out)
 
 
-def finish_run(workspace: Path, specs, raw, devices, meta: dict, started: _dt.datetime,
+def finish_run(workspace: Path, specs, raw, inputs: DeckInputs, meta: dict, started: _dt.datetime,
                record_it: bool, out) -> int:
-    results, errors = collect_results(specs, raw, devices)
+    results, errors = collect_results(specs, raw, inputs)
     if not record_it:
         for r in results:
             print(format_point(r), file=out)
@@ -688,16 +704,15 @@ def finish_run(workspace: Path, specs, raw, devices, meta: dict, started: _dt.da
     return 0
 
 
-def collect_results(specs, raw, devices) -> tuple[list[dict], list[str]]:
+def collect_results(specs, raw, inputs: DeckInputs) -> tuple[list[dict], list[str]]:
     results, errors = [], []
     for spec in specs:
         if spec["id"] not in raw:
             errors.append(f"{spec['id']}: did not complete")
             continue
-        d, log = raw[spec["id"]]
         try:
-            r = _read(d, log, spec, devices)
-        except ValueError as exc:
+            r = _read(raw[spec["id"]], spec, inputs.devices[_driver_name(spec)])
+        except (ValueError, OSError) as exc:
             errors.append(f"{spec['id']}: {exc}")
             continue
         results.append(r)
@@ -712,9 +727,9 @@ def publish_record(workspace: Path, specs, raw, results, meta: dict, started: _d
     record_id, bundle = reserve_record_id(REPO, EXPERIMENT_DIR, started, meta["git"])
     record = EXPERIMENT_DIR / "records" / f"{record_id}.md"
     try:
-        baseline = matched_baseline(results)
-        content = render(dict(meta, record_id=record_id), results, baseline)
+        baseline = matched_baseline(results, workspace / "decks")
         write_bundle(bundle, workspace, specs, raw, results, baseline)
+        content = render(dict(meta, record_id=record_id), results, baseline, bundle)
         record.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=record.parent) as stage:
             staged_record = Path(stage) / record.name
@@ -731,12 +746,13 @@ def publish_record(workspace: Path, specs, raw, results, meta: dict, started: _d
     return record
 
 
-def matched_baseline(results: list[dict]) -> list[dict]:
+def matched_baseline(results: list[dict], deck_dir: Path) -> list[dict]:
     """Compare only identical fixtures and complete matched runs."""
     if not results:
         raise BenchError("a characterization needs the main deck grid")
     base = EXPERIMENT_DIR / "corners" / BASELINE_ID
-    if any((base / path.name).read_bytes() != path.read_bytes() for path in (BRIDGE, FRAGMENT)):
+    if any((base / name).read_bytes() != (deck_dir / name).read_bytes()
+           for name in ("half_bridge.spice", "gatedrive.spice")):
         raise BenchError("bridge or stimulus differs from the comparison record")
     with gzip.open(base / "results.json.gz", "rt") as fh:
         rows = json.load(fh)
@@ -757,29 +773,35 @@ def worst_hs(rows: list[dict]) -> tuple[str, dict]:
 
 
 def write_bundle(bundle: Path, workspace: Path, specs, raw, results, baseline) -> None:
-    for name in ("gate_driver.spice", "half_bridge.spice", "gate_driver_nodt.spice"):
+    for name in ("gate_driver.spice", "half_bridge.spice", "gate_driver_nodt.spice", "gatedrive.spice"):
         shutil.copyfile(workspace / "decks" / name, bundle / name)
-    shutil.copyfile(FRAGMENT, bundle / "gatedrive.spice")
+    if (workspace / LOCAL_PDK).is_file():
+        shutil.copyfile(workspace / LOCAL_PDK, bundle / LOCAL_PDK)
     shutil.copyfile(workspace / "klt-sim-report.json", bundle / "klt-sim-report.json")
     shutil.copyfile(workspace / "gatedrive.request.json", bundle / "gatedrive.request.json")
     with gzip.open(bundle / "results.json.gz", "wt") as fh:
         json.dump(results, fh)
-    # One deck and log in full; the others differ only in corner, temperature,
-    # VIN, load and step. Waveforms at the spot points for both load signs.
+    # A resumed unit's diagnostic streams have no content hashes. Archive
+    # only the declared measurements for a reused example deck.
     first = specs[0]["id"]
     shutil.copyfile(workspace / "decks" / f"{first}.spice", bundle / f"{first}.spice")
-    if first in raw:
+    shutil.copyfile(raw[first] / "extrema.txt", bundle / f"{first}.extrema.txt")
+    report = json.loads((bundle / "klt-sim-report.json").read_text())
+    sample, = (unit for unit in report["units"] if unit["id"] == first)
+    if not sample.get("resumed"):
         with gzip.open(bundle / f"{first}.log.gz", "wt") as fh:
-            fh.write(raw[first][1])
+            for stream in ("stdout", "stderr"):
+                if sample.get(stream):
+                    fh.write((raw[first] / Path(sample[stream]).name).read_text(errors="replace") + "\n")
     commands = tuple(cmd + i * TPER for i in (0, PERIODS - 1) for cmd in (CMD_RISE, CMD_FALL))
     for c, t, v in (("tt", 27.0, 3.3), ("ss", 125.0, 3.0), ("ff", -40.0, 5.5)):
         for load in (-0.25, 0.25):
             key = deck_id(c, t, v, load)
-            _excerpt(raw[key][0] / "wave.txt", bundle / f"wave-{key}.txt.gz", commands)
+            _excerpt(raw[key] / "wave.txt", bundle / f"wave-{key}.txt.gz", commands)
     for label, rows in (("worst", results), ("matched", baseline)):
         key, period = worst_hs(rows)
         cmd = CMD_RISE + (period["number"] - 1) * TPER
-        _excerpt(raw[key][0] / "wave.txt", bundle / f"wave-{label}-hs.txt.gz", (cmd,))
+        _excerpt(raw[key] / "wave.txt", bundle / f"wave-{label}-hs.txt.gz", (cmd,))
 
 
 # ----------------------------------------------------------------- report ---
@@ -868,7 +890,7 @@ def comparison(record_id: str, main: list[dict], baseline: list[dict]) -> list[s
     return md
 
 
-def render(meta: dict, results: list[dict], baseline: list[dict]) -> str:
+def render(meta: dict, results: list[dict], baseline: list[dict], bundle: Path) -> str:
     """Report the complete grid, both commutations, and the late-period screen."""
     main = [r for r in results if not r["tag"]]
     if not main:
@@ -886,10 +908,11 @@ def render(meta: dict, results: list[dict], baseline: list[dict]) -> str:
           "## Provenance", "",
           f"- Commit `{meta['git']['commit']}`{' (dirty tree)' if meta['git']['dirty'] else ''}; started {meta['started']}",
           f"- PDK {meta['pdk']['version']}, {meta['ngspice']}, klt sim backend {execution}.",
-          f"- Driver netlist sha256 `{hashlib.sha256(DRIVER.read_bytes()).hexdigest()}`",
-          f"- Half-bridge netlist sha256 `{hashlib.sha256(BRIDGE.read_bytes()).hexdigest()}`",
+          f"- Driver netlist sha256 `{hashlib.sha256((bundle / 'gate_driver.spice').read_bytes()).hexdigest()}`",
+          f"- Control netlist sha256 `{hashlib.sha256((bundle / 'gate_driver_nodt.spice').read_bytes()).hexdigest()}`",
+          f"- Half-bridge netlist sha256 `{hashlib.sha256((bundle / 'half_bridge.spice').read_bytes()).hexdigest()}`",
           f"- [Evidence bundle](../corners/{meta['record_id']}/) with the request, simulator report, netlists, "
-          "one deck and log, all measurements in `results.json.gz`, and spot waveform excerpts for periods 1 and "
+          "one deck with its extrema, all measurements in `results.json.gz`, and spot waveforms for periods 1 and "
           f"{PERIODS}.", "",
           "## Stimulus", "",
           "- Grid: tt, ff, ss, fs, sf × −40, 27, 125 °C × VIN 3.0, 3.3, 5.0, 5.5 V (60 points) × load "

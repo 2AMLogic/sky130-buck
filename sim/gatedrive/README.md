@@ -10,7 +10,7 @@ currents of -250, -50, 0, +50 and +250 mA. Not a spec claim: `DT`, `DEV` and
 |---|---|
 | `testbench/gatedrive.spice` | The bench fragment: ideal sources, load, diode stand-ins, threshold probes. |
 | `records/<record-id>.md` | The append-only record; `records/LATEST` names the newest. |
-| `corners/<record-id>/` | Netlists, bench, one deck and log, the `klt sim` request and report, per-period and signed-extremum data in `results.json.gz`, and waveform excerpts. |
+| `corners/<record-id>/` | Netlists, bench, one example deck, the `klt sim` request and report, per-period and signed-extremum data in `results.json.gz`, and waveform excerpts. |
 | `replays/20261229-165932-11dc50a/` | Two local replays of the original circuit for the [design note](../../design/README.md#gate-drivers-issue-43-design-note). |
 
 ## Run it
@@ -24,18 +24,30 @@ python3 -m harness.cli gatedrive --quick --backend local          # a few points
 python3 -m harness.cli gatedrive --plant-no-deadtime --backend local  # negative controls; writes nothing
 ```
 
-`harness/gatedrive.py` composes the decks and does the analysis. A full run
-includes the grid, negative controls with the interlock removed on a scratch
-copy, and six 0.05 ns step reruns. The bench measures six complete PWM periods,
+`harness/gatedrive.py` stages the driver, bridge and bench once per run.
+It derives the interlock-free driver from this copy. Deck generation and
+analysis use the same device order for each driver. The record hashes
+the netlists in the bundle, so later source edits cannot relabel probes.
+
+A full run includes the grid, interlock-free negative controls and six
+0.05 ns step reruns. The bench measures six complete PWM periods,
 keeps startup and full-transient extrema, and flags decks whose rail extrema
 or mean supply power keep varying over the final three periods.
 
 To resume an interrupted `local-parallel` run, repeat the command with
 `--resume <previous-workspace>` using the printed directory on the same
-host with the same pinned PDK. The harness copies completed units into
-fresh scratch space and checks that the request matches. `klt sim --resume`
-checks the individual decks, includes and saved outputs. Its report lists
-the reused units. The local checkpoints do not snapshot the PDK library.
+host with the same pinned PDK. Before launch, the harness saves the PDK
+variant, revision and SHA-256 of the top-level model library in
+`gatedrive.pdk.json` as an input to every unit. Keep the installed PDK
+unchanged as its nested model files are outside the checkpoint.
+
+Resume requires a matching request and PDK file before copying units
+into fresh scratch space. Start a fresh run for older workspaces that lack
+this provenance. `klt sim --resume` checks each deck, its includes and
+inputs, and all three measurement files (`vth.txt`, `wave.txt` and
+`extrema.txt`). It reruns units with changed outputs and lists reused
+units in its report. The example deck includes its terminal extrema and
+times. Its diagnostic log is saved only when that deck ran afresh.
 
 The integrity check verifies both commutations, load current, SW polarity and
 the VSSH rail. An interlock-free run must pass the same checks and show overlap.
