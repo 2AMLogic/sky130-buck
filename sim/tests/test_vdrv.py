@@ -20,7 +20,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness import buck, cli, runner, vdrv, vdrv_compare, vdrv_events, vdrv_margins, vdrv_ramps
+from harness import (buck, cli, runner, vdrv, vdrv_compare, vdrv_events, vdrv_margins, vdrv_ramps,
+                     vdrv_ready)
 from harness.corners import PvtPoint
 from harness.pdk import Pdk
 from harness.report import analyze_results, matrix_conformance
@@ -931,6 +932,220 @@ class ReadyRecordTests(unittest.TestCase):
         for excursions in resolved:
             self.assertEqual((f"{min(excursions.values()):.3f}", f"{max(excursions.values()):.3f}"),
                              ("0.016", "1.087"))
+
+
+class ReadyConclusionTests(unittest.TestCase):
+    """The issue #56 conclusion reproduces from the readiness pair, the no-load
+    DC record and the spec rows it is compared with."""
+
+    assert_same_csv = CandidateRecordTests.assert_same_csv
+    root = vdrv.EXPERIMENT_DIR
+    table = root / "records" / "ready-20270101.csv"
+    bundles = [vdrv.EXPERIMENT_DIR / "corners" / record for record, _ in ReadyRecordTests.runs]
+    dc_bundle = root / "corners" / "20261231-024402-f20d00b"
+
+    @classmethod
+    def setUpClass(cls):
+        with cls.table.open(newline="") as stream:
+            cls.rows = list(csv.DictReader(stream))
+        cls.times = {row["point"]: float(row["after_ramp_start_s"]) for row in cls.rows}
+        cls.windows = vdrv_ready.ss_windows()
+        # Prose is wrapped; compare it with the line breaks folded.
+        cls.index = " ".join((cls.root / "records" / "README.md").read_text().split())
+        cls.note = " ".join((vdrv.REPO_DIR / "design" / "README.md").read_text().split())
+        cls.spec = vdrv_ready.SPEC_PATH.read_text(encoding="utf-8")
+
+    def test_table_reproduces(self):
+        output = io.StringIO()
+        vdrv_ready.write_csv(self.bundles, output)
+        self.assert_same_csv(output.getvalue(), self.table.read_text(), self.table.name)
+        self.assertEqual(list(self.rows[0]), vdrv_ready.HEADER)
+        self.assertEqual([row["point"] for row in self.rows],
+                         [p.corner_id for p in vdrv.grid_for("vin-ready")])
+        self.assertEqual({row["crossed_and_held"] for row in self.rows}, {"yes"})
+
+    def test_records_describe_the_clamp_in_design(self):
+        # A changed clamp needs the readiness pair re-run before the sequencing
+        # numbers in design/README.md can describe it.
+        for bundle in (*self.bundles, self.dc_bundle):
+            manifest = json.loads((bundle / "frozen" / "tb.json").read_text())
+            self.assertEqual(manifest["dut_sha256"], vdrv.dut_sha256(), bundle.name)
+            fragment = (bundle / "frozen" / manifest["netlist"]).read_text()
+            self.assertTrue(fragment.startswith(vdrv.dut_block().rstrip("\n") + "\n* ----"), bundle.name)
+
+    def test_gate_is_the_threshold_the_bench_timed(self):
+        self.assertEqual([vdrv_ready.ready_threshold_v(v) for v in buck.VIN_POINTS_V], [2.9, 3.2, 4.8, 4.8])
+        card = ".csparam ready_v = {min(vdd_val - 0.10, 4.80)}"
+        fragments = [(b / "frozen" / "vdrv_vin_ready.spice").read_text() for b in self.bundles]
+        fragments.append(vdrv.EXPERIMENTS["vin-ready"]().netlist_bytes.decode())
+        for fragment in fragments:
+            self.assertIn(card, fragment.splitlines())
+        for row in self.rows:
+            self.assertEqual(float(row["ready_v"]), vdrv_ready.ready_threshold_v(float(row["vin_v"])))
+        self.assertIn("`VDRV ≥ min(VIN − 0.10 V, 4.80 V)`: 2.90, 3.20, 4.80 and 4.80 V "
+                      "at `VIN` 3.0, 3.3, 5.0 and 5.5 V", self.note)
+
+    def test_ss_bounds_come_from_the_spec(self):
+        self.assertEqual(self.windows, {"target": (100e-6, 500e-6, 1e-3), "stretch": (50e-6, 250e-6, 500e-6)})
+        rows = [line for line in self.spec.splitlines() if line.startswith("| `SS` |")]
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            self.assertIn("| Proposed (", row)
+        target, stretch = rows
+        for spec, reason in ((target, "one SS row in each tier"),
+                             ("\n".join([target, target]), "unexpected SS row"),
+                             ("\n".join([target, stretch.replace("| 500 µs |", "| 0.5 s |")]), "as a time"),
+                             ("\n".join([target, stretch.replace("| 50 µs |", "| 300 µs |")]), "min < typ < max")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                vdrv_ready.ss_windows(spec)
+
+    def test_comparison_with_both_rows(self):
+        slowest = max(self.times, key=self.times.get)
+        self.assertEqual((slowest, min(self.times, key=self.times.get)), ("sf_27c_5.00v", "fs_125c_5.50v"))
+        worst = self.times[slowest]
+
+        def us(seconds):
+            return f"{seconds * 1e6:.3f} µs"
+
+        def after(limit, points=None):
+            chosen = self.times if points is None else points
+            return f"{sum(self.times[p] > limit for p in chosen)} of {len(chosen)}"
+
+        tiers = [self.windows[tier] for tier in ("target", "stretch")]
+        for label, cells in (
+                ("Points where the rail is ready after the min", [after(lo) for lo, _, _ in tiers]),
+                ("Points where the rail is ready after the typ", [after(typ) for _, typ, _ in tiers]),
+                ("Points where the rail is ready after the max", [after(hi) for _, _, hi in tiers]),
+                ("Slowest rail, `sf`/27 °C/5.0 V", [us(worst)] * 2),
+                ("Slowest rail as a share of the max", [f"{100 * worst / hi:.1f} %" for _, _, hi in tiers]),
+                ("Left before the max at the slowest point", [us(hi - worst) for _, _, hi in tiers]),
+                ("Left before the typ at the slowest point", [us(typ - worst) for _, typ, _ in tiers])):
+            self.assertIn(f"| {label} | " + " | ".join(cells) + " |", self.index)
+        self.assertIn("| Points where the rail is ready after the min | 28 of 60 | 58 of 60 |", self.index)
+        self.assertIn("| Left before the max at the slowest point | 839.875 µs | 339.875 µs |", self.index)
+        for row in self.rows:
+            for tier, (_, _, hi) in zip(("target", "stretch"), tiers):
+                left = float(row[f"left_of_{tier}_ss_max_s"])
+                self.assertAlmostEqual(left, hi - self.times[row["point"]], delta=1e-12)
+                self.assertGreater(left, 0)
+
+        target_min, stretch_min = (lo for lo, _, _ in tiers)
+        for vin in buck.VIN_POINTS_V:
+            points = [row["point"] for row in self.rows if float(row["vin_v"]) == vin]
+            span = [self.times[p] * 1e6 for p in points]
+            self.assertIn(f"| {vin:.1f} V | {min(span):.3f} to {max(span):.3f} | "
+                          f"{after(target_min, points)} | {after(stretch_min, points)} |", self.index)
+        self.assertIn(f"it is ready {self.times['fs_125c_5.50v'] * 1e6:.3f} µs after the ramp starts", self.index)
+        probe = next(row for row in self.rows if row["point"] == "sf_-40c_5.50v")
+        self.assertIn("now records that point: "
+                      f"{float(probe['t_ready_s_20ns']) * 1e6:.3f} µs at 20 ns and "
+                      f"{float(probe['t_ready_s_10ns']) * 1e6:.3f} µs at 10 ns", self.index)
+
+    def test_timestep_changes_are_far_inside_the_remaining_window(self):
+        changes = {row["point"]: float(row["change_s"]) for row in self.rows}
+        for row in self.rows:
+            self.assertAlmostEqual(changes[row["point"]],
+                                   float(row["t_ready_s_10ns"]) - float(row["t_ready_s_20ns"]), delta=1e-13)
+            self.assertAlmostEqual(self.times[row["point"]], max(
+                float(row["t_ready_s_20ns"]), float(row["t_ready_s_10ns"])) - vdrv.STARTUP_DELAY_S, delta=1e-13)
+        self.assertEqual(max(changes, key=lambda p: abs(changes[p])), "ss_125c_5.50v")
+        self.assertAlmostEqual(changes["ss_125c_5.50v"], 5.8e-9, delta=5e-11)
+        self.assertAlmostEqual(changes["sf_27c_5.00v"], 1.5e-9, delta=5e-11)
+        self.assertIn("by at most 5.8 ns at any point and 1.5 ns at the slowest point", self.index)
+        smallest = min(float(row["left_of_stretch_ss_max_s"]) for row in self.rows)
+        self.assertGreater(smallest, 1e4 * max(map(abs, changes.values())))
+
+    def test_sequencing_numbers_in_the_design_note(self):
+        worst, first = max(self.times.values()), min(self.times.values())
+        allowance = math.ceil(round(worst * 1e7, 6)) / 10  # up to the next 0.1 µs
+        self.assertEqual(allowance, 160.2)
+        self.assertIn(f"| {allowance:.1f} µs ({worst * 1e6:.3f} µs at the slowest of 60 points) |", self.note)
+        limits = [round(hi * 1e6 - allowance, 1) for _, _, hi in
+                  (self.windows[tier] for tier in ("target", "stretch"))]
+        self.assertEqual(limits, [839.8, 339.8])
+        self.assertIn(f"{limits[0]:.1f} µs (target) or {limits[1]:.1f} µs (stretch) at the "
+                      f"{allowance:.1f} µs allowance", self.note)
+        self.assertIn(f"{first * 1e6:.1f} to {worst * 1e6:.1f} µs after `VIN` leaves 0 V", self.note)
+        self.assertIn(f"The gate opens as early as {first * 1e6:.1f} µs after `VIN` leaves 0 V", self.note)
+        self.assertIn(f"start-up is much slower (up to {worst * 1e6:.1f} µs", self.note)
+        lo_target, lo_stretch = (self.windows[tier][0] * 1e6 for tier in ("target", "stretch"))
+        self.assertIn(f"The `SS` minimum ({lo_target:g} µs target, {lo_stretch:g} µs stretch) "
+                      "still applies in full", self.note)
+        self.assertIn("Block-level `SS` stays ungraded in both tiers", self.note)
+        self.assertIn("**Block-level `SS` is ungraded in both tiers** and stays Proposed", self.index)
+
+    def test_clamp_draw_against_the_shutdown_bounds(self):
+        bounds = {}
+        for line in self.spec.splitlines():
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            if cells[0] == "`IQ-SD`":
+                match = re.fullmatch(r"([\d.]+) µA at 27 °C; ([\d.]+) µA at 125 °C", cells[4])
+                self.assertIsNotNone(match, cells[4])
+                graded = {"P-T": "Grade 27 and 125 °C at VIN 3.0 and 5.5 V.",
+                          "P-S": "Same graded and report-only C-full cells as target `IQ-SD`"}
+                self.assertIn(graded[cells[-2]], cells[6])
+                bounds[cells[-2]] = {27.0: float(match[1]), 125.0: float(match[2])}
+        self.assertEqual(bounds, {"P-T": {27.0: 1.0, 125.0: 10.0}, "P-S": {27.0: 0.5, 125.0: 5.0}})
+
+        manifest = json.loads((self.dc_bundle / "frozen" / "tb.json").read_text())
+        grid = {p.corner_id: p for p in vdrv.grid_for("rail-dc")}
+        draw = {point: values["iq_a"] * 1e6 for point, _, values in
+                vdrv.read_bundle_logs(self.dc_bundle, set(grid), manifest["measure"])}
+        above = {}
+        for temp in (27.0, 125.0):
+            for vin in (3.0, 5.5):
+                cell = [draw[i] for i, p in grid.items() if (p.temp_c, p.vdd) == (temp, vin)]
+                self.assertEqual(len(cell), 5)
+                self.assertIn(f"| {temp:g} °C, `VIN` {vin:.1f} V | {min(cell):.3f} to {max(cell):.3f} | "
+                              f"{bounds['P-T'][temp]:g} µA | {bounds['P-S'][temp]:g} µA |", self.index)
+                for tier in bounds:
+                    above[tier, temp, vin] = sum(value > bounds[tier][temp] for value in cell)
+        self.assertEqual(above, {
+            ("P-T", 27.0, 3.0): 0, ("P-T", 27.0, 5.5): 5, ("P-T", 125.0, 3.0): 0, ("P-T", 125.0, 5.5): 0,
+            ("P-S", 27.0, 3.0): 5, ("P-S", 27.0, 5.5): 5, ("P-S", 125.0, 3.0): 0, ("P-S", 125.0, 5.5): 0})
+        self.assertIn("above the target bound at all five 27 °C/5.5 V points and above the stretch "
+                      "bound at all ten 27 °C points", self.index)
+        hot = [draw[i] for i, p in grid.items() if (p.temp_c, p.vdd) == (27.0, 5.5)]
+        self.assertIn(f"{min(hot):.2f} to {max(hot):.2f} µA at 27 °C/5.5 V", self.note)
+
+    def test_a_point_that_does_not_hold_is_reported_without_times(self):
+        point = vdrv.grid_for("vin-ready")[0]
+        self.assertEqual(point.corner_id, "tt_-40c_3.00v")
+        ready = {"ready_v": 2.9, "t_first_s": 6e-5, "t_ready_s": 6e-5, "vdrv_final_v": 3.0}
+        never = dict(ready, t_first_s=-1, t_ready_s=-1, vdrv_final_v=2.5)
+        dipped = dict(ready, t_ready_s=-1, vdrv_final_v=2.8)
+        for runs in ([never, never], [dipped, dipped], [ready, never], [dipped, ready]):
+            row = dict(zip(vdrv_ready.HEADER, vdrv_ready.point_row(point, runs, self.windows), strict=True))
+            self.assertEqual(row["crossed_and_held"], "no")
+            self.assertEqual([k for k, v in row.items() if v == ""],
+                             ["t_ready_s_20ns", "t_ready_s_10ns", "change_s", "after_ramp_start_s",
+                              "left_of_target_ss_max_s", "left_of_stretch_ss_max_s"])
+            self.assertEqual(row["vdrv_final_v_10ns"], runs[1]["vdrv_final_v"])
+        # A rail that dips and crosses again is timed from the crossing it holds.
+        recrossed = dict(ready, t_ready_s=9e-5)
+        for runs, expected in (([ready, ready], 5.95e-5), ([ready, recrossed], 8.95e-5)):
+            row = dict(zip(vdrv_ready.HEADER, vdrv_ready.point_row(point, runs, self.windows), strict=True))
+            self.assertEqual((row["crossed_and_held"], row["after_ramp_start_s"]), ("yes", expected))
+            self.assertEqual(row["left_of_stretch_ss_max_s"], round(500e-6 - expected, 13))
+        with self.assertRaisesRegex(ValueError, "logged threshold is not 2.9 V"):
+            vdrv_ready.point_row(point, [ready, dict(ready, ready_v=2.8)], self.windows)
+
+    def test_table_refuses_unmatched_bundles(self):
+        coarse, fine = self.bundles
+        startup = self.root / "corners" / "20261231-024632-f20d00b"
+        for bundles, reason in (([fine, coarse], "expected a 20 ns run to 500 us"),
+                                ([coarse, coarse], "expected a 10 ns run to 500 us"),
+                                ([coarse, startup], "expected vdrv-clamp-vin-ready"),
+                                ([coarse], "the 20 ns bundle and then the 10 ns bundle")):
+            output = io.StringIO()
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                vdrv_ready.write_csv(bundles, output)
+            self.assertEqual(output.getvalue(), "")
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(shutil.copytree(fine, Path(tmp) / fine.name))
+            (copy / "sf_27c_5.00v.log").unlink()
+            with self.assertRaisesRegex(ValueError, "incomplete or mismatched ramp grid"):
+                vdrv_ready.write_csv([coarse, copy], io.StringIO())
 
 
 if __name__ == "__main__":

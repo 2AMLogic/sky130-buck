@@ -131,7 +131,8 @@ No start-up point spends any time above 5.0 V or 5.5 V at any resolution
 (all 60 inside on both). One unrecorded local probe of `sf`/−40 °C/5.5 V,
 extended at a 20 ns step, reached 4.8 V at 139 µs. That is longer than the
 100 µs minimum of the proposed target-tier `SS` row, so power-stage
-sequencing needs to account for it.
+sequencing needs to account for it. The readiness pair below now records
+that point: 139.227 µs at 20 ns and 139.230 µs at 10 ns.
 
 | Line step 3.0 to 5.5 V, 15 points | 1 ns | 0.5 ns | 0.25 ns | State |
 |---|---|---|---|---|
@@ -227,13 +228,139 @@ Both records read `fail`. Their failing rows (1,765 at 20 ns, 1,787 at
   (10 ns).
 
 The rail peaks at 4.901 V or less, and no point spends time above 5.0 V or
-5.5 V. The comparison with the `SS` rows and the sequencing decision belong
-to issue #56.
+5.5 V. The comparison with the `SS` rows and the sequencing decision are in
+the conclusion below.
 
 `corners/20270101-175629-3f5742b/` and `corners/20270101-181237-3f5742b/`
 are two earlier `vin-ready` submissions that the fleet refused for capacity
 (`batch_no_capacity`) before any deck ran. They are marked `INCOMPLETE`,
 hold only the frozen inputs and the refusal, and have no record.
+
+## Issue #56 conclusion: the rail against the `SS` rows
+
+**Decision: (a), power-stage sequencing accommodates the rail.** The clamp is
+not revised for start-up time. The power stage waits for the rail, and the
+[design note](../../../design/README.md#start-up-sequencing-issue-56) states
+the numbers it is tested against. No spec row is claimed and no bound in
+`spec/` changes.
+
+The figures below come from the [per-point table](ready-20270101.csv). From
+`sim/`, with the 20 ns bundle first:
+
+```sh
+python3 -m harness.vdrv_ready \
+  vdrv-clamp/corners/20270101-183242-3f5742b \
+  vdrv-clamp/corners/20270101-184848-3f5742b
+```
+
+At each point the table takes the later of the two runs and counts from the
+start of the `VIN` ramp, 0.5 µs after transient zero. `ReadyConclusionTests`
+in `sim/tests/test_vdrv.py` reproduces the table and the figures here, reads
+the `SS` bounds from `spec/target-spec.md`, and checks that both bundles
+hold the clamp netlist now in `design/`.
+
+### Comparison
+
+`SS` times filtered **VOUT** reaching 90 % of the setpoint (spec §0.4). Its
+minimum and maximum are both bounds, and its typical value is not. The
+rail's time is not a VOUT time. It is the earliest the power stage can start
+switching from a settled rail.
+
+| | Target `SS` (P-T) | Stretch `SS` (P-S) |
+|---|---|---|
+| Row: min / typ / max | 100 µs / 500 µs / 1 ms | 50 µs / 250 µs / 500 µs |
+| Points where the rail is ready after the min | 28 of 60 | 58 of 60 |
+| Points where the rail is ready after the typ | 0 of 60 | 0 of 60 |
+| Points where the rail is ready after the max | 0 of 60 | 0 of 60 |
+| Slowest rail, `sf`/27 °C/5.0 V | 160.125 µs | 160.125 µs |
+| Slowest rail as a share of the max | 16.0 % | 32.0 % |
+| Left before the max at the slowest point | 839.875 µs | 339.875 µs |
+| Left before the typ at the slowest point | 339.875 µs | 89.875 µs |
+
+| `VIN` | Rail ready, from the start of the ramp (µs) | Ready after 100 µs | Ready after 50 µs |
+|---|---|---|---|
+| 3.0 V | 52.016 to 67.186 | 0 of 15 | 15 of 15 |
+| 3.3 V | 54.577 to 64.471 | 0 of 15 | 15 of 15 |
+| 5.0 V | 138.070 to 160.125 | 15 of 15 | 15 of 15 |
+| 5.5 V | 5.743 to 138.730 | 13 of 15 | 13 of 15 |
+
+- **A late rail does not breach the minimum.** The minimum forbids VOUT
+  rising too fast, and waiting for the rail only delays VOUT. The rail does
+  not enforce the minimum either: at `fs`/125 °C/5.5 V it is ready 5.743 µs
+  after the ramp starts. The soft-start ramp has to meet the minimum on its
+  own.
+- **The maximum is the bound the rail uses up.** The stretch tier is the
+  tighter case: 339.875 µs of its 500 µs remain at the slowest point,
+  against 839.875 µs of the target tier's 1 ms.
+- **Timestep.** Halving the step moves the ready time by at most 5.8 ns at
+  any point and 1.5 ns at the slowest point. The smallest remaining window
+  is 339.875 µs. This is a two-resolution comparison, not the three-step
+  screen of spec §0.4.
+
+### Why the clamp is kept
+
+The rail reaches no `SS` bound at any recorded point. Start-up time alone
+therefore gives no reason to reopen the issue #45 results (DC rail, ripple,
+quiescent current and loop margins), which a faster clamp would have to
+earn again. Option (b) stays available if a full start-up run shows the
+remaining window is too short. If the clamp netlist changes for any reason,
+this pair has to be re-run: `ReadyConclusionTests` fails once
+`design/vdrv_clamp.spice` differs from the netlist in the bundles.
+
+### What was assumed
+
+| Subject | In these records | Consequence |
+|---|---|---|
+| UVLO release | None is modelled. Times count from the start of the `VIN` ramp, before any UVLO can release. | The `SS` clock starts at UVLO release, so the rail takes no more of the window than the figures above. A release in the proposed 2.4 to 2.8 V band comes at least 2.4 µs into this ramp. That is not credited. |
+| `VREF` availability | An ideal 1.20 V source, present from t = 0 while `VIN` is still 0 V. | No reference can be present earlier than that. How a real reference's start-up changes these times is unmeasured, because the block's reference is not designed (DR-0001 residual 1). |
+| Rail before an enable start | Not assumed to be up. | The gate applies to the enable start as well. The time from EN to the gate is unmeasured (see below). |
+| Load on the rail | None: no gate charge and no gate-driver standby current. | The gate keeps the gate charge off the rail during the wait. The drivers' standby draw on the rail stays, and it is not in these times. |
+| Corners | C-full, 60 points. | `SS` is also graded on C-rc. On-chip resistors and MIM capacitors set the clamp's bias and compensation, C-rc moves both, and no C-rc readiness run exists. |
+
+**Enable start.** Spec §0.4 holds `VIN`, ramps EN and starts the clock at EN
+50 %. The clamp has no enable and runs whenever `VIN` and `VREF` are
+present, so whether the rail is up at EN depends on what shutdown does to
+the clamp. The records do not support assuming it stays up. Left running
+with EN low, the clamp alone would draw its recorded no-load current at the
+graded `IQ-SD` cells ([no-load DC record](20261231-024402-f20d00b.md), five
+process corners per cell):
+
+| `IQ-SD` cell | Clamp draw (µA) | Proposed target bound | Proposed stretch bound |
+|---|---|---|---|
+| 27 °C, `VIN` 3.0 V | 0.510 to 0.550 | 1 µA | 0.5 µA |
+| 27 °C, `VIN` 5.5 V | 1.450 to 1.647 | 1 µA | 0.5 µA |
+| 125 °C, `VIN` 3.0 V | 0.502 to 0.535 | 10 µA | 5 µA |
+| 125 °C, `VIN` 5.5 V | 1.374 to 1.539 | 10 µA | 5 µA |
+
+That is above the target bound at all five 27 °C/5.5 V points and above the
+stretch bound at all ten 27 °C points, before any other block is counted.
+The rail is therefore treated as down before an enable start. No bench here
+holds `VIN` and then starts the clamp, and a power-on time does not stand
+for that condition. The enable-start delay has to be measured once the
+clamp has a shutdown path.
+
+### What stays open
+
+- **Block-level `SS` is ungraded in both tiers** and stays Proposed. Grading
+  it needs a full start-up run of the integrated converter that gives, on
+  one trace, the UVLO release or EN midpoint, the first SW pulse with the
+  rail voltage at that pulse, and the filtered VOUT crossing, with the
+  row's drop, overshoot and inductor-peak checks. Nothing here measures
+  VOUT.
+- **The enable start, the real reference, C-rc and the loaded rail**, as
+  listed above.
+- **Both readiness records still read `fail`.** This conclusion does not
+  change that.
+  - `xm_in2_vgs_max` = +1.2 V at all 60 points is the `VREF` assumption
+    above: the bench applies the reference to an input pair that has no
+    supply yet. A reference that rises with `VIN` is not simulated here, so
+    the row stays failed and is not waived.
+  - `xm_in1_vgs_max` (0.016 to 1.087 V at 32 points) is the known deviation
+    recorded for issue #45, with the same 1.09 V maximum over the 500 µs
+    window. Keeping the clamp keeps this excursion. It stays open under
+    `VABS` until device data covers it or a revision removes it.
+  - Every other failing row is at most 5.1e-14 V about a 0 V bound, the
+    solver-noise class described under "Device windows".
 
 ## Issue #45 loop measurement
 
