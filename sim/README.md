@@ -40,6 +40,7 @@ python3 -m harness.cli smoke --full     # 5 corners x 3 temperatures x 4 VIN poi
 python3 -m harness.cli vdrv loop-ac      # sampled small-signal response at three DC loads
 python3 -m harness.cli vdrv vin-ready --wait-for-capacity 600       # 60 power-on points, 20 ns
 python3 -m harness.cli vdrv vin-ready-10ns --wait-for-capacity 600  # matched refinement
+python3 -m harness.vdrv_ready <20 ns bundle> <10 ns bundle>         # per-point table against the SS rows, no simulator
 python3 -m harness.cli vdrv <experiment> # VDRV clamp, experiment-specific VIN grid, batch by default
 python3 -m harness.cli vdrv rail-pulse --backend local --no-write --jobs 4
 python3 -m harness.cli powerstage       # half-bridge characterization, 60 points on the fleet; writes a record

@@ -337,9 +337,57 @@ spacing, contacts or routing. The fixture supplies no external rail capacitor.
 - No non-positive loop margin was observed. The smallest are 32° and 4.0 dB
   (0.70 mA, 5.5 V), below the bench's 45° / 6 dB screen.
 
-Open trade-offs: start-up is much slower (about 139 µs to 4.8 V in one
-unrecorded probe), `XM_IN1` `VGS` goes positive by up to 1.09 V during ramps,
-and at no load the rail stays at 5.5 V after a fast line step.
+Open trade-offs: start-up is much slower (up to 160.1 µs to come within
+0.10 V of the final rail, next section), `XM_IN1` `VGS` goes positive by up
+to 1.09 V during ramps, and at no load the rail stays at 5.5 V after a fast
+line step.
+
+### Start-up sequencing (issue #56)
+
+On a 1 V/µs power-on the rail comes within 0.10 V of its final value 5.7 to
+160.1 µs after `VIN` leaves 0 V (60 C-full points, ideal `VREF`, no load on
+the rail). That delay reaches neither proposed `SS` row, so the clamp is
+kept and the power stage waits for the rail.
+[Records, comparison and assumptions](../sim/vdrv-clamp/records/README.md#issue-56-conclusion-the-rail-against-the-ss-rows)
+
+The power stage waits because of where the evidence starts. Every
+pulsed-load record begins from the settled no-load rail. None applies gate
+charge to a partly charged rail, and the gate-driver records use an ideal
+`min(VIN, 5 V)` rail.
+
+This is a requirement between blocks. It adds no spec row and changes no
+bound in `spec/`. The gate applies to both starts of spec §0.4. The two
+times are for the power-on start.
+
+| Requirement on the power stage | Number | Read from the start-up trace |
+|---|---|---|
+| **Rail-ready gate** (pass or fail). No commanded SW pulse until the rail is ready. Both power gates stay at their off levels until then. | `VDRV ≥ min(VIN − 0.10 V, 4.80 V)`: 2.90, 3.20, 4.80 and 4.80 V at `VIN` 3.0, 3.3, 5.0 and 5.5 V | `VDRV` and `VIN` against die ground at the first commanded SW pulse, located as §0.4 locates it on the UVLO sweep (SW rising through half the local supply) |
+| **Rail allowance** (recorded). The wait the soft start has to leave room for. | 160.2 µs (160.125 µs at the slowest of 60 points) | Time from the start of the `VIN` ramp to the first commanded SW pulse |
+| **Ramp after the gate** (pass or fail). First pulse to filtered VOUT at 90 %. | At most the `SS` maximum less the wait: 839.8 µs (target) or 339.8 µs (stretch) at the 160.2 µs allowance | Time from the first commanded SW pulse to the §0.4 90 % crossing |
+
+- The `SS` minimum (100 µs target, 50 µs stretch) still applies in full from
+  the `SS` clock. The gate opens as early as 5.7 µs after `VIN` leaves 0 V,
+  so the rail does not guarantee it.
+- The allowance is measured with an ideal reference on C-full. A real
+  reference, the UVLO, the gate's own logic and C-rc are not in it. A
+  longer wait on the full start-up run shortens the ramp limit by the same
+  amount, so that run has to read all three numbers from one trace.
+- The soft-start reference ramp does not exist yet. If it starts at UVLO
+  release instead of at the gate, it has run for up to 160 µs before the
+  first pulse. The `SS` limits on VOUT drop, overshoot and inductor peak
+  then apply to a reference that has already risen. This note records the
+  dependency and measures none of it.
+- On an enable start the rail is treated as down. Left running in
+  shutdown, the clamp alone draws 1.45 to 1.65 µA at 27 °C/5.5 V, above the
+  proposed `IQ-SD` bound in both tiers. The gate applies. Its delay is
+  unmeasured until the clamp has a shutdown path.
+- A lower gate would open sooner. No record times one, and none shows the
+  gate drivers or the clamp starting from a lower rail.
+- `harness.vdrv_ready.ready_threshold_v` returns the gate voltage for a
+  bench, and `sim/tests/test_vdrv.py` holds it to the recorded thresholds.
+
+Block-level `SS` stays ungraded in both tiers until that full start-up run
+exists.
 
 ### Issue #25 design and measurements
 
